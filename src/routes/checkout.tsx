@@ -41,7 +41,8 @@ import { MIXED_CURRENCY_MESSAGE } from "@/lib/checkout-error";
 import { CUSTOMER_CREDENTIAL_WARNING } from "@/lib/supplier-safety";
 import { MISSING_PAYMENT_DETAILS } from "@/lib/customer-copy";
 import { enabledProviders, payIdConfig, providersFor, type PaymentCurrency } from "@/lib/payments";
-import { Check, ChevronDown, Lock, QrCode, ShieldCheck } from "lucide-react";
+import { Check, ChevronDown, Lock, QrCode, ShieldCheck, Wallet } from "lucide-react";
+import { PayIdInstructions } from "@/components/payid-instructions";
 
 export const Route = createFileRoute("/checkout")({
   head: () => ({
@@ -190,7 +191,9 @@ function CheckoutPage() {
     : cartCur === "mixed" ? MIXED_CURRENCY_MESSAGE
     : selectedCurrency !== cartCur
       ? cartCur === "NPR"
-        ? "Your cart has Nepal items priced in NPR. Australian products (AUD) are coming soon. Switch to Nepal to pay in NPR."
+        ? payId.enabled
+          ? "Your cart has Nepal items priced in NPR. Switch to Nepal to pay in NPR, or order Australian items separately."
+          : "Your cart has Nepal items priced in NPR. Australian products (AUD) are coming soon. Switch to Nepal to pay in NPR."
         : "Your cart has Australian items priced in AUD. Switch to Australia to pay in AUD."
       : selectedCurrency === "AUD" && !payId.enabled
         ? "PayID coming soon. Australian (AUD) orders open as soon as PayID is live."
@@ -523,7 +526,7 @@ function CheckoutPage() {
                     <div role="radiogroup" aria-label="Payment method" className="space-y-2">
                       {methodList.map((method) => method.enabled ? (
                         <div key={method.id} role="radio" aria-checked={method.id === provider?.id} className="flex gap-3 rounded-xl border border-primary bg-primary/5 p-4">
-                          <QrCode className="mt-0.5 size-5 shrink-0 text-primary" />
+                          {method.display === "payid" ? <Wallet className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden="true" /> : <QrCode className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden="true" />}
                           <div className="min-w-0 flex-1">
                             <p className="font-display text-sm font-semibold">{method.label}</p>
                             <p className="mt-1 text-xs text-muted-foreground">{method.description}</p>
@@ -545,8 +548,17 @@ function CheckoutPage() {
                     <p className="font-display font-medium">How paying works</p>
                     <ol className="mt-2 list-decimal space-y-1 pl-5 text-xs text-muted-foreground">
                       <li>Place your order to get your order number. No card is charged on this site.</li>
-                      <li>{pay?.configured ? "The QR code and bank details appear on the next screen." : "Payment details are not set up here right now. Contact support with your order number before paying."}</li>
-                      <li>Pay the exact total, then upload your payment screenshot with the transaction reference.</li>
+                      {currency === "AUD" ? (
+                        <>
+                          <li>{payId.enabled ? "Our PayID, account name and the exact AUD amount appear on the next screen." : "PayID is coming soon and is not open yet. Do not pay: contact support with your order number."}</li>
+                          <li>Pay the exact AUD amount by PayID from your Australian bank app, using your order number as the reference, then upload your payment receipt with the transaction reference.</li>
+                        </>
+                      ) : (
+                        <>
+                          <li>{pay?.configured ? "The QR code and bank details appear on the next screen." : "Payment details are not set up here right now. Contact support with your order number before paying."}</li>
+                          <li>Pay the exact total, then upload your payment screenshot with the transaction reference.</li>
+                        </>
+                      )}
                       <li>We verify the payment and deliver your order.</li>
                       <li>{UNPAID_ORDER_EXPIRY_NOTICE}</li>
                     </ol>
@@ -580,11 +592,7 @@ function CheckoutPage() {
                     <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground">Pay {money(placed.totalMinor)}</p>
                     {placed.currency === "AUD" ? (
                       payId.enabled ? (
-                        <div className="mt-2 space-y-2">
-                          <p>Pay {money(placed.totalMinor)} by PayID from your Australian bank app. Use your order number as the payment description.</p>
-                          <p>PayID: <strong className="break-all font-mono">{payId.payId}</strong></p>
-                          <p>Account name: <strong>{payId.accountName}</strong></p>
-                        </div>
+                        <PayIdInstructions payId={payId.payId} accountName={payId.accountName} totalMinor={placed.totalMinor} orderNumber={placed.orderNumber} />
                       ) : (
                         <p className="mt-2">PayID is coming soon and is not open yet. Do not pay: contact support with your order number.</p>
                       )

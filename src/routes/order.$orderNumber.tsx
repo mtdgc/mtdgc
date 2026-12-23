@@ -13,6 +13,8 @@ import { getOrderForViewer } from "@/lib/orders.functions";
 import { PaymentProofForm } from "@/components/payment-proof-form";
 import { OrderLoading } from "@/components/order-loading";
 import { OrderNextStep } from "@/components/order-next-step";
+import { PayIdInstructions } from "@/components/payid-instructions";
+import { payIdConfig } from "@/lib/payments";
 
 export const Route = createFileRoute("/order/$orderNumber")({
   head: ({ params }) => ({
@@ -100,12 +102,30 @@ function OrderPage() {
             <Button asChild variant="outline" className="mt-4 min-h-11">
               <Link to="/track-order" search={{ order: order.orderNumber }}>Track this order</Link>
             </Button>
-            {order.status === "pending_payment" && (
-              <>
-                <p className="mt-3">Thanks, we have your order. Pay using the QR or bank details shown when you placed the order, then upload your screenshot here. If you no longer have those details, contact support with your order number before paying.</p>
-                <PaymentProofForm orderNumber={order.orderNumber} />
-              </>
-            )}
+            {order.status === "pending_payment" && (() => {
+              const payId = payIdConfig();
+              if (order.currency === "AUD") {
+                return (
+                  <>
+                    {payId.enabled ? (
+                      <div className="mt-3 rounded-xl border border-border bg-background/40 p-4">
+                        <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground">Pay {formatMoney(order.totalMinor, "AUD")} by PayID</p>
+                        <PayIdInstructions payId={payId.payId} accountName={payId.accountName} totalMinor={order.totalMinor} orderNumber={order.orderNumber} />
+                      </div>
+                    ) : (
+                      <p className="mt-3">PayID is coming soon and is not open yet. Do not pay: contact support with your order number.</p>
+                    )}
+                    <PaymentProofForm orderNumber={order.orderNumber} />
+                  </>
+                );
+              }
+              return (
+                <>
+                  <p className="mt-3">Thanks, we have your order. Pay using the QR or bank details shown when you placed the order, then upload your screenshot here. If you no longer have those details, contact support with your order number before paying.</p>
+                  <PaymentProofForm orderNumber={order.orderNumber} />
+                </>
+              );
+            })()}
             <p className="mt-4 text-xs text-muted-foreground">Questions? <Link to="/support" className="inline-flex min-h-11 items-center text-primary underline">Contact support</Link>.</p>
             {whatsappLink() && (
               <p className="text-sm text-muted-foreground">

@@ -1,6 +1,7 @@
 import { Landmark, MessageCircle, PackageSearch, QrCode, ShieldCheck, Wallet } from "lucide-react";
 
-import { enabledProviders } from "@/lib/payments";
+import { enabledProviders, isPayIdEnabled } from "@/lib/payments";
+import { payIdStatusLine } from "@/lib/customer-copy";
 
 const POINTS = [
   { icon: ShieldCheck, title: "Verified, then delivered", body: "Pay the NPR total. Your order is delivered after payment is verified." },
@@ -31,8 +32,8 @@ export function TrustBand({ className = "pt-10 md:pt-14" }: { className?: string
 
 /** Lists only the payment methods that work today, from src/lib/payments.ts. */
 export function PaymentsRow({ className = "" }: { className?: string }) {
-  const providers = enabledProviders();
-  if (!providers.length) return null;
+  const payIdLive = isPayIdEnabled();
+  const providers = payIdLive ? [...enabledProviders("NPR"), ...enabledProviders("AUD")] : enabledProviders();
   return (
     <div className={`flex flex-wrap items-center gap-2 rounded-2xl border border-border bg-card px-3.5 py-3 ${className}`}>
       <p className="mr-1 font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">How you can pay</p>
@@ -42,11 +43,13 @@ export function PaymentsRow({ className = "" }: { className?: string }) {
             <span className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-secondary px-2.5 py-1 text-xs"><QrCode className="size-3.5 text-primary" aria-hidden="true" />QR code</span>
             <span className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-secondary px-2.5 py-1 text-xs"><Landmark className="size-3.5 text-primary" aria-hidden="true" />Bank transfer</span>
           </span>
+        ) : provider.display === "payid" ? (
+          <span key={provider.id} className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-secondary px-2.5 py-1 text-xs"><Wallet className="size-3.5 text-primary" aria-hidden="true" />PayID (AUD)</span>
         ) : (
           <span key={provider.id} className="inline-flex items-center rounded-lg border border-border bg-secondary px-2.5 py-1 text-xs">{provider.label}</span>
         ),
       )}
-      <p className="w-full text-[11px] text-muted-foreground md:ml-auto md:w-auto">Pay the NPR total, upload your payment confirmation, and we deliver after it is verified. PayID (AUD) is coming soon.</p>
+      <p className="w-full text-[11px] text-muted-foreground md:ml-auto md:w-auto">Pay the NPR total, upload your payment confirmation, and we deliver after it is verified. {payIdStatusLine(payIdLive)}</p>
     </div>
   );
 }

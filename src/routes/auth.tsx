@@ -1,12 +1,21 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { canonicalLinks } from "@/lib/seo";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { SITE_URL } from "@/lib/format";
+import {
+  authCallbackErrorMessage,
+  cleanAuthCallbackUrl,
+  hasAuthCode,
+  hasRecoveryVerifier,
+  isRecoveryUrl,
+  readAuthCallbackError,
+  storageEntries,
+} from "@/lib/auth-callback";
 
 // Google sign-in stays hidden until the provider is configured in Supabase Auth.
 const GOOGLE_AUTH_ENABLED = import.meta.env["VITE_ENABLE_GOOGLE_AUTH"] === "true";
@@ -49,7 +58,50 @@ function friendly(caught: unknown): string {
   return "Something went wrong. Please try again.";
 }
 
+const RECOVERY_FLAG = "mtdgc-password-recovery";
+
+function readRecoveryFlag(): boolean {
+  try { return sessionStorage.getItem(RECOVERY_FLAG) === "1"; } catch { return false; }
+}
+function writeRecoveryFlag(on: boolean) {
+  try { if (on) sessionStorage.setItem(RECOVERY_FLAG, "1"); else sessionStorage.removeItem(RECOVERY_FLAG); } catch { /* storage unavailable */ }
+}
+
+type CallbackSnapshot = { search: string; hash: string; href: string; recoveryVerifier: boolean };
+let snapshot: CallbackSnapshot | null = null;
+
+/**
+ * Captures the /auth callback URL and whether the stored PKCE verifier belongs to a password
+ * recovery, once, before Supabase reads the URL and removes the ?code= and the verifier.
+ * Called during render, which runs before effects and before Supabase finishes its async exchange.
+ */
+function captureCallback(): CallbackSnapshot | null {
+  if (typeof window === "undefined") return null;
+  if (!snapshot) {
+    const { search, hash, href } = window.location;
+    let flowId: string | null = null;
+    try { flowId = new URLSearchParams(search).get("sb_flow_id"); } catch { /* ignore */ }
+    let stored: Array<[string, string | null]> = [];
+    try { stored = storageEntries(window.localStorage); } catch { /* storage unavailable */ }
+    snapshot = { search, hash, href, recoveryVerifier: hasAuthCode(search) && hasRecoveryVerifier(stored, flowId) };
+  }
+  return snapshot;
+}
+
+/** Official multi-colour Google "G" mark, inline so no third-party asset is loaded. */
+function GoogleGIcon() {
+  return (
+    <svg aria-hidden="true" focusable="false" viewBox="0 0 48 48" className="size-[18px] shrink-0">
+      <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
+      <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
+      <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
+      <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
+    </svg>
+  );
+}
+
 function AuthPage() {
+  captureCallback();
   const navigate = useNavigate();
   const { redirect } = Route.useSearch();
   const target = redirect ?? "/account";
@@ -61,19 +113,63 @@ function AuthPage() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  const [googleBusy, setGoogleBusy] = useState(false);
+  // Set once recovery is detected, so a later session check never redirects away from the new-password form.
+  const recoveryRef = useRef(false);
+
   useEffect(() => {
-    const isRecovery = window.location.hash.includes("type=recovery");
-    if (isRecovery) setMode("recover");
+    const { search, hash, href, recoveryVerifier } =
+      captureCallback() ?? { search: "", hash: "", href: window.location.href, recoveryVerifier: false };
+    const callbackError = readAuthCallbackError(search, hash);
+    const code = hasAuthCode(search);
+    // Recovery arrives as type=recovery (query or hash), or with PKCE as ?code= whose stored
+    // verifier is marked "/recovery". The session flag keeps the form after a reload.
+    const recoveryFromUrl =
+      isRecoveryUrl(search, hash) || recoveryVerifier || (!code && !callbackError && readRecoveryFlag());
+
+    const enterRecovery = () => {
+      recoveryRef.current = true;
+      writeRecoveryFlag(true);
+      setMode("recover");
+      setError(null);
+    };
+    if (recoveryFromUrl) enterRecovery();
+
+    if (callbackError) {
+      setError(authCallbackErrorMessage(callbackError));
+      writeRecoveryFlag(false);
+      // Remove the error details from the address bar; ?redirect= and other params are kept.
+      const cleaned = cleanAuthCallbackUrl(href);
+      if (cleaned) window.history.replaceState(window.history.state, "", cleaned);
+    }
+
     const { data: sub } = supabase.auth.onAuthStateChange((event) => {
-      if (event === "PASSWORD_RECOVERY") setMode("recover");
+      if (event === "PASSWORD_RECOVERY") enterRecovery();
     });
-    if (!isRecovery) {
+
+    if (!recoveryFromUrl && !callbackError) {
+      // getSession waits for Supabase to finish reading the URL. PASSWORD_RECOVERY, when it applies,
+      // is delivered just after that, so a PKCE return gets a short grace period before redirecting.
       supabase.auth.getSession().then(({ data }) => {
-        if (data.session && !window.location.hash.includes("type=recovery")) void navigate({ to: target });
+        window.setTimeout(() => {
+          if (data.session && !recoveryRef.current) void navigate({ to: target });
+        }, code ? 150 : 0);
       });
     }
-    return () => sub.subscription.unsubscribe();
+    return () => {
+      sub.subscription.unsubscribe();
+      // Forget this callback once the page is left, so a later visit to /auth starts clean.
+      // Delayed so React StrictMode's immediate re-run still sees the captured URL.
+      window.setTimeout(() => { snapshot = null; }, 1000);
+    };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Coming back from Google with the browser Back button can restore this page from cache mid-redirect.
+  useEffect(() => {
+    const onShow = (event: PageTransitionEvent) => { if (event.persisted) setGoogleBusy(false); };
+    window.addEventListener("pageshow", onShow);
+    return () => window.removeEventListener("pageshow", onShow);
+  }, []);
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -104,10 +200,13 @@ function AuthPage() {
         if (password !== confirm) { setError("The two passwords do not match."); return; }
         const { error: updateError } = await supabase.auth.updateUser({ password });
         if (updateError) throw updateError;
+        writeRecoveryFlag(false);
+        recoveryRef.current = false;
         await navigate({ to: "/account" });
       } else {
         const { error: signInError } = await supabase.auth.signInWithPassword({ email, password });
         if (signInError) throw signInError;
+        writeRecoveryFlag(false);
         await navigate({ to: target });
       }
     } catch (caught) {
@@ -118,12 +217,19 @@ function AuthPage() {
   };
 
   const google = async () => {
+    if (googleBusy || busy) return;
+    setGoogleBusy(true);
     setError(null);
+    writeRecoveryFlag(false);
     const { error: oauthError } = await supabase.auth.signInWithOAuth({
       provider: "google",
       options: { redirectTo: `${window.location.origin}/auth${redirect ? `?redirect=${encodeURIComponent(redirect)}` : ""}` },
     });
-    if (oauthError) setError("Google sign-in did not finish. Please try again.");
+    // On success the browser leaves for Google, so the button stays disabled until then.
+    if (oauthError) {
+      setGoogleBusy(false);
+      setError("Google sign-in did not start. Please try again, or sign in with your email and password.");
+    }
   };
 
   return (
@@ -189,10 +295,31 @@ function AuthPage() {
           </Button>
         </form>
 
-        {GOOGLE_AUTH_ENABLED && (
-          <Button variant="outline" className="mt-3 w-full" onClick={google}>
-            Continue with Google
-          </Button>
+        {GOOGLE_AUTH_ENABLED && mode !== "recover" && (
+          <div className="mt-4">
+            <div className="flex items-center gap-3" aria-hidden="true">
+              <span className="h-px flex-1 bg-border" />
+              <span className="font-display text-xs text-muted-foreground">or</span>
+              <span className="h-px flex-1 bg-border" />
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="lg"
+              className="mt-4 min-h-11 w-full gap-2.5"
+              onClick={google}
+              disabled={googleBusy || busy}
+              aria-busy={googleBusy}
+            >
+              <GoogleGIcon />
+              {googleBusy ? "Redirecting to Google…" : "Continue with Google"}
+            </Button>
+            <p className="mt-3 text-center text-xs leading-relaxed text-muted-foreground">
+              By continuing with Google, you agree to our{" "}
+              <Link to="/policies/terms" className="text-primary underline-offset-2 hover:underline">terms</Link> and{" "}
+              <Link to="/policies/privacy" className="text-primary underline-offset-2 hover:underline">privacy policy</Link>.
+            </p>
+          </div>
         )}
 
         <div className="mt-6 space-y-2 text-sm">

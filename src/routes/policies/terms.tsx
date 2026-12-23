@@ -5,6 +5,7 @@ import { PageHero } from "@/components/sections/page-hero";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { SITE_URL } from "@/lib/format";
+import { isPayIdEnabled } from "@/lib/payments";
 import { breadcrumbLd, pageLd, canonicalLinks } from "@/lib/seo";
 
 export const Route = createFileRoute("/policies/terms")({
@@ -49,8 +50,18 @@ function TermsPage() {
             can be delivered and your payment has been verified. Delivery then follows; we do not publish a fixed delivery time.
           </p>
           <p>
-            Products you can order are priced in Nepalese rupees (NPR), and you pay the NPR total by QR code or bank
-            transfer. The Australian dollar (A$) amount shown on a listing is a guide only. PayID (AUD) is coming soon.
+            {isPayIdEnabled() ? (
+              <>
+                Nepal products are priced in Nepalese rupees (NPR), and you pay the NPR total by QR code or bank
+                transfer. Australian products are priced in Australian dollars (AUD) and paid by PayID from an
+                Australian bank app. Each order is paid in one currency.
+              </>
+            ) : (
+              <>
+                Products you can order are priced in Nepalese rupees (NPR), and you pay the NPR total by QR code or bank
+                transfer. The Australian dollar (A$) amount shown on a listing is a guide only. PayID (AUD) is coming soon.
+              </>
+            )}
             Prices can change as supplier pricing changes. The price shown when you place your order is the price that
             applies to that order.
           </p>

@@ -201,3 +201,40 @@ describe("delivery copy names no channel", () => {
     assert.match(DELIVERY_RESULT, /marked delivered/);
   });
 });
+
+describe("PayID copy is dynamic in both states", () => {
+  const read = (file: string) => readFileSync(new URL(`../../${file}`, import.meta.url), "utf8");
+
+  test("terms, trust band and checkout switch their PayID wording on the PayID setting", () => {
+    const terms = read("src/routes/policies/terms.tsx");
+    assert.match(terms, /isPayIdEnabled\(\) \? \(/);
+    assert.match(terms, /paid by PayID from an\s+Australian bank app/);
+    assert.match(terms, /PayID \(AUD\) is coming soon\./);
+
+    const trust = read("src/components/trust-band.tsx");
+    assert.match(trust, /payIdStatusLine\(payIdLive\)/);
+    assert.match(trust, /enabledProviders\("AUD"\)/);
+
+    const checkout = read("src/routes/checkout.tsx");
+    assert.match(checkout, /payId\.enabled \? "Our PayID, account name and the exact AUD amount appear on the next screen\."/);
+    assert.match(checkout, /method\.display === "payid" \? <Wallet/);
+    assert.match(checkout, /<PayIdInstructions/);
+  });
+
+  test("shared AUD note and status line have a disabled and an enabled wording", async () => {
+    const copy = await import("./customer-copy");
+    assert.match(copy.audPaymentNote(false), /coming soon/);
+    assert.doesNotMatch(copy.audPaymentNote(true), /coming soon/);
+    assert.match(copy.payIdStatusLine(false), /coming soon/);
+    assert.doesNotMatch(copy.payIdStatusLine(true), /coming soon/);
+    // With no PayID env configured in tests, the default export stays the coming-soon line.
+    if (!copy.AUD_PAYMENT_NOTE.includes("PayID from")) assert.equal(copy.AUD_PAYMENT_NOTE, copy.AUD_PAYMENT_NOTE_COMING_SOON);
+  });
+
+  test("pending AUD orders show PayID instructions; NPR keeps the QR or bank wording", () => {
+    const order = read("src/routes/order.$orderNumber.tsx");
+    assert.match(order, /order\.currency === "AUD"/);
+    assert.match(order, /<PayIdInstructions/);
+    assert.match(order, /Pay using the QR or bank details shown when you placed the order/);
+  });
+});

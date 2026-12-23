@@ -51,6 +51,9 @@ function createSupabaseClient() {
       storage: typeof window !== 'undefined' ? window.localStorage : undefined,
       persistSession: true,
       autoRefreshToken: true,
+      // PKCE returns a one-time ?code= instead of putting tokens in the URL hash.
+      flowType: 'pkce',
+      detectSessionInUrl: true,
     },
   });
 }

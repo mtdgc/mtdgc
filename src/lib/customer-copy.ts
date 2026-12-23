@@ -1,3 +1,5 @@
+import { payIdConfig } from "@/lib/payments";
+
 /**
  * Shared customer-facing lines about payment, delivery and tracking.
  * Keep these true to what the site does today:
@@ -5,7 +7,8 @@
  * - Live listings carry no numeric delivery time. Do not point at one.
  * - The order page shows status, items and total, and takes the payment upload. It does not show codes.
  * - How a gift card code reaches the customer is not defined in the product. Do not name a channel.
- * - NPR by QR code or bank transfer is the only payment that works. PayID (AUD) is coming soon.
+ * - NPR by QR code or bank transfer always works. PayID (AUD) works only when payIdConfig() says it is enabled;
+ *   otherwise it is described as coming soon.
  */
 export const DELIVERY_TIMING =
   "Delivery follows payment verification. If it is taking longer than expected, contact support with your order number.";
@@ -16,8 +19,28 @@ export const DELIVERY_RESULT =
 export const PAYMENT_STEPS =
   "Place the order on this site. The order confirmation screen shows the QR code or bank details for the NPR total. Pay that amount, then upload your payment screenshot and transaction reference on your order page. Our team verifies the payment before delivery.";
 
-export const AUD_PAYMENT_NOTE =
+/** PayID (AUD) is not open: the A$ figure is only a guide. */
+export const AUD_PAYMENT_NOTE_COMING_SOON =
   "Paying in Australian dollars by PayID is coming soon and is not open yet. The A$ figure is a reading guide; you pay the NPR total.";
+
+/** PayID (AUD) is live: Australian products can be paid in AUD by PayID. */
+export const AUD_PAYMENT_NOTE_LIVE =
+  "Australian products priced in Australian dollars (AUD) can be paid by PayID from an Australian bank app. Nepal products are paid in NPR by QR code or bank transfer.";
+
+/** The AUD/PayID line that matches whether PayID is live (see payIdConfig in src/lib/payments.ts). */
+export function audPaymentNote(payIdEnabled: boolean): string {
+  return payIdEnabled ? AUD_PAYMENT_NOTE_LIVE : AUD_PAYMENT_NOTE_COMING_SOON;
+}
+
+/** Kept for existing imports: the line for the current PayID setting. */
+export const AUD_PAYMENT_NOTE = audPaymentNote(payIdConfig().enabled);
+
+/** Short PayID status line used in the payments row and terms. */
+export function payIdStatusLine(payIdEnabled: boolean): string {
+  return payIdEnabled
+    ? "Australian orders in AUD are paid by PayID."
+    : "PayID (AUD) is coming soon.";
+}
 
 export const ORDER_PAGE_SCOPE =
   "Your order page shows the order status, the items and the total, and is where you upload your payment confirmation.";
