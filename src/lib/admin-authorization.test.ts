@@ -157,6 +157,7 @@ const expectedAdminFunctions = [
   "bulkSetProductStatus",
   "duplicateProducts",
   "applyCatalogImport",
+  "listAdminAuditLogs",
 ];
 
 describe("MT-0164 server-side administrator authorization contract", () => {

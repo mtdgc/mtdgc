@@ -15,6 +15,7 @@ import { ReviewsPanel } from "@/components/admin/reviews-panel";
 import type { ProductRow, OrderRow, TicketRow, ReviewRow } from "@/components/admin/panel-types";
 import { PaymentsPanel } from "@/components/admin/payments-panel";
 import { VerifyPanel } from "@/components/admin/verify-panel";
+import { AuditLogPanel } from "@/components/admin/audit-log-panel";
 import { OrderDetailPanel } from "@/components/admin/order-detail-panel";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
@@ -94,7 +95,7 @@ async function loadSupportIssueTypes(): Promise<{ issue_type: string | null }[]>
 
 function AdminPage() {
   const [allowed, setAllowed] = useState<boolean | null>(null);
-  const [tab, setTab] = useState<"overview" | "catalog" | "orders" | "support" | "reviews" | "verify" | "payments">("overview");
+  const [tab, setTab] = useState<"overview" | "catalog" | "orders" | "support" | "reviews" | "verify" | "payments" | "audit">("overview");
   const [products, setProducts] = useState<ProductRow[]>([]);
   const [draftsOnly, setDraftsOnly] = useState(false);
   const [orderCount, setOrderCount] = useState(0);
@@ -257,14 +258,15 @@ function AdminPage() {
         {allowed && (
           <>
             <div role="tablist" aria-label="Admin sections" className="mt-6 flex max-w-full gap-2 overflow-x-auto pb-2">
-              {(["overview", "catalog", "orders", "support", "reviews", "verify", "payments"] as const).map((t) => (
+              {(["overview", "catalog", "orders", "support", "reviews", "verify", "payments", "audit"] as const).map((t) => (
                 <Button key={t} role="tab" aria-selected={tab === t} variant={tab === t ? "primary" : "outline"} size="sm" className="min-h-11 shrink-0" aria-controls={`admin-${t}`} id={`admin-tab-${t}`} onClick={() => setTab(t)}>
-                  {t === "overview" ? "Overview" : t === "verify" ? "Payments to verify" : t === "payments" ? "Payment settings" : t === "catalog" ? "Catalog" : t === "orders" ? "Orders" : t === "support" ? "Support" : "Reviews"}
+                  {t === "overview" ? "Overview" : t === "verify" ? "Payments to verify" : t === "payments" ? "Payment settings" : t === "catalog" ? "Catalog" : t === "orders" ? "Orders" : t === "support" ? "Support" : t === "reviews" ? "Reviews" : "Audit log"}
                 </Button>
               ))}
             </div>
             {tab === "verify" && <div role="tabpanel" id="admin-verify" aria-labelledby="admin-tab-verify" className="mt-6"><VerifyPanel /></div>}
             {tab === "payments" && <div role="tabpanel" id="admin-payments" aria-labelledby="admin-tab-payments" className="mt-6"><PaymentsPanel /></div>}
+            {tab === "audit" && <div role="tabpanel" id="admin-audit" aria-labelledby="admin-tab-audit" className="mt-6"><AuditLogPanel /></div>}
             <div role="tabpanel" id="admin-overview" aria-labelledby="admin-tab-overview" hidden={tab !== "overview"}>
             <OrderDashboardPanel orders={dashboardOrders} error={dashboardError} days={dashboardDays} onPeriodChange={setDashboardDays} onSelectOrder={setSelectedOrderId} />
             <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-4">

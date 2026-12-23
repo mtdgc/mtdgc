@@ -10,8 +10,21 @@ import { buildImportPlan, CSV_COLUMNS, MAX_IMPORT_BATCH_ROWS, type CsvColumn, ty
 import { planDuplicate } from "@/lib/product-duplicate";
 import { DUPLICATE_REFERENCE_ERROR, PAYMENT_GATE_ERROR, hasDuplicatePaymentReference, hasVerifiedOrderPayment } from "@/lib/payment-verification";
 import { assertValidOrderTransition, isSameOrderStatus } from "@/lib/order-transitions";
+import {
+  ADMIN_AUDIT_ENTITY_TYPES,
+  getAuditActorEmail,
+  isMissingAuditTableError,
+  recordAdminAuditLog,
+  sanitizeAuditSearchTerm,
+  type AdminAuditLogRow,
+} from "@/lib/admin-audit";
 
-type Ctx = { supabase: SupabaseClient<Database>; userId: string };
+type Ctx = { supabase: SupabaseClient<Database>; userId: string; claims?: Record<string, unknown> };
+
+async function loadAuditAdminClient() {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  return supabaseAdmin;
+}
 
 async function assertAdmin(context: Ctx) {
   const { data, error } = await context.supabase.rpc("has_role", { _user_id: context.userId, _role: "admin" });
@@ -44,6 +57,20 @@ export const updateOrderStatus = createServerFn({ method: "POST" })
     if (error) throw new Error("Could not update the order");
     if (!changed?.length) throw new Error("This order changed or could not be updated. Refresh and try again.");
     await context.supabase.from("order_status_events").insert({ order_id: data.id, status: data.status, note: data.note ?? null, created_by: context.userId });
+    await recordAdminAuditLog(loadAuditAdminClient, {
+      actorUserId: context.userId,
+      actorEmail: getAuditActorEmail((context as Ctx).claims),
+      action: "order.status_update",
+      entityType: "order",
+      entityId: data.id,
+      summary: `Updated order status from ${order.status} to ${data.status}`,
+      metadata: {
+        previousStatus: order.status,
+        nextStatus: data.status,
+        hasNote: Boolean(data.note),
+        noteLength: data.note?.length ?? 0,
+      },
+    });
     return { ok: true };
   });
 
@@ -54,6 +81,15 @@ export const addOrderNote = createServerFn({ method: "POST" })
     await assertAdmin(context as Ctx);
     const { error } = await context.supabase.from("order_status_events").insert({ order_id: data.id, status: data.status, note: data.note, created_by: context.userId });
     if (error) throw new Error("Could not save the note");
+    await recordAdminAuditLog(loadAuditAdminClient, {
+      actorUserId: context.userId,
+      actorEmail: getAuditActorEmail((context as Ctx).claims),
+      action: "order.note_add",
+      entityType: "order",
+      entityId: data.id,
+      summary: `Added admin note to order (status: ${data.status})`,
+      metadata: { status: data.status, noteLength: data.note.length },
+    });
     return { ok: true };
   });
 
@@ -87,6 +123,15 @@ export const approveReview = createServerFn({ method: "POST" })
     await assertAdmin(context as Ctx);
     const { error } = await context.supabase.from("reviews").update({ is_approved: true }).eq("id", data.id);
     if (error) throw new Error("Could not approve the review");
+    await recordAdminAuditLog(loadAuditAdminClient, {
+      actorUserId: context.userId,
+      actorEmail: getAuditActorEmail((context as Ctx).claims),
+      action: "review.approve",
+      entityType: "review",
+      entityId: data.id,
+      summary: "Approved customer review",
+      metadata: { reviewId: data.id },
+    });
     return { ok: true };
   });
 
@@ -135,6 +180,23 @@ export const saveProduct = createServerFn({ method: "POST" })
       : context.supabase.from("products").insert(row).select("id").single();
     const { data: saved, error } = await q;
     if (error) throw new Error(error.code === "23505" ? "That slug is already used" : "Could not save the product");
+    await recordAdminAuditLog(loadAuditAdminClient, {
+      actorUserId: context.userId,
+      actorEmail: getAuditActorEmail((context as Ctx).claims),
+      action: id ? "product.update" : "product.create",
+      entityType: "product",
+      entityId: saved.id as string,
+      summary: `${id ? "Updated" : "Created"} product "${data.name}" (${data.slug})`,
+      metadata: {
+        slug: data.slug,
+        name: data.name,
+        brand: data.brand,
+        status: data.status,
+        isPublished: data.is_published,
+        region: data.region,
+        changedFields: Object.keys(row),
+      },
+    });
     return { id: saved.id as string };
   });
 
@@ -145,6 +207,15 @@ export const archiveProduct = createServerFn({ method: "POST" })
     await assertAdmin(context as Ctx);
     const { error } = await context.supabase.from("products").update({ status: "archived", is_published: false }).eq("id", data.id);
     if (error) throw new Error("Could not archive the product");
+    await recordAdminAuditLog(loadAuditAdminClient, {
+      actorUserId: context.userId,
+      actorEmail: getAuditActorEmail((context as Ctx).claims),
+      action: "product.archive",
+      entityType: "product",
+      entityId: data.id,
+      summary: `Archived product ${data.id}`,
+      metadata: { status: "archived", isPublished: false },
+    });
     return { ok: true };
   });
 
@@ -170,6 +241,23 @@ export const saveVariant = createServerFn({ method: "POST" })
       ? await context.supabase.from("product_variants").update(row).eq("id", id)
       : await context.supabase.from("product_variants").insert({ ...row, currency: "NPR" });
     if (error) throw new Error(error.code === "23505" ? "That SKU is already used" : "Could not save the option");
+    await recordAdminAuditLog(loadAuditAdminClient, {
+      actorUserId: context.userId,
+      actorEmail: getAuditActorEmail((context as Ctx).claims),
+      action: id ? "variant.update" : "variant.create",
+      entityType: "variant",
+      entityId: id ?? data.sku,
+      summary: `${id ? "Updated" : "Created"} product option "${data.name}" (${data.sku})`,
+      metadata: {
+        productId: data.product_id,
+        sku: data.sku,
+        name: data.name,
+        priceMinor: data.price_minor,
+        stockQuantity: data.stock_quantity,
+        status: data.status,
+        isDefault: data.is_default,
+      },
+    });
     return { ok: true };
   });
 
@@ -180,6 +268,15 @@ export const archiveVariant = createServerFn({ method: "POST" })
     await assertAdmin(context as Ctx);
     const { error } = await context.supabase.from("product_variants").update({ status: "archived" }).eq("id", data.id);
     if (error) throw new Error("Could not archive the option");
+    await recordAdminAuditLog(loadAuditAdminClient, {
+      actorUserId: context.userId,
+      actorEmail: getAuditActorEmail((context as Ctx).claims),
+      action: "variant.archive",
+      entityType: "variant",
+      entityId: data.id,
+      summary: `Archived product option ${data.id}`,
+      metadata: { status: "archived" },
+    });
     return { ok: true };
   });
 
@@ -195,6 +292,20 @@ export const saveCategory = createServerFn({ method: "POST" })
       ? await context.supabase.from("categories").update(row).eq("id", id)
       : await context.supabase.from("categories").insert(row);
     if (error) throw new Error(error.code === "23505" ? "That slug is already used" : "Could not save the category");
+    await recordAdminAuditLog(loadAuditAdminClient, {
+      actorUserId: context.userId,
+      actorEmail: getAuditActorEmail((context as Ctx).claims),
+      action: id ? "category.update" : "category.create",
+      entityType: "category",
+      entityId: id ?? data.slug,
+      summary: `${id ? "Updated" : "Created"} category "${data.name}" (${data.slug})`,
+      metadata: {
+        slug: data.slug,
+        name: data.name,
+        sortOrder: data.sort_order,
+        isPublished: data.is_published,
+      },
+    });
     return { ok: true };
   });
 
@@ -218,6 +329,21 @@ export const savePaymentSettings = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { error } = await supabaseAdmin.from("payment_settings").upsert({ id: true, ...data, updated_at: new Date().toISOString(), updated_by: context.userId });
     if (error) throw new Error("Could not save payment settings");
+    await recordAdminAuditLog(supabaseAdmin, {
+      actorUserId: context.userId,
+      actorEmail: getAuditActorEmail((context as Ctx).claims),
+      action: "payment_settings.update",
+      entityType: "payment_settings",
+      entityId: "default",
+      summary: `Updated payment settings (Fonepay ${data.fonepay_enabled ? "enabled" : "disabled"})`,
+      metadata: {
+        fonepayEnabled: data.fonepay_enabled,
+        bankName: data.bank_name,
+        hasAccountName: Boolean(data.account_name),
+        hasAccountNumber: Boolean(data.account_number),
+        hasInstructions: Boolean(data.instructions),
+      },
+    });
     return { ok: true };
   });
 
@@ -240,6 +366,15 @@ export const uploadPaymentQr = createServerFn({ method: "POST" })
     if (error) throw new Error("Could not upload the QR image");
     const { error: e2 } = await supabaseAdmin.from("payment_settings").upsert({ id: true, qr_image_path: path, updated_at: new Date().toISOString(), updated_by: context.userId });
     if (e2) throw new Error("Could not save the QR image");
+    await recordAdminAuditLog(supabaseAdmin, {
+      actorUserId: context.userId,
+      actorEmail: getAuditActorEmail((context as Ctx).claims),
+      action: "payment_settings.qr_upload",
+      entityType: "payment_settings",
+      entityId: "default",
+      summary: `Uploaded new payment QR image (${ext.toUpperCase()})`,
+      metadata: { contentType: data.file.type, sizeBytes: data.file.size, extension: ext },
+    });
     return { ok: true };
   });
 
@@ -332,6 +467,24 @@ export const reviewPayment = createServerFn({ method: "POST" })
       await supabaseAdmin.from("order_status_events").insert({ order_id: proof.order_id, status: "rejected", note: data.note ?? null, created_by: context.userId });
     }
     await supabaseAdmin.from("order_status_events").insert({ order_id: proof.order_id, status: orderStatus, note: data.note ?? null, created_by: context.userId });
+    await recordAdminAuditLog(supabaseAdmin, {
+      actorUserId: context.userId,
+      actorEmail: getAuditActorEmail((context as Ctx).claims),
+      action: verified ? "payment.verify" : "payment.reject",
+      entityType: "payment",
+      entityId: proof.id,
+      summary: verified
+        ? `Verified payment proof for order ${proof.order_id}`
+        : `Rejected payment proof for order ${proof.order_id}`,
+      metadata: {
+        orderId: proof.order_id,
+        proofId: proof.id,
+        decision: data.decision,
+        nextOrderStatus: orderStatus,
+        askNewProof: Boolean(!verified && data.askNewProof),
+        hasNote: Boolean(data.note),
+      },
+    });
     return { ok: true, status: orderStatus };
   });
 
@@ -371,7 +524,22 @@ export const bulkSetProductStatus = createServerFn({ method: "POST" })
     const patch = { status: data.status, updated_at: new Date().toISOString(), ...(data.status === "archived" ? { is_published: false } : {}) };
     const { data: changed, error } = await context.supabase.from("products").update(patch).in("id", data.ids).select("id");
     if (error) throw new Error("Could not change the status");
-    return { updated: changed?.length ?? 0, requested: data.ids.length };
+    const updatedCount = changed?.length ?? 0;
+    await recordAdminAuditLog(loadAuditAdminClient, {
+      actorUserId: context.userId,
+      actorEmail: getAuditActorEmail((context as Ctx).claims),
+      action: "product.bulk_status",
+      entityType: "product",
+      entityId: `batch:${data.status}`,
+      summary: `Bulk updated ${updatedCount} of ${data.ids.length} products to "${data.status}"`,
+      metadata: {
+        status: data.status,
+        requestedCount: data.ids.length,
+        updatedCount,
+        productIds: data.ids,
+      },
+    });
+    return { updated: updatedCount, requested: data.ids.length };
   });
 
 async function allValues(supabase: SupabaseClient<Database>, table: "products" | "product_variants", column: "slug" | "sku"): Promise<Set<string>> {
@@ -411,6 +579,21 @@ export const duplicateProducts = createServerFn({ method: "POST" })
       }
       results.push({ id, name: product.name, ok: true, slug: plan.productInsert.slug, options: plan.variantInserts.length });
     }
+    const succeededCount = results.filter((r) => r.ok).length;
+    await recordAdminAuditLog(loadAuditAdminClient, {
+      actorUserId: context.userId,
+      actorEmail: getAuditActorEmail((context as Ctx).claims),
+      action: "product.bulk_duplicate",
+      entityType: "product",
+      entityId: "batch:duplicate",
+      summary: `Duplicated ${succeededCount} of ${data.ids.length} selected products`,
+      metadata: {
+        requestedCount: data.ids.length,
+        succeededCount,
+        failedCount: data.ids.length - succeededCount,
+        createdSlugs: results.filter((r) => r.ok && r.slug).map((r) => r.slug!),
+      },
+    });
     return results;
   });
 
@@ -486,5 +669,67 @@ export const applyCatalogImport = createServerFn({ method: "POST" })
         }
       }
     }
-    return results.sort((a, b) => a.rowNumber - b.rowNumber);
+    const sorted = results.sort((a, b) => a.rowNumber - b.rowNumber);
+    const counts = { created: 0, updated: 0, unchanged: 0, skipped: 0, failed: 0 };
+    for (const item of sorted) counts[item.outcome] += 1;
+    await recordAdminAuditLog(loadAuditAdminClient, {
+      actorUserId: context.userId,
+      actorEmail: getAuditActorEmail((context as Ctx).claims),
+      action: "catalog.csv_import",
+      entityType: "catalog",
+      entityId: "batch:csv-import",
+      summary: `Imported catalog CSV (${counts.created} created, ${counts.updated} updated, ${counts.skipped} skipped, ${counts.failed} failed)`,
+      metadata: {
+        totalRows: data.rows.length,
+        headers: data.headers,
+        ...counts,
+      },
+    });
+    return sorted;
+  });
+
+const listAuditLogsSchema = z.object({
+  limit: z.number().int().min(1).max(100).default(25),
+  offset: z.number().int().min(0).max(10000).default(0),
+  entityType: z.enum(ADMIN_AUDIT_ENTITY_TYPES).optional(),
+  action: z.string().trim().max(80).optional(),
+  query: z.string().trim().max(120).optional(),
+});
+
+export const listAdminAuditLogs = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => listAuditLogsSchema.parse(d ?? {}))
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context as Ctx);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    let query = supabaseAdmin
+      .from("admin_audit_logs")
+      .select("id, created_at, actor_user_id, actor_email, action, entity_type, entity_id, summary, metadata", { count: "exact" })
+      .order("created_at", { ascending: false })
+      .range(data.offset, data.offset + data.limit - 1);
+
+    if (data.entityType) query = query.eq("entity_type", data.entityType);
+    if (data.action) query = query.eq("action", data.action);
+    if (data.query) {
+      const term = sanitizeAuditSearchTerm(data.query);
+      if (term) {
+        query = query.or(
+          `summary.ilike.%${term}%,actor_email.ilike.%${term}%,action.ilike.%${term}%,entity_id.ilike.%${term}%`,
+        );
+      }
+    }
+
+    const { data: rows, count, error } = await query;
+    if (error) {
+      if (isMissingAuditTableError(error)) {
+        return { entries: [] as AdminAuditLogRow[], total: 0, tableReady: false };
+      }
+      throw new Error("Could not load admin audit logs");
+    }
+
+    return {
+      entries: (rows ?? []) as AdminAuditLogRow[],
+      total: count ?? 0,
+      tableReady: true,
+    };
   });
