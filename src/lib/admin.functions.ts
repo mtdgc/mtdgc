@@ -9,6 +9,7 @@ import { isAdminRoleConfirmed } from "@/lib/admin-access";
 import { buildImportPlan, CSV_COLUMNS, MAX_IMPORT_BATCH_ROWS, type CsvColumn, type CurrentCatalog, type CurrentProduct, type ParsedRow } from "@/lib/catalog-csv";
 import { planDuplicate } from "@/lib/product-duplicate";
 import { DUPLICATE_REFERENCE_ERROR, PAYMENT_GATE_ERROR, hasDuplicatePaymentReference, hasVerifiedOrderPayment } from "@/lib/payment-verification";
+import { assertValidOrderTransition, isSameOrderStatus } from "@/lib/order-transitions";
 
 type Ctx = { supabase: SupabaseClient<Database>; userId: string };
 
@@ -26,14 +27,22 @@ export const updateOrderStatus = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => z.object({ id: z.string().uuid(), status: orderStatus, note: z.string().trim().max(500).optional() }).parse(d))
   .handler(async ({ data, context }) => {
     await assertAdmin(context as Ctx);
+    // Read the current status once; the payment gate below reuses this row.
+    const { data: order, error: orderError } = await context.supabase.from("orders").select("id, total_minor, status").eq("id", data.id).maybeSingle();
+    if (orderError) throw new Error("Could not update the order");
+    if (!order) throw new Error("Order not found or access denied");
+    // Same-status request: nothing changes, so no order write and no duplicate history event.
+    if (isSameOrderStatus(order.status, data.status)) return { ok: true, unchanged: true };
+    // Enforce the order-state transition graph before any write.
+    assertValidOrderTransition(order.status, data.status);
     if (["verified", "processing", "delivered"].includes(data.status)) {
-      const { data: order, error: orderError } = await context.supabase.from("orders").select("id, total_minor, status").eq("id", data.id).maybeSingle();
       const { data: proofs, error: proofError } = await context.supabase.from("payment_proofs").select("order_id, status, amount_minor, reviewed_at, reviewed_by").eq("order_id", data.id);
-      if (orderError || proofError || !order || !hasVerifiedOrderPayment(order.id, order.total_minor, proofs ?? []) || !["verified", "processing", "delivered"].includes(order.status)) throw new Error(PAYMENT_GATE_ERROR);
+      if (proofError || !hasVerifiedOrderPayment(order.id, order.total_minor, proofs ?? []) || !["verified", "processing", "delivered"].includes(order.status)) throw new Error(PAYMENT_GATE_ERROR);
     }
-    const { data: changed, error } = await context.supabase.from("orders").update({ status: data.status, updated_at: new Date().toISOString() }).eq("id", data.id).select("id");
+    // Conditional on the status we validated, so a concurrent change is not overwritten.
+    const { data: changed, error } = await context.supabase.from("orders").update({ status: data.status, updated_at: new Date().toISOString() }).eq("id", data.id).eq("status", order.status).select("id");
     if (error) throw new Error("Could not update the order");
-    if (!changed?.length) throw new Error("Order not found or access denied");
+    if (!changed?.length) throw new Error("This order changed or could not be updated. Refresh and try again.");
     await context.supabase.from("order_status_events").insert({ order_id: data.id, status: data.status, note: data.note ?? null, created_by: context.userId });
     return { ok: true };
   });

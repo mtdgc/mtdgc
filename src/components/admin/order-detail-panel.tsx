@@ -7,6 +7,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { addOrderNote, getPaymentProofUrl, updateOrderStatus } from "@/lib/admin.functions";
 import { formatMoney } from "@/lib/format";
 import { getPreFulfilmentChecklist } from "@/lib/pre-fulfilment";
+import { OrderStatusSelect } from "@/components/admin/order-status-select";
+import { getAllowedNextOrderStatuses } from "@/lib/order-transitions";
 
 export const ADMIN_ORDER_STATUSES = ["paid", "verified", "rejected", "processing", "delivered", "cancelled", "refunded"] as const;
 type OrderStatus = typeof ADMIN_ORDER_STATUSES[number];
@@ -154,13 +156,13 @@ export function OrderDetailPanel({ orderId, onClose, onUpdated }: { orderId: str
           <p className="mt-2 text-muted-foreground">No item details are recorded.</p>
         )}<p className="mt-2 font-medium tabular-nums">Total: {formatMoney(order.total_minor, order.currency)}</p></section>
         <section><h2 className="font-display font-medium">Payment screenshot</h2>{proofUrl ? <a href={proofUrl} target="_blank" rel="noopener noreferrer" className="mt-2 block"><img src={proofUrl} alt="Customer payment screenshot" width={480} height={480} className="max-h-96 w-full object-contain" /><span className="inline-flex min-h-11 items-center text-primary">Open screenshot</span></a> : <p className="mt-2 text-muted-foreground">No payment screenshot has been submitted.</p>}</section>
-        <section><label htmlFor="admin-order-status" className="font-display font-medium">Order status</label><select id="admin-order-status" value={order.status} disabled={busy} className="mt-2 min-h-11 w-full rounded-md border border-input bg-card px-3 text-base" onChange={async (event) => {
-          const status = ADMIN_ORDER_STATUSES.find((s) => s === event.target.value);
+        <section><label htmlFor="admin-order-status" className="font-display font-medium">Order status</label><div className="mt-2"><OrderStatusSelect id="admin-order-status" status={order.status} disabled={busy} className="min-h-11 w-full rounded-md border border-input bg-card px-3 text-base" onChange={async (value) => {
+          const status = ADMIN_ORDER_STATUSES.find((s) => s === value);
           if (!status) return;
           setBusy(true); setError("");
           try { await saveStatus({ data: { id: order.id, status } }); onUpdated(order.id, status); await load(); }
           catch (error) { setError(error instanceof Error ? error.message : "Could not save the status. Please try again."); } finally { setBusy(false); }
-        }}>{!ADMIN_ORDER_STATUSES.includes(order.status as OrderStatus) && <option value={order.status} disabled>{order.status.replaceAll("_", " ")}</option>}{ADMIN_ORDER_STATUSES.map((status) => <option key={status} value={status}>{status.replaceAll("_", " ")}</option>)}</select></section>
+        }} /></div>{getAllowedNextOrderStatuses(order.status).length > 0 && <p className="mt-2 text-xs text-muted-foreground">Only statuses this order can move to next are listed. Payment verification is done in Payments.</p>}</section>
         <section><h2 className="font-display font-medium">History and notes</h2>{order.order_status_events.length ? <ol className="mt-2 space-y-3">{[...order.order_status_events].sort((a, b) => a.created_at.localeCompare(b.created_at)).map((event) => <li key={event.id}><p className="capitalize">{event.status.replaceAll("_", " ")}</p><time className="text-muted-foreground" dateTime={event.created_at}>{new Date(event.created_at).toLocaleString()}</time>{event.note && <p className="mt-1 break-words">{event.note}</p>}</li>)}</ol> : <p className="mt-2 text-muted-foreground">No history is recorded.</p>}
           <form className="mt-4" onSubmit={async (event) => { event.preventDefault(); if (!note.trim() || busy) return; setBusy(true); try { await saveNote({ data: { id: order.id, status: order.status, note: note.trim() } }); setNote(""); await load(); } catch { setError("Could not save the note. Please try again."); } finally { setBusy(false); } }}><label htmlFor="admin-order-note">Add a note</label><textarea id="admin-order-note" maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} className="mt-2 min-h-24 w-full rounded-md border border-input bg-card p-3 text-base" /><Button type="submit" disabled={busy || !note.trim()} className="mt-2 min-h-11">{busy ? "Saving" : "Save note"}</Button></form>
         </section>
