@@ -562,6 +562,48 @@ export type Database = {
           },
         ]
       }
+      suppliers: {
+        Row: {
+          contact_channel: string | null
+          created_at: string
+          id: string
+          lead_time_note: string | null
+          name: string
+          notes: string | null
+          region_focus: string
+          requires_customer_credentials: boolean
+          settlement_currency: string
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          contact_channel?: string | null
+          created_at?: string
+          id?: string
+          lead_time_note?: string | null
+          name: string
+          notes?: string | null
+          region_focus?: string
+          requires_customer_credentials?: boolean
+          settlement_currency?: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          contact_channel?: string | null
+          created_at?: string
+          id?: string
+          lead_time_note?: string | null
+          name?: string
+          notes?: string | null
+          region_focus?: string
+          requires_customer_credentials?: boolean
+          settlement_currency?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       support_tickets: {
         Row: {
           created_at: string
@@ -612,6 +654,69 @@ export type Database = {
           user_id?: string
         }
         Relationships: []
+      }
+      variant_unit_economics: {
+        Row: {
+          cost_amount: number
+          cost_currency: string
+          created_at: string
+          fixed_fee_npr: number
+          fx_buffer_pct: number
+          fx_rate_to_npr: number
+          id: string
+          notes: string | null
+          payment_fee_pct: number
+          supplier_id: string | null
+          supplier_sku: string | null
+          updated_at: string
+          variant_id: string
+        }
+        Insert: {
+          cost_amount: number
+          cost_currency?: string
+          created_at?: string
+          fixed_fee_npr?: number
+          fx_buffer_pct?: number
+          fx_rate_to_npr?: number
+          id?: string
+          notes?: string | null
+          payment_fee_pct?: number
+          supplier_id?: string | null
+          supplier_sku?: string | null
+          updated_at?: string
+          variant_id: string
+        }
+        Update: {
+          cost_amount?: number
+          cost_currency?: string
+          created_at?: string
+          fixed_fee_npr?: number
+          fx_buffer_pct?: number
+          fx_rate_to_npr?: number
+          id?: string
+          notes?: string | null
+          payment_fee_pct?: number
+          supplier_id?: string | null
+          supplier_sku?: string | null
+          updated_at?: string
+          variant_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "variant_unit_economics_supplier_id_fkey"
+            columns: ["supplier_id"]
+            isOneToOne: false
+            referencedRelation: "suppliers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "variant_unit_economics_variant_id_fkey"
+            columns: ["variant_id"]
+            isOneToOne: true
+            referencedRelation: "product_variants"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       wishlist_items: {
         Row: {

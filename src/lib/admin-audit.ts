@@ -19,6 +19,10 @@ export const ADMIN_AUDIT_ACTIONS = [
   "payment.verify",
   "payment.reject",
   "catalog.csv_import",
+  "supplier.create",
+  "supplier.update",
+  "supplier.archive",
+  "unit_economics.update",
 ] as const;
 
 export type AdminAuditAction = (typeof ADMIN_AUDIT_ACTIONS)[number];
@@ -32,6 +36,8 @@ export const ADMIN_AUDIT_ENTITY_TYPES = [
   "payment_settings",
   "payment",
   "catalog",
+  "supplier",
+  "unit_economics",
 ] as const;
 
 export type AdminAuditEntityType = (typeof ADMIN_AUDIT_ENTITY_TYPES)[number];

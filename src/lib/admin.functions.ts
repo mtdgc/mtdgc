@@ -18,6 +18,14 @@ import {
   sanitizeAuditSearchTerm,
   type AdminAuditLogRow,
 } from "@/lib/admin-audit";
+import {
+  ECONOMICS_CURRENCIES,
+  SUPPLIER_REGION_FOCUSES,
+  SUPPLIER_STATUSES,
+  isMissingEconomicsTableError,
+  validateSupplierInput,
+  validateUnitEconomicsInput,
+} from "@/lib/unit-economics";
 
 type Ctx = { supabase: SupabaseClient<Database>; userId: string; claims?: Record<string, unknown> };
 
@@ -732,4 +740,270 @@ export const listAdminAuditLogs = createServerFn({ method: "POST" })
       total: count ?? 0,
       tableReady: true,
     };
+  });
+
+export type SupplierRow = Database["public"]["Tables"]["suppliers"]["Row"];
+export type VariantUnitEconomicsRow = Database["public"]["Tables"]["variant_unit_economics"]["Row"];
+
+export interface EconomicsVariantItem {
+  id: string;
+  sku: string;
+  name: string;
+  price_minor: number;
+  currency: string;
+  status: Database["public"]["Enums"]["product_status"];
+  stock_quantity: number | null;
+  product_id: string;
+  product_name: string;
+  product_slug: string;
+  product_status: Database["public"]["Enums"]["product_status"];
+  product_published: boolean;
+}
+
+export const listSuppliersAndEconomics = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    await assertAdmin(context as Ctx);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    const [suppliersRes, economicsRes, variantsRes] = await Promise.all([
+      supabaseAdmin
+        .from("suppliers")
+        .select("id, name, status, contact_channel, region_focus, settlement_currency, lead_time_note, requires_customer_credentials, notes, created_at, updated_at")
+        .order("status", { ascending: true })
+        .order("name", { ascending: true }),
+      supabaseAdmin
+        .from("variant_unit_economics")
+        .select("id, variant_id, supplier_id, supplier_sku, cost_amount, cost_currency, fx_rate_to_npr, fx_buffer_pct, payment_fee_pct, fixed_fee_npr, notes, created_at, updated_at")
+        .order("updated_at", { ascending: false }),
+      supabaseAdmin
+        .from("product_variants")
+        .select("id, sku, name, price_minor, currency, status, stock_quantity, product_id, products(name, slug, status, is_published)")
+        .order("sku", { ascending: true }),
+    ]);
+
+    const rawVariants = (variantsRes.data ?? []) as Array<{
+      id: string;
+      sku: string;
+      name: string;
+      price_minor: number;
+      currency: string;
+      status: Database["public"]["Enums"]["product_status"];
+      stock_quantity: number | null;
+      product_id: string;
+      products: {
+        name: string;
+        slug: string;
+        status: Database["public"]["Enums"]["product_status"];
+        is_published: boolean;
+      } | null;
+    }>;
+
+    const variants: EconomicsVariantItem[] = rawVariants.map((row) => ({
+      id: row.id,
+      sku: row.sku,
+      name: row.name,
+      price_minor: row.price_minor,
+      currency: row.currency,
+      status: row.status,
+      stock_quantity: row.stock_quantity,
+      product_id: row.product_id,
+      product_name: row.products?.name ?? "Unknown product",
+      product_slug: row.products?.slug ?? "",
+      product_status: row.products?.status ?? "available",
+      product_published: row.products?.is_published ?? false,
+    }));
+
+    if (
+      (suppliersRes.error && isMissingEconomicsTableError(suppliersRes.error)) ||
+      (economicsRes.error && isMissingEconomicsTableError(economicsRes.error))
+    ) {
+      return {
+        suppliers: [] as SupplierRow[],
+        economics: [] as VariantUnitEconomicsRow[],
+        variants,
+        tableReady: false,
+      };
+    }
+
+    if (suppliersRes.error) throw new Error("Could not load supplier register");
+    if (economicsRes.error) throw new Error("Could not load variant unit economics");
+    if (variantsRes.error) throw new Error("Could not load catalog variants");
+
+    return {
+      suppliers: (suppliersRes.data ?? []) as SupplierRow[],
+      economics: (economicsRes.data ?? []) as VariantUnitEconomicsRow[],
+      variants,
+      tableReady: true,
+    };
+  });
+
+const saveSupplierSchema = z.object({
+  id: z.string().uuid().optional().nullable(),
+  name: z.string().trim().min(2).max(120),
+  status: z.enum(SUPPLIER_STATUSES).default("active"),
+  contactChannel: z.string().trim().max(200).optional().nullable(),
+  regionFocus: z.enum(SUPPLIER_REGION_FOCUSES).default("both"),
+  settlementCurrency: z.enum(ECONOMICS_CURRENCIES).default("NPR"),
+  leadTimeNote: z.string().trim().max(200).optional().nullable(),
+  requiresCustomerCredentials: z.boolean().default(false),
+  notes: z.string().trim().max(1000).optional().nullable(),
+});
+
+export const saveSupplier = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => saveSupplierSchema.parse(d))
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context as Ctx);
+    const validated = validateSupplierInput(data);
+    if (!validated.ok) throw new Error(validated.error);
+
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const isUpdate = Boolean(validated.data.id);
+    const now = new Date().toISOString();
+
+    const payload = {
+      name: validated.data.name,
+      status: validated.data.status,
+      contact_channel: validated.data.contact_channel,
+      region_focus: validated.data.region_focus,
+      settlement_currency: validated.data.settlement_currency,
+      lead_time_note: validated.data.lead_time_note,
+      requires_customer_credentials: false as const,
+      notes: validated.data.notes,
+      updated_at: now,
+    };
+
+    const query = isUpdate
+      ? supabaseAdmin
+          .from("suppliers")
+          .update(payload)
+          .eq("id", validated.data.id!)
+          .select("id, name, status, contact_channel, region_focus, settlement_currency, lead_time_note, requires_customer_credentials, notes, created_at, updated_at")
+          .single()
+      : supabaseAdmin
+          .from("suppliers")
+          .insert(payload)
+          .select("id, name, status, contact_channel, region_focus, settlement_currency, lead_time_note, requires_customer_credentials, notes, created_at, updated_at")
+          .single();
+
+    const { data: saved, error } = await query;
+    if (error) {
+      if (isMissingEconomicsTableError(error)) {
+        throw new Error("Supplier register table is not yet migrated on this database.");
+      }
+      throw new Error("Could not save supplier");
+    }
+
+    const verb = isUpdate ? "Updated" : "Created";
+    await recordAdminAuditLog(supabaseAdmin, {
+      actorUserId: (context as Ctx).userId,
+      actorEmail: getAuditActorEmail((context as Ctx).claims),
+      action: isUpdate ? "supplier.update" : "supplier.create",
+      entityType: "supplier",
+      entityId: saved.id,
+      summary: verb + " supplier " + saved.name + " (" + saved.status + ")",
+      metadata: {
+        status: saved.status,
+        region_focus: saved.region_focus,
+        settlement_currency: saved.settlement_currency,
+      },
+    });
+
+    return saved as SupplierRow;
+  });
+
+export const archiveSupplier = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({ id: z.string().uuid() }).parse(d))
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context as Ctx);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    const { data: archived, error } = await supabaseAdmin
+      .from("suppliers")
+      .update({ status: "archived", updated_at: new Date().toISOString() })
+      .eq("id", data.id)
+      .select("id, name, status")
+      .single();
+
+    if (error) {
+      if (isMissingEconomicsTableError(error)) {
+        throw new Error("Supplier register table is not yet migrated on this database.");
+      }
+      throw new Error("Could not archive supplier");
+    }
+
+    await recordAdminAuditLog(supabaseAdmin, {
+      actorUserId: (context as Ctx).userId,
+      actorEmail: getAuditActorEmail((context as Ctx).claims),
+      action: "supplier.archive",
+      entityType: "supplier",
+      entityId: archived.id,
+      summary: "Archived supplier " + archived.name,
+      metadata: { status: archived.status },
+    });
+
+    return { ok: true, id: archived.id };
+  });
+
+const saveUnitEconomicsSchema = z.object({
+  variantId: z.string().uuid(),
+  supplierId: z.string().uuid().optional().nullable(),
+  supplierSku: z.string().trim().max(80).optional().nullable(),
+  costAmount: z.number().finite().min(0).max(100_000_000),
+  costCurrency: z.enum(ECONOMICS_CURRENCIES).default("NPR"),
+  fxRateToNpr: z.number().finite().positive().max(100_000).default(1),
+  fxBufferPct: z.number().finite().min(0).max(50).default(2),
+  paymentFeePct: z.number().finite().min(0).max(50).default(0),
+  fixedFeeNpr: z.number().finite().min(0).max(10_000_000).default(0),
+  notes: z.string().trim().max(500).optional().nullable(),
+});
+
+export const saveVariantUnitEconomics = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => saveUnitEconomicsSchema.parse(d))
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context as Ctx);
+    const validated = validateUnitEconomicsInput(data);
+    if (!validated.ok) throw new Error(validated.error);
+
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const payload = {
+      ...validated.data,
+      updated_at: new Date().toISOString(),
+    };
+
+    const { data: saved, error } = await supabaseAdmin
+      .from("variant_unit_economics")
+      .upsert(payload, { onConflict: "variant_id" })
+      .select("id, variant_id, supplier_id, supplier_sku, cost_amount, cost_currency, fx_rate_to_npr, fx_buffer_pct, payment_fee_pct, fixed_fee_npr, notes, created_at, updated_at")
+      .single();
+
+    if (error) {
+      if (isMissingEconomicsTableError(error)) {
+        throw new Error("Unit economics table is not yet migrated on this database.");
+      }
+      throw new Error("Could not save variant unit economics");
+    }
+
+    await recordAdminAuditLog(supabaseAdmin, {
+      actorUserId: (context as Ctx).userId,
+      actorEmail: getAuditActorEmail((context as Ctx).claims),
+      action: "unit_economics.update",
+      entityType: "unit_economics",
+      entityId: saved.variant_id,
+      summary: "Updated unit economics for variant " + saved.variant_id + " (" + saved.cost_amount + " " + saved.cost_currency + ")",
+      metadata: {
+        supplier_id: saved.supplier_id,
+        cost_amount: saved.cost_amount,
+        cost_currency: saved.cost_currency,
+        fx_rate_to_npr: saved.fx_rate_to_npr,
+        fx_buffer_pct: saved.fx_buffer_pct,
+        payment_fee_pct: saved.payment_fee_pct,
+        fixed_fee_npr: saved.fixed_fee_npr,
+      },
+    });
+
+    return saved as VariantUnitEconomicsRow;
   });
