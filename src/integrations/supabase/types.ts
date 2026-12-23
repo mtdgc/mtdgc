@@ -207,10 +207,14 @@ export type Database = {
           currency: string
           customer_details: Json
           discount_minor: number
+          gift_note: string | null
           guest_email: string | null
           guest_phone: string | null
           id: string
+          market_journey: string
           order_number: string
+          recipient_contact: string | null
+          recipient_name: string | null
           status: Database["public"]["Enums"]["order_status"]
           subtotal_minor: number
           total_minor: number
@@ -224,10 +228,14 @@ export type Database = {
           currency?: string
           customer_details?: Json
           discount_minor?: number
+          gift_note?: string | null
           guest_email?: string | null
           guest_phone?: string | null
           id?: string
+          market_journey?: string
           order_number: string
+          recipient_contact?: string | null
+          recipient_name?: string | null
           status?: Database["public"]["Enums"]["order_status"]
           subtotal_minor: number
           total_minor: number
@@ -241,10 +249,14 @@ export type Database = {
           currency?: string
           customer_details?: Json
           discount_minor?: number
+          gift_note?: string | null
           guest_email?: string | null
           guest_phone?: string | null
           id?: string
+          market_journey?: string
           order_number?: string
+          recipient_contact?: string | null
+          recipient_name?: string | null
           status?: Database["public"]["Enums"]["order_status"]
           subtotal_minor?: number
           total_minor?: number

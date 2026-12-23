@@ -10,6 +10,7 @@ import type { DashboardOrder } from "@/lib/order-dashboard";
 
 import { CatalogPanel } from "@/components/admin/catalog-panel";
 import { OrdersPanel } from "@/components/admin/orders-panel";
+import { isMissingJourneyColumnError } from "@/lib/market-journeys";
 import { SupportPanel } from "@/components/admin/support-panel";
 import { ReviewsPanel } from "@/components/admin/reviews-panel";
 import type { ProductRow, OrderRow, TicketRow, ReviewRow } from "@/components/admin/panel-types";
@@ -168,11 +169,21 @@ function AdminPage() {
         .catch(() => ({ data: null, failed: true as const }));
       const [productRows, orderRows, ticketRows, reviewRows, supportIssueTypes] = await Promise.all([
         loadAllAdminProducts(),
-        supabase
-          .from("orders")
-          .select("id, order_number, status, currency, total_minor, created_at", { count: "exact" })
-          .order("created_at", { ascending: false })
-          .limit(10),
+        (async () => {
+          const primary = await supabase
+            .from("orders")
+            .select("id, order_number, status, currency, market_journey, total_minor, created_at", { count: "exact" })
+            .order("created_at", { ascending: false })
+            .limit(10);
+          if (primary.error && isMissingJourneyColumnError(primary.error)) {
+            return supabase
+              .from("orders")
+              .select("id, order_number, status, currency, total_minor, created_at", { count: "exact" })
+              .order("created_at", { ascending: false })
+              .limit(10);
+          }
+          return primary;
+        })(),
         supabase
           .from("support_tickets")
           .select("id, order_number, issue_type, status, created_at", { count: "exact" })

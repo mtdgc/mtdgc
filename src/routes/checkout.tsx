@@ -36,7 +36,16 @@ import {
   requiresOrderDetailsConfirmation,
 } from "@/lib/order-confirmation";
 import { formatMoney, SITE_URL } from "@/lib/format";
-import { CHECKOUT_REGIONS, cartCurrency, regionForCurrency, UNPAID_ORDER_EXPIRY_NOTICE } from "@/lib/checkout-region";
+import { cartCurrency, UNPAID_ORDER_EXPIRY_NOTICE } from "@/lib/checkout-region";
+import {
+  defaultJourneyForCurrency,
+  getMarketJourneyMeta,
+  GIFT_RECIPIENT_SAFETY_NOTE,
+  isMarketJourney,
+  MARKET_JOURNEY_LIST,
+  validateGiftRecipient,
+  type MarketJourney,
+} from "@/lib/market-journeys";
 import { MIXED_CURRENCY_MESSAGE } from "@/lib/checkout-error";
 import { CUSTOMER_CREDENTIAL_WARNING } from "@/lib/supplier-safety";
 import { MISSING_PAYMENT_DETAILS } from "@/lib/customer-copy";
@@ -105,14 +114,26 @@ function CheckoutPage() {
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [note, setNote] = useState("");
+  const [recipientName, setRecipientName] = useState("");
+  const [recipientContact, setRecipientContact] = useState("");
+  const [giftNote, setGiftNote] = useState("");
   const [editContact, setEditContact] = useState(false);
   const [editing, setEditing] = useState<Record<string, boolean>>({});
   const [errors, setErrors] = useState<Errors>({});
   const [sending, setSending] = useState(false);
   const [placeError, setPlaceError] = useState<string | null>(null);
   const [confirmationOpen, setConfirmationOpen] = useState(false);
-  const [placed, setPlaced] = useState<{ orderNumber: string; totalMinor: number; currency: PaymentCurrency; lines: CheckoutLine[] } | null>(null);
-  const [chosenRegion, setChosenRegion] = useState<PaymentCurrency | null>(null);
+  const [placed, setPlaced] = useState<{
+    orderNumber: string;
+    totalMinor: number;
+    currency: PaymentCurrency;
+    marketJourney: MarketJourney;
+    recipientName: string | null;
+    recipientContact: string | null;
+    giftNote: string | null;
+    lines: CheckoutLine[];
+  } | null>(null);
+  const [chosenJourney, setChosenJourney] = useState<MarketJourney | null>(null);
   const formRef = useRef<HTMLDivElement>(null);
   const restored = useRef(false);
   const submissionGuard = useRef(createSubmissionGuard());
@@ -122,12 +143,16 @@ function CheckoutPage() {
   useEffect(() => { loadPay().then(setPay).catch(() => setPay(null)); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    let saved: { name?: string; phone?: string; email?: string; note?: string } = {};
+    let saved: { name?: string; phone?: string; email?: string; note?: string; journey?: string; recipientName?: string; recipientContact?: string; giftNote?: string } = {};
     try { saved = JSON.parse(sessionStorage.getItem(CONTACT_KEY) ?? "{}"); } catch { /* ignore */ }
     if (saved.name) setName(saved.name);
     if (saved.phone) setPhone(saved.phone);
     if (saved.email) setEmail(saved.email);
     if (saved.note) setNote(saved.note);
+    if (isMarketJourney(saved.journey)) setChosenJourney(saved.journey);
+    if (saved.recipientName) setRecipientName(saved.recipientName);
+    if (saved.recipientContact) setRecipientContact(saved.recipientContact);
+    if (saved.giftNote) setGiftNote(saved.giftNote);
     restored.current = true;
     supabase.auth.getSession().then(async ({ data }) => {
       const user = data.session?.user;
@@ -150,8 +175,13 @@ function CheckoutPage() {
 
   useEffect(() => {
     if (!restored.current || placed) return;
-    try { sessionStorage.setItem(CONTACT_KEY, JSON.stringify({ name, phone, email, note })); } catch { /* ignore */ }
-  }, [name, phone, email, note, placed]);
+    try {
+      sessionStorage.setItem(
+        CONTACT_KEY,
+        JSON.stringify({ name, phone, email, note, journey: chosenJourney ?? undefined, recipientName, recipientContact, giftNote }),
+      );
+    } catch { /* ignore */ }
+  }, [name, phone, email, note, chosenJourney, recipientName, recipientContact, giftNote, placed]);
 
   const focusFirst = (errs: Errors) => {
     const first = Object.keys(errs)[0];
@@ -185,7 +215,18 @@ function CheckoutPage() {
 
   const cartCur = cartCurrency(lines);
   const cartPayCurrency: PaymentCurrency = cartCur === "mixed" ? "NPR" : cartCur;
-  const selectedCurrency: PaymentCurrency = chosenRegion ?? cartPayCurrency;
+  const selectedJourney: MarketJourney = chosenJourney ?? defaultJourneyForCurrency(cartPayCurrency);
+  const selectedJourneyMeta = getMarketJourneyMeta(selectedJourney);
+  const selectedCurrency: PaymentCurrency = selectedJourneyMeta.currency;
+  const validateGift = (): Errors => {
+    const result = validateGiftRecipient(selectedJourney, { recipientName, recipientContact, giftNote });
+    if (result.ok) return {};
+    const id =
+      result.field === "recipientName" ? "co-recipient-name"
+      : result.field === "recipientContact" ? "co-recipient-contact"
+      : "co-gift-note";
+    return { [id]: result.error };
+  };
   const payId = payIdConfig();
   const regionBlock: string | null = placed ? null
     : cartCur === "mixed" ? MIXED_CURRENCY_MESSAGE
@@ -206,7 +247,7 @@ function CheckoutPage() {
       return;
     }
     setPlaceError(null);
-    const e = step === 0 ? { ...validateContact(), ...validateDelivery() } : {};
+    const e = step === 0 ? { ...validateContact(), ...validateGift(), ...validateDelivery() } : {};
     setErrors(e);
     if (Object.keys(e).length) return focusFirst(e);
     setStep((s) => Math.min(s + 1, 2));
@@ -216,7 +257,7 @@ function CheckoutPage() {
 
   const submitOrder = async (detailsConfirmed = false) => {
     if (sending || submissionGuard.current.pending()) return;
-    const e = { ...validateContact(), ...validateDelivery() };
+    const e = { ...validateContact(), ...validateGift(), ...validateDelivery() };
     if (Object.keys(e).length) {
       setErrors(e);
       setStep(0);
@@ -233,6 +274,10 @@ function CheckoutPage() {
           phone: phone.trim(),
           email: email.trim(),
           note: note.trim(),
+          marketJourney: selectedJourney,
+          recipientName: selectedJourney === "au_to_np_gift" ? recipientName.trim() : undefined,
+          recipientContact: selectedJourney === "au_to_np_gift" ? recipientContact.trim() : undefined,
+          giftNote: selectedJourney === "au_to_np_gift" ? giftNote.trim() : undefined,
           bearer: sess.session?.access_token,
           detailsConfirmed,
           lines: lines.map((l) => ({
@@ -261,7 +306,16 @@ function CheckoutPage() {
       const tokenKey = `mtdgc-order-${result.orderNumber.toUpperCase()}`;
       try { localStorage.setItem(tokenKey, result.accessToken); } catch { /* storage unavailable */ }
       try { sessionStorage.setItem(tokenKey, result.accessToken); sessionStorage.removeItem(CONTACT_KEY); } catch { /* storage unavailable */ }
-      setPlaced({ orderNumber: result.orderNumber, totalMinor: result.totalMinor, currency: result.currency === "AUD" ? "AUD" : "NPR", lines: result.lines });
+      setPlaced({
+        orderNumber: result.orderNumber,
+        totalMinor: result.totalMinor,
+        currency: result.currency === "AUD" ? "AUD" : "NPR",
+        marketJourney: result.marketJourney,
+        recipientName: result.recipientName,
+        recipientContact: result.recipientContact,
+        giftNote: result.giftNote,
+        lines: result.lines,
+      });
       clear();
       setStep(3);
       window.scrollTo({ top: 0 });
@@ -344,7 +398,7 @@ function CheckoutPage() {
       setPlaceError(regionBlock);
       return;
     }
-    const validation = { ...validateContact(), ...validateDelivery() };
+    const validation = { ...validateContact(), ...validateGift(), ...validateDelivery() };
     if (Object.keys(validation).length) {
       setErrors(validation);
       setStep(0);
@@ -431,29 +485,40 @@ function CheckoutPage() {
             <div ref={formRef} tabIndex={-1} className="min-w-0 space-y-4 focus:outline-none md:order-1">
               {step === 0 && (
                 <Panel n={1} title="Your details" id="h-details">
-                  <fieldset id="co-region" tabIndex={-1} className="mb-4 focus:outline-none" aria-describedby={regionBlock ? "co-region-note" : undefined}>
-                    <legend className="font-display text-xs text-muted-foreground">Where are you paying from?</legend>
-                    <div role="radiogroup" aria-label="Country and currency" className="mt-1.5 grid grid-cols-2 gap-2">
-                      {CHECKOUT_REGIONS.map((region) => {
-                        const active = selectedCurrency === region.currency;
+                  <fieldset id="co-region" tabIndex={-1} className="mb-4 focus:outline-none" aria-describedby={regionBlock ? "co-region-note" : "co-journey-help"}>
+                    <legend className="font-display text-xs text-muted-foreground">How are you ordering today?</legend>
+                    <div role="radiogroup" aria-label="Order journey and currency" className="mt-1.5 grid grid-cols-1 gap-2 sm:grid-cols-3">
+                      {MARKET_JOURNEY_LIST.map((journey) => {
+                        const active = selectedJourney === journey.id;
                         return (
                           <button
-                            key={region.id}
+                            key={journey.id}
                             type="button"
                             role="radio"
                             aria-checked={active}
-                            onClick={() => { setChosenRegion(region.currency); setPlaceError(null); }}
+                            onClick={() => {
+                              setChosenJourney(journey.id);
+                              setPlaceError(null);
+                              setErrors((prev) => {
+                                const nextErrors = { ...prev };
+                                delete nextErrors["co-recipient-name"];
+                                delete nextErrors["co-recipient-contact"];
+                                delete nextErrors["co-gift-note"];
+                                return nextErrors;
+                              });
+                            }}
                             className={`flex min-h-[52px] items-center gap-2 rounded-xl border px-3 py-2 text-left transition-colors ${active ? "border-primary bg-primary/10" : "border-border bg-background/40"}`}
                           >
-                            <span aria-hidden="true" className="text-lg leading-none">{region.flag}</span>
+                            <span aria-hidden="true" className="shrink-0 text-base leading-none">{journey.flag}</span>
                             <span className="min-w-0">
-                              <span className="block font-display text-sm font-semibold">{region.country}</span>
-                              <span className="block font-mono text-[10px] uppercase tracking-[0.1em] text-muted-foreground">{region.currency === "AUD" && !payId.enabled ? "AUD · coming soon" : `Pay in ${region.currency}`}</span>
+                              <span className="block truncate font-display text-sm font-semibold">{journey.shortLabel}</span>
+                              <span className="block font-mono text-[10px] uppercase tracking-[0.1em] text-muted-foreground">{journey.currency === "AUD" && !payId.enabled ? "AUD · coming soon" : `Pay in ${journey.currency}`}</span>
                             </span>
                           </button>
                         );
                       })}
                     </div>
+                    <p id="co-journey-help" className="mt-2 text-xs text-muted-foreground">{selectedJourneyMeta.description}</p>
                     {regionBlock && <p id="co-region-note" role="status" className="mt-2 rounded-lg border border-border bg-secondary/60 p-2.5 text-xs">{regionBlock}</p>}
                   </fieldset>
                   <p className="text-xs text-muted-foreground">Add a mobile number, an email, or both, so we can reach you about this order. No account needed.</p>
@@ -476,6 +541,55 @@ function CheckoutPage() {
                       </label>
                     </div>
                   </div>
+
+                  {selectedJourney === "au_to_np_gift" && (
+                    <fieldset className="mt-5 space-y-3 rounded-xl border border-primary/30 bg-primary/5 p-3.5">
+                      <legend className="px-1 font-display text-sm font-semibold text-foreground">Nepal gift recipient</legend>
+                      <p className="text-xs text-muted-foreground">{GIFT_RECIPIENT_SAFETY_NOTE}</p>
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        <label htmlFor="co-recipient-name" className="block">
+                          <span className="font-display text-xs text-muted-foreground">Recipient name</span>
+                          <input
+                            {...aria("co-recipient-name")}
+                            value={recipientName}
+                            maxLength={80}
+                            placeholder="e.g. Sita Sharma"
+                            onChange={(e) => setRecipientName(e.target.value)}
+                          />
+                          {err("co-recipient-name")}
+                        </label>
+                        <label htmlFor="co-recipient-contact" className="block">
+                          <span className="font-display text-xs text-muted-foreground">Recipient WhatsApp / Nepal phone or email</span>
+                          <input
+                            {...aria("co-recipient-contact")}
+                            value={recipientContact}
+                            maxLength={120}
+                            placeholder="+977 98XXXXXXXX or email"
+                            onChange={(e) => setRecipientContact(e.target.value)}
+                          />
+                          {err("co-recipient-contact")}
+                        </label>
+                      </div>
+                      <label htmlFor="co-gift-note" className="block">
+                        <span className="flex items-center justify-between font-display text-xs text-muted-foreground">
+                          <span>Short gift message (optional)</span>
+                          <span className="font-mono text-[10px]">{giftNote.length}/240</span>
+                        </span>
+                        <textarea
+                          id="co-gift-note"
+                          aria-invalid={errors["co-gift-note"] ? true : undefined}
+                          aria-describedby={errors["co-gift-note"] ? "co-gift-note-error" : undefined}
+                          value={giftNote}
+                          maxLength={240}
+                          rows={2}
+                          placeholder="Add a short message for the recipient in Nepal"
+                          onChange={(e) => setGiftNote(e.target.value)}
+                          className={`mt-1 w-full rounded-lg border bg-background/60 p-3 font-display text-[15px] outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 ${errors["co-gift-note"] ? "border-destructive" : "border-border"}`}
+                        />
+                        {err("co-gift-note")}
+                      </label>
+                    </fieldset>
+                  )}
 
                   {lines.some((line) => Object.keys(line.fields ?? {}).length > 0) && (
                     <div className="mt-5 space-y-3 border-t border-border pt-4">
@@ -512,7 +626,11 @@ function CheckoutPage() {
 
               {step >= 1 && step <= 2 && (
                 <Done n={1} title="Your details" onEdit={() => setStep(0)}>
+                  <span className="mb-1 inline-block rounded-full border border-border bg-secondary/70 px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.08em] text-foreground">{selectedJourneyMeta.shortBadge}</span>
                   {contactText}
+                  {selectedJourney === "au_to_np_gift" && (
+                    <span className="mt-1 block text-xs text-muted-foreground">Nepal gift recipient: {recipientName} ({recipientContact}){giftNote.trim() ? ` · "${giftNote.trim()}"` : ""}</span>
+                  )}
                   {lines.flatMap((line) => Object.entries(line.fields ?? {}).map(([k, v]) => (
                     <span key={`${line.sku}-${k}`} className="block text-xs text-muted-foreground">{k}: {v}</span>
                   )))}
@@ -521,7 +639,7 @@ function CheckoutPage() {
 
               {step === 1 && (
                 <Panel n={2} title="Payment method" id="h-payment">
-                  <p className="mb-3 text-xs text-muted-foreground">Paying from {regionForCurrency(currency).country} in {currency}.</p>
+                  <p className="mb-3 text-xs text-muted-foreground">{selectedJourneyMeta.paymentSummary}.</p>
                   {methodList.length > 0 && (
                     <div role="radiogroup" aria-label="Payment method" className="space-y-2">
                       {methodList.map((method) => method.enabled ? (
@@ -588,6 +706,15 @@ function CheckoutPage() {
                   <span className="grid size-10 place-items-center rounded-full bg-primary text-primary-foreground"><Check className="size-5" /></span>
                   <h2 id="h-done" className="mt-3 font-display text-lg font-semibold">Thanks, we have your order.</h2>
                   <p className="mt-1 font-display">Order number: <strong className="font-mono text-primary">{placed.orderNumber}</strong></p>
+                  <p className="mt-1"><span className="inline-block rounded-full border border-border bg-secondary/70 px-2.5 py-0.5 font-mono text-[10px] uppercase tracking-[0.08em]">{getMarketJourneyMeta(placed.marketJourney).shortBadge}</span></p>
+                  {placed.marketJourney === "au_to_np_gift" && (placed.recipientName || placed.recipientContact) && (
+                    <div className="mt-3 rounded-xl border border-border bg-background/40 p-3 text-xs">
+                      <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground">Nepal gift recipient</p>
+                      {placed.recipientName && <p className="mt-1 font-display text-sm font-medium text-foreground">{placed.recipientName}</p>}
+                      {placed.recipientContact && <p className="text-muted-foreground">{placed.recipientContact}</p>}
+                      {placed.giftNote && <p className="mt-1 italic text-foreground">"{placed.giftNote}"</p>}
+                    </div>
+                  )}
                   <div className="mt-4 rounded-xl border border-border bg-background/40 p-4">
                     <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground">Pay {money(placed.totalMinor)}</p>
                     {placed.currency === "AUD" ? (

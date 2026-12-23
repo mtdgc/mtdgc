@@ -15,6 +15,7 @@ import { OrderLoading } from "@/components/order-loading";
 import { OrderNextStep } from "@/components/order-next-step";
 import { PayIdInstructions } from "@/components/payid-instructions";
 import { payIdConfig } from "@/lib/payments";
+import { getMarketJourneyMeta, inferOrderMarketJourney, type MarketJourney } from "@/lib/market-journeys";
 
 export const Route = createFileRoute("/order/$orderNumber")({
   head: ({ params }) => ({
@@ -34,7 +35,18 @@ export const Route = createFileRoute("/order/$orderNumber")({
   component: OrderPage,
 });
 
-type Found = { orderNumber: string; status: string; currency?: string | null; createdAt: string; totalMinor: number; items: { name: string; variantName: string; isGiftCard: boolean; quantity: number; unitPriceMinor: number; totalMinor: number }[] };
+type Found = {
+  orderNumber: string;
+  status: string;
+  currency?: string | null;
+  marketJourney?: MarketJourney;
+  recipientName?: string | null;
+  recipientContact?: string | null;
+  giftNote?: string | null;
+  createdAt: string;
+  totalMinor: number;
+  items: { name: string; variantName: string; isGiftCard: boolean; quantity: number; unitPriceMinor: number; totalMinor: number }[];
+};
 
 function OrderPage() {
   const { orderNumber } = Route.useParams();
@@ -85,9 +97,22 @@ function OrderPage() {
         )}
         {state === "found" && order && (
           <section className="mt-5 rounded-lg border border-input bg-card p-5 text-sm">
-            <p className="font-display">Status: <strong>{orderStatusLabel(order.status)}</strong></p>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="font-display">Status: <strong>{orderStatusLabel(order.status)}</strong></p>
+              <span className="rounded-full border border-border bg-secondary/70 px-2.5 py-0.5 font-mono text-[10px] uppercase tracking-[0.08em] text-foreground">
+                {getMarketJourneyMeta(order.marketJourney ?? inferOrderMarketJourney({ currency: order.currency })).shortBadge}
+              </span>
+            </div>
             <OrderNextStep status={order.status} />
             <p className="mt-1 text-muted-foreground">Placed {new Date(order.createdAt).toLocaleString("en-NP")}</p>
+            {(order.marketJourney ?? inferOrderMarketJourney({ currency: order.currency })) === "au_to_np_gift" && (order.recipientName || order.recipientContact) && (
+              <div className="mt-3 rounded-lg border border-border bg-background/60 p-3 text-xs">
+                <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground">Nepal gift recipient</p>
+                {order.recipientName && <p className="mt-1 font-display text-sm font-medium text-foreground">{order.recipientName}</p>}
+                {order.recipientContact && <p className="text-muted-foreground">{order.recipientContact}</p>}
+                {order.giftNote && <p className="mt-1 italic text-foreground">"{order.giftNote}"</p>}
+              </div>
+            )}
             <ul className="mt-3 space-y-1">
               {order.items.map((i) => (
                 <li key={i.name + "-" + i.variantName}>

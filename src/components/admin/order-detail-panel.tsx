@@ -9,11 +9,13 @@ import { formatMoney } from "@/lib/format";
 import { getPreFulfilmentChecklist } from "@/lib/pre-fulfilment";
 import { OrderStatusSelect } from "@/components/admin/order-status-select";
 import { getAllowedNextOrderStatuses } from "@/lib/order-transitions";
+import { getMarketJourneyMeta, inferOrderMarketJourney, isMissingJourneyColumnError } from "@/lib/market-journeys";
 
 export const ADMIN_ORDER_STATUSES = ["paid", "verified", "rejected", "processing", "delivered", "cancelled", "refunded"] as const;
 type OrderStatus = typeof ADMIN_ORDER_STATUSES[number];
 type Detail = {
   id: string; order_number: string; status: string; currency?: string | null; total_minor: number;
+  market_journey?: string | null; recipient_name?: string | null; recipient_contact?: string | null; gift_note?: string | null;
   guest_email: string | null; guest_phone: string | null; customer_details: unknown;
   order_items: { id: string; product_name: string; variant_name: string; quantity: number; line_total_minor: number; fields: unknown }[];
   order_status_events: { id: string; status: string; note: string | null; created_at: string }[];
@@ -35,7 +37,11 @@ export function OrderDetailPanel({ orderId, onClose, onUpdated }: { orderId: str
     if (!orderId) return;
     setLoading(true); setError(""); setProofUrl(""); setOrder(null);
     try {
-      const result = await supabase.from("orders").select("id, order_number, status, currency, total_minor, guest_email, guest_phone, customer_details, order_items(id, product_name, variant_name, quantity, line_total_minor, fields), order_status_events(id, status, note, created_at)").eq("id", orderId).maybeSingle();
+      const baseSelect = "id, order_number, status, currency, total_minor, guest_email, guest_phone, customer_details, order_items(id, product_name, variant_name, quantity, line_total_minor, fields), order_status_events(id, status, note, created_at)";
+      let result = await supabase.from("orders").select(`market_journey, recipient_name, recipient_contact, gift_note, ${baseSelect}`).eq("id", orderId).maybeSingle();
+      if (result.error && isMissingJourneyColumnError(result.error)) {
+        result = await supabase.from("orders").select(baseSelect).eq("id", orderId).maybeSingle() as typeof result;
+      }
       if (result.error) throw result.error;
       setOrder(result.data as Detail | null);
       const proof = await supabase.from("payment_proofs").select("id").eq("order_id", orderId).order("created_at", { ascending: false }).limit(1).maybeSingle();
@@ -51,6 +57,17 @@ export function OrderDetailPanel({ orderId, onClose, onUpdated }: { orderId: str
       <SheetTitle className="pr-12 font-display">{order?.order_number ?? "Order details"}</SheetTitle>
       <SheetDescription>Contact, delivery details and payment history.</SheetDescription>
       {loading ? <div aria-label="Loading order" className="mt-6 space-y-4"><Skeleton className="h-24 w-full" /><Skeleton className="h-48 w-full" /><Skeleton className="h-32 w-full" /></div> : error ? <div className="mt-6"><p role="alert" className="text-destructive">{error}</p><Button className="mt-3 min-h-11" onClick={() => void load()}>Retry</Button></div> : !order ? <p className="mt-6">This order is not available.</p> : <div className="mt-6 space-y-6 text-sm">
+        <section>
+          <h2 className="font-display font-medium">Market journey</h2>
+          <p className="mt-2"><span className="inline-block rounded-full border border-border bg-secondary/70 px-2.5 py-0.5 font-mono text-[11px] uppercase tracking-[0.06em]">{getMarketJourneyMeta(inferOrderMarketJourney(order)).shortBadge}</span></p>
+          {(inferOrderMarketJourney(order) === "au_to_np_gift" || order.recipient_name || order.recipient_contact || order.gift_note) && (
+            <dl className="mt-3 space-y-2 rounded-md border border-border bg-background/50 p-3">
+              <div><dt className="text-muted-foreground">Recipient name</dt><dd className="break-words">{order.recipient_name || "Not recorded"}</dd></div>
+              <div><dt className="text-muted-foreground">Recipient contact</dt><dd className="break-words">{order.recipient_contact || "Not recorded"}</dd></div>
+              {order.gift_note && <div><dt className="text-muted-foreground">Gift note</dt><dd className="break-words">{order.gift_note}</dd></div>}
+            </dl>
+          )}
+        </section>
         <section><h2 className="font-display font-medium">Contact</h2><dl className="mt-2 space-y-2">{entries(order.customer_details).filter(([k]) => ["name", "email", "phone"].includes(k)).map(([k, v]) => <div key={k}><dt className="capitalize text-muted-foreground">{k}</dt><dd className="break-words">{v}</dd></div>)}</dl></section>
         <section><h2 className="font-display font-medium">Order items</h2>{order.order_items.length ? (
           <ul className="divide-y divide-border">

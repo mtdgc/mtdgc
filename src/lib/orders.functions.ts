@@ -9,6 +9,16 @@ import { assertOrderDetailsConfirmed } from "@/lib/order-confirmation";
 import { assertRequiredOrderDetails } from "@/lib/order-required-details";
 import { AUD_CHECKOUT_CLOSED_MESSAGE, MIXED_CURRENCY_MESSAGE } from "@/lib/checkout-error";
 import { isUnpaidOrderExpired, UNPAID_ORDER_EXPIRY_HOURS } from "@/lib/checkout-region";
+import {
+  defaultJourneyForCurrency,
+  formatGiftRecipientFallbackNote,
+  inferOrderMarketJourney,
+  isJourneyCurrencyCompatible,
+  isMissingJourneyColumnError,
+  JOURNEY_CURRENCY_MISMATCH_MESSAGE,
+  MARKET_JOURNEYS,
+  validateGiftRecipient,
+} from "@/lib/market-journeys";
 import { canCheckoutInCurrency } from "@/lib/payments";
 import { evaluateOrderLookupRateLimit, isOrderPlacementLimited, resolveClientIp } from "@/lib/order-lookup-rate-limit";
 import { buildOrderItemFieldsSnapshot, hasReservedOrderItemField } from "@/lib/pre-fulfilment";
@@ -46,6 +56,10 @@ const lineSchema = z.object({
 const orderSchema = customerContactFields
   .extend({
     note: z.string().trim().max(500).optional(),
+    marketJourney: z.enum(MARKET_JOURNEYS).optional(),
+    recipientName: z.string().trim().max(80).optional(),
+    recipientContact: z.string().trim().max(120).optional(),
+    giftNote: z.string().trim().max(240).optional(),
     bearer: z.string().max(4000).optional(),
     detailsConfirmed: z.boolean().optional().default(false),
     lines: z.array(lineSchema).min(1).max(20),
@@ -152,6 +166,19 @@ export const placeOrder = createServerFn({ method: "POST" })
     const orderCurrency = resolvedLines[0]?.currency ?? "NPR";
     // AUD orders open only once an AUD payment method (PayID) is configured; NPR is unchanged.
     if (!canCheckoutInCurrency(orderCurrency)) throw new Error(AUD_CHECKOUT_CLOSED_MESSAGE);
+    const marketJourney = data.marketJourney ?? defaultJourneyForCurrency(orderCurrency);
+    if (!isJourneyCurrencyCompatible(marketJourney, orderCurrency)) {
+      throw new Error(JOURNEY_CURRENCY_MISMATCH_MESSAGE);
+    }
+    const giftValidation = validateGiftRecipient(marketJourney, {
+      recipientName: data.recipientName,
+      recipientContact: data.recipientContact,
+      giftNote: data.giftNote,
+    });
+    if (!giftValidation.ok) {
+      throw new Error(giftValidation.error);
+    }
+    const giftRecipient = giftValidation.normalized;
     const items = resolvedLines.map((line) => line.orderItem);
     const checkoutLines = resolvedLines.map((line) => line.checkoutLine);
     const subtotal = items.reduce((s, i) => s + i.line_total_minor, 0);
@@ -173,25 +200,50 @@ export const placeOrder = createServerFn({ method: "POST" })
     let order: { id: string } | null = null;
     for (let attempt = 0; attempt < 5 && !order; attempt += 1) {
       orderNumber = generateOrderReference();
+      const verificationHash = await sha256(orderNumber + contactKey);
+      const baseInsert = {
+        order_number: orderNumber,
+        status: "pending_payment" as const,
+        currency: orderCurrency,
+        access_token_hash: accessTokenHash,
+        guest_email: email,
+        guest_phone: data.phone || null,
+        user_id: resolvedUserId,
+        verification_hash: verificationHash,
+        subtotal_minor: subtotal,
+        total_minor: subtotal,
+        customer_details: { name: data.name, phone: data.phone || null, email, note: data.note ?? "" },
+      };
       const { data: row, error: orderError } = await supabaseAdmin
         .from("orders")
         .insert({
-          order_number: orderNumber,
-          status: "pending_payment",
-          currency: orderCurrency,
-          access_token_hash: accessTokenHash,
-          guest_email: email,
-          guest_phone: data.phone || null,
-          user_id: resolvedUserId,
-          verification_hash: await sha256(orderNumber + contactKey),
-          subtotal_minor: subtotal,
-          total_minor: subtotal,
-          customer_details: { name: data.name, phone: data.phone || null, email, note: data.note ?? "" },
+          ...baseInsert,
+          market_journey: marketJourney,
+          recipient_name: giftRecipient.recipientName,
+          recipient_contact: giftRecipient.recipientContact,
+          gift_note: giftRecipient.giftNote,
         })
         .select("id")
         .single();
-      if (row) order = row;
-      else if (orderError?.code !== "23505") throw new Error("Could not save order");
+      if (row) {
+        order = row;
+      } else if (orderError && isMissingJourneyColumnError(orderError)) {
+        const fallbackNote = marketJourney === "au_to_np_gift"
+          ? formatGiftRecipientFallbackNote(data.note ?? "", giftRecipient)
+          : (data.note ?? "");
+        const { data: fallbackRow, error: fallbackError } = await supabaseAdmin
+          .from("orders")
+          .insert({
+            ...baseInsert,
+            customer_details: { name: data.name, phone: data.phone || null, email, note: fallbackNote },
+          })
+          .select("id")
+          .single();
+        if (fallbackRow) order = fallbackRow;
+        else if (fallbackError?.code !== "23505") throw new Error("Could not save order");
+      } else if (orderError?.code !== "23505") {
+        throw new Error("Could not save order");
+      }
     }
     if (!order) throw new Error("Could not save order");
     await supabaseAdmin.from("order_status_events").insert({ order_id: order.id, status: "pending_payment", note: "Order placed" });
@@ -203,7 +255,18 @@ export const placeOrder = createServerFn({ method: "POST" })
       await supabaseAdmin.from("orders").delete().eq("id", order.id).eq("status", "pending_payment");
       throw new Error("Could not save order lines");
     }
-    return { status: "created" as const, orderNumber, accessToken, totalMinor: subtotal, currency: orderCurrency, lines: checkoutLines };
+    return {
+      status: "created" as const,
+      orderNumber,
+      accessToken,
+      totalMinor: subtotal,
+      currency: orderCurrency,
+      marketJourney,
+      recipientName: giftRecipient.recipientName,
+      recipientContact: giftRecipient.recipientContact,
+      giftNote: giftRecipient.giftNote,
+      lines: checkoutLines,
+    };
   });
 
 export const lookupOrder = createServerFn({ method: "POST" })
@@ -303,11 +366,36 @@ export const getOrderForViewer = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const orderNumber = data.orderNumber.toUpperCase();
-    const { data: order } = await supabaseAdmin
+    const baseViewerSelect = "id, user_id, status, currency, created_at, total_minor, verification_hash, access_token_hash, guest_email, order_items(product_name, variant_name, quantity, unit_price_minor, line_total_minor, products(categories(slug)))";
+    const viewerResult = await supabaseAdmin
       .from("orders")
-      .select("id, user_id, status, currency, created_at, total_minor, verification_hash, access_token_hash, guest_email, order_items(product_name, variant_name, quantity, unit_price_minor, line_total_minor, products(categories(slug)))")
+      .select(`market_journey, recipient_name, recipient_contact, gift_note, ${baseViewerSelect}`)
       .eq("order_number", orderNumber)
       .maybeSingle();
+    let order: {
+      id: string;
+      user_id: string | null;
+      status: string;
+      currency: string;
+      created_at: string;
+      total_minor: number;
+      verification_hash: string;
+      access_token_hash: string | null;
+      guest_email: string | null;
+      market_journey?: string | null;
+      recipient_name?: string | null;
+      recipient_contact?: string | null;
+      gift_note?: string | null;
+      order_items?: OrderItemSummarySource[] | null;
+    } | null = viewerResult.data;
+    if (viewerResult.error && isMissingJourneyColumnError(viewerResult.error)) {
+      const fallback = await supabaseAdmin
+        .from("orders")
+        .select(baseViewerSelect)
+        .eq("order_number", orderNumber)
+        .maybeSingle();
+      order = fallback.data;
+    }
     let allowed = order ? await hasOrderAccessToken(order, data.accessToken) : false;
     if (order && !allowed && data.bearer && order.user_id) {
       const { data: u } = await supabaseAdmin.auth.getUser(data.bearer);
@@ -332,12 +420,17 @@ export const getOrderForViewer = createServerFn({ method: "POST" })
       if (order) allowed = await hasOrderContactAccess(order, orderNumber, data.contact);
     }
     if (!order || !allowed) return { status: "locked" as const };
+    const marketJourney = inferOrderMarketJourney(order);
     return {
       status: "found" as const,
       order: {
         orderNumber,
         status: order.status as string,
         currency: order.currency,
+        marketJourney,
+        recipientName: marketJourney === "au_to_np_gift" ? (order.recipient_name ?? null) : null,
+        recipientContact: marketJourney === "au_to_np_gift" ? (order.recipient_contact ?? null) : null,
+        giftNote: marketJourney === "au_to_np_gift" ? (order.gift_note ?? null) : null,
         createdAt: order.created_at,
         totalMinor: order.total_minor,
         items: (order.order_items ?? []).map((i) => summariseOrderItem(i)),
