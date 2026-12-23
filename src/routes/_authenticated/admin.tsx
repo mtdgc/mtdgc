@@ -54,6 +54,25 @@ type SupportMetricsState =
   | { status: "error" }
   | { status: "ready"; categories: SupportCategoryCount[] };
 
+const ADMIN_PRODUCT_PAGE_SIZE = 500;
+
+/** Every product, including drafts and archived ones, in pages so the database row cap never hides some from the list or from Select all. */
+async function loadAllAdminProducts(): Promise<{ data: ProductRow[]; error: unknown }> {
+  const rows: ProductRow[] = [];
+  for (let offset = 0; ; offset += ADMIN_PRODUCT_PAGE_SIZE) {
+    const { data, error } = await supabase
+      .from("products")
+      .select("id, name, slug, status, is_published, product_variants(sku, name, price_minor, stock_quantity, status)")
+      .order("name")
+      .order("id")
+      .range(offset, offset + ADMIN_PRODUCT_PAGE_SIZE - 1);
+    if (error) return { data: rows, error };
+    const page = (data ?? []) as ProductRow[];
+    rows.push(...page);
+    if (page.length < ADMIN_PRODUCT_PAGE_SIZE) return { data: rows, error: null };
+  }
+}
+
 async function loadSupportIssueTypes(): Promise<{ issue_type: string | null }[]> {
   const rows: { issue_type: string | null }[] = [];
 
@@ -147,10 +166,7 @@ function AdminPage() {
         .then((data) => ({ data, failed: false as const }))
         .catch(() => ({ data: null, failed: true as const }));
       const [productRows, orderRows, ticketRows, reviewRows, supportIssueTypes] = await Promise.all([
-        supabase
-          .from("products")
-          .select("id, name, slug, status, is_published, product_variants(sku, name, price_minor, stock_quantity, status)")
-          .order("name"),
+        loadAllAdminProducts(),
         supabase
           .from("orders")
           .select("id, order_number, status, currency, total_minor, created_at", { count: "exact" })

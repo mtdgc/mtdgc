@@ -163,3 +163,99 @@ describe("catalog CSV", () => {
     assert.deepEqual(batches[0]!.map((r) => r.rowNumber), [1, 2, 3, 4]);
   });
 });
+
+describe("catalog CSV: all-products safety", () => {
+  const plan = (csv: string, c = catalog()) => buildImportPlan(parseCatalogCsv(csv), c);
+
+  test("an upper-case web address still matches the saved product", () => {
+    const p = plan("product_slug,option_sku,price_npr\nPUBG-MOBILE-UC,PUBG-60,200").products[0]!;
+    assert.equal(p.action, "update");
+    assert.equal(p.id, "p1");
+    assert.equal(p.payload.slug, "pubg-mobile-uc");
+  });
+
+  test("a changed web address never creates a duplicate product", () => {
+    const noSku = plan("product_slug,product_name,brand,summary,description,option_name,price_npr\npubg-uc,PUBG Mobile UC,Krafton,UC top-up,Top up UC fast.,60 UC,150");
+    assert.equal(noSku.counts.productsCreate, 0);
+    assert.equal(noSku.counts.withErrors, 1);
+    assert.ok(noSku.products[0]!.errors.some((e) => /cannot rename/.test(e.message)));
+    const withSku = plan("product_slug,product_name,option_sku\npubg-uc,Something else,PUBG-60");
+    assert.equal(withSku.counts.productsCreate, 0);
+    assert.ok(withSku.products[0]!.errors.some((e) => /belong to \/pubg-mobile-uc/.test(e.message)));
+  });
+
+  test("a genuinely new product with a new name is still created", () => {
+    const p = plan("product_name,brand,summary,description,option_name,price_npr\nFree Fire Diamonds,Garena,Diamonds,Top up.,100,120");
+    assert.equal(p.counts.productsCreate, 1);
+    assert.equal(p.counts.withErrors, 0);
+  });
+
+  test("an option code that differs only by case keeps the saved code", () => {
+    const o = plan("product_slug,option_sku,price_npr\npubg-mobile-uc,pubg-60,200").products[0]!.options[0]!;
+    assert.equal(o.payload.sku, "PUBG-60");
+    assert.deepEqual(o.changes.map((c) => c.field), ["price_minor"]);
+  });
+
+  test("choosing a new default option unsets the old one", () => {
+    const opts = plan("product_slug,option_sku,default_option\npubg-mobile-uc,PUBG-325,yes").products[0]!.options;
+    assert.deepEqual(opts.map((o) => [o.id, o.payload.is_default, o.action]).sort(), [["v1", false, "update"], ["v2", true, "update"]]);
+    const added = plan("product_slug,option_name,price_npr,default_option\npubg-mobile-uc,660 UC,1400,yes").products[0]!.options;
+    assert.equal(added.find((o) => o.id === "v1")!.payload.is_default, false);
+  });
+
+  test("removing the only default warns, and two new defaults are an error", () => {
+    const cleared = plan("product_slug,option_sku,default_option\npubg-mobile-uc,PUBG-60,no").products[0]!;
+    assert.ok(cleared.warnings.some((w) => /No option is marked as the default/.test(w)));
+    const two = plan("product_slug,product_name,brand,summary,description,option_name,price_npr,default_option\nnew-game,New Game,B,S,D,A,10,yes\nnew-game,,,,,B,20,yes");
+    // New products have no saved default; both rows ask to be default.
+    assert.ok(two.products[0]!.errors.some((e) => /Only one option/.test(e.message)));
+  });
+
+  test("CLEAR on status or published is an error, not silently ignored", () => {
+    assert.ok(plan("product_slug,product_status\npubg-mobile-uc,CLEAR").products[0]!.errors.some((e) => e.field === "product_status"));
+    assert.ok(plan("product_slug,published\npubg-mobile-uc,CLEAR").products[0]!.errors.some((e) => e.field === "published"));
+  });
+
+  test("rows without a product are listed as skipped rows", () => {
+    const p = plan("product_slug,product_name,option_sku,price_npr\npubg-mobile-uc,PUBG Mobile UC,PUBG-60,200\n,,PUBG-325,800");
+    assert.deepEqual(p.skippedRows.map((r) => r.rowNumber), [3]);
+  });
+
+  test("a repeated column is reported", () => {
+    assert.deepEqual(parseCatalogCsv("product_slug,price_npr,price_npr,option_sku\na,1,2,b").duplicateHeaders, ["Price (NPR)"]);
+    assert.deepEqual(parseCatalogCsv("product_slug,price_npr\na,1").duplicateHeaders, []);
+  });
+
+  test("products changed counts products whose only changes are options", () => {
+    assert.equal(plan("product_slug,option_sku,price_npr\npubg-mobile-uc,PUBG-60,200").counts.productsUpdate, 1);
+  });
+
+  test("batches respect the row limit but never split a product", () => {
+    const twenty = Array.from({ length: 20 * 40 }, (_, i) => ({ rowNumber: i + 2, values: { product_slug: `p${Math.floor(i / 40)}` } }));
+    const batches = batchRowsByProduct(twenty);
+    assert.ok(batches.every((b) => b.length <= 500));
+    assert.equal(batches.flat().length, twenty.length);
+    for (const b of batches) {
+      const keys = new Set(b.map((r) => r.values.product_slug));
+      for (const k of keys) assert.equal(b.filter((r) => r.values.product_slug === k).length, 40);
+    }
+    const solo = Array.from({ length: 1200 }, (_, i) => ({ rowNumber: i + 2, values: { product_slug: "solo" } }));
+    assert.deepEqual(batchRowsByProduct(solo).map((b) => b.length), [1200]);
+  });
+
+  test("export of every status, drafts and products without options, then re-import changes nothing", () => {
+    const statuses = ["available", "coming_soon", "temporarily_unavailable", "low_stock", "out_of_stock", "archived"];
+    const big: CurrentCatalog = { categories: [{ id: "c1", slug: "game-top-ups", name: "Game top-ups" }], products: [] };
+    for (let i = 0; i < 1500; i++) {
+      big.products.push(product({
+        id: `p${i}`, slug: `prod-${i}`, name: `Prod ${String(i).padStart(4, "0")}`, status: statuses[i % 6]!, is_published: i % 2 === 0,
+        product_variants: i % 7 === 0 ? [] : Array.from({ length: 1 + (i % 4) }, (_, k) => ({ id: `v${i}-${k}`, sku: `S${i}-${k}`, name: `Opt ${k}`, price_minor: 1000 + k, stock_quantity: null, status: k === 3 ? "archived" : "available", is_default: k === 0, sort_order: k })),
+      }));
+    }
+    const rows = catalogToRows(big);
+    assert.equal(new Set(rows.map((r) => r.product_slug)).size, 1500);
+    assert.equal(rows.length, big.products.reduce((n, p) => n + Math.max(1, p.product_variants!.length), 0));
+    const rt = buildImportPlan(parseCatalogCsv(rowsToCsv(rows)), big);
+    assert.deepEqual(rt.counts, { productsCreate: 0, productsUpdate: 0, optionsCreate: 0, optionsUpdate: 0, unchanged: 1500, withErrors: 0 });
+  });
+});

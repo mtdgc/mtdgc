@@ -152,17 +152,19 @@ export function rowsToCsv(rows: Record<CsvColumn, string>[]): string {
 // ---------- parse ----------
 
 export type ParsedRow = { rowNumber: number; values: Partial<Record<CsvColumn, string>> };
-export type ParsedCsv = { headers: CsvColumn[]; unknownHeaders: string[]; rows: ParsedRow[]; errors: string[] };
+export type ParsedCsv = { headers: CsvColumn[]; unknownHeaders: string[]; duplicateHeaders: string[]; rows: ParsedRow[]; errors: string[] };
 
 export function parseCatalogCsv(text: string): ParsedCsv {
   const result = Papa.parse<string[]>(text.replace(/^\uFEFF/, ""), { skipEmptyLines: false });
   const errors = result.errors.slice(0, 5).map((e) => `Row ${(e.row ?? 0) + 1}: ${e.message}`);
   const [headerRow, ...body] = result.data;
-  if (!headerRow) return { headers: [], unknownHeaders: [], rows: [], errors: ["The file is empty."] };
+  if (!headerRow) return { headers: [], unknownHeaders: [], duplicateHeaders: [], rows: [], errors: ["The file is empty."] };
   const known = new Set<string>(CSV_COLUMNS);
   const headerKeys = headerRow.map(normalizeHeader);
   const headers = [...new Set(headerKeys.filter((h): h is CsvColumn => known.has(h)))];
   const unknownHeaders = headerRow.filter((_, i) => headerKeys[i] && !known.has(headerKeys[i]!));
+  // A known column that appears twice: only the first copy is read, so say so before anything is applied.
+  const duplicateHeaders = [...new Set(headers.filter((h, i) => headerKeys.filter((k) => k === h).length > 1 && headers.indexOf(h) === i))].map(columnLabel);
   if (!headers.includes("product_slug") && !headers.includes("product_name")) {
     errors.push("The first row must contain column names, including product_slug or product_name. Start from an exported file.");
   }
@@ -176,12 +178,16 @@ export function parseCatalogCsv(text: string): ParsedCsv {
     rows.push({ rowNumber: i + 2, values });
   });
   if (rows.length > MAX_IMPORT_ROWS) errors.push(`The file has ${rows.length} rows; the limit is ${MAX_IMPORT_ROWS}. Split it into smaller files.`);
-  return { headers, unknownHeaders, rows, errors };
+  return { headers, unknownHeaders, duplicateHeaders, rows, errors };
 }
 
-/** The product a row belongs to: its web address, or one made from the name. */
+/**
+ * The product a row belongs to: its web address, or one made from the name.
+ * Web addresses are lowercase, so an upper-case copy (for example after a spreadsheet
+ * change) still matches the saved product instead of looking like a new one.
+ */
 export function rowProductKey(row: ParsedRow): string {
-  return (row.values.product_slug ?? "").trim() || slugify(row.values.product_name ?? "");
+  return (row.values.product_slug ?? "").trim().toLowerCase() || slugify(row.values.product_name ?? "");
 }
 
 // ---------- plan ----------
@@ -197,6 +203,8 @@ export type ProductPlan = {
 export type ImportPlan = {
   products: ProductPlan[]; fileErrors: string[];
   counts: { productsCreate: number; productsUpdate: number; optionsCreate: number; optionsUpdate: number; unchanged: number; withErrors: number };
+  /** Rows that belong to no product (no web address and no name). They are never applied. */
+  skippedRows: RowIssue[];
 };
 
 const PRODUCT_DIFF_LABEL: Record<keyof ProductPayload, string> = {
@@ -246,7 +254,12 @@ const hasOptionData = (row: ParsedRow) => OPTION_COLUMNS.some(([c]) => (row.valu
  */
 export function buildImportPlan(parsed: Pick<ParsedCsv, "headers" | "rows">, catalog: CurrentCatalog): ImportPlan {
   const present = new Set(parsed.headers);
-  const bySlug = new Map(catalog.products.map((p) => [p.slug, p]));
+  const bySlug = new Map(catalog.products.map((p) => [p.slug.toLowerCase(), p]));
+  const byName = new Map<string, CurrentProduct[]>();
+  for (const p of catalog.products) {
+    const n = p.name.trim().toLowerCase();
+    byName.set(n, [...(byName.get(n) ?? []), p]);
+  }
   const categoryBySlug = new Map(catalog.categories.map((c) => [c.slug.toLowerCase(), c.id]));
   const categoryByName = new Map(catalog.categories.map((c) => [c.name.toLowerCase(), c.id]));
   const categoryName = new Map(catalog.categories.map((c) => [c.id, c.name]));
@@ -255,11 +268,17 @@ export function buildImportPlan(parsed: Pick<ParsedCsv, "headers" | "rows">, cat
   const takenSkus = new Set(skuOwner.keys());
   const fileSkus = new Map<string, number>();
   const fileErrors: string[] = [];
+  const skippedRows: RowIssue[] = [];
 
   const groups = new Map<string, ParsedRow[]>();
   for (const row of parsed.rows) {
     const key = rowProductKey(row);
-    if (!key) { fileErrors.push(`Row ${row.rowNumber}: add a product web address (product_slug) or product name.`); continue; }
+    if (!key) {
+      const message = `Row ${row.rowNumber}: add a product web address (product_slug) or product name. This row is skipped.`;
+      fileErrors.push(message);
+      skippedRows.push({ rowNumber: row.rowNumber, message });
+      continue;
+    }
     groups.set(key, [...(groups.get(key) ?? []), row]);
   }
 
@@ -276,7 +295,7 @@ export function buildImportPlan(parsed: Pick<ParsedCsv, "headers" | "rows">, cat
     const warnings: string[] = [];
     const first = rows[0]!.rowNumber;
     const before = existing ? productToFields(existing) : null;
-    const fields: ProductFields = { ...(before ?? NEW_PRODUCT_FIELDS), slug: key };
+    const fields: ProductFields = { ...(before ?? NEW_PRODUCT_FIELDS), slug: existing?.slug ?? key };
 
     // Product columns: rows of one product must agree; later rows may leave them blank.
     const valueOf = (column: CsvColumn): string | undefined => {
@@ -307,16 +326,32 @@ export function buildImportPlan(parsed: Pick<ParsedCsv, "headers" | "rows">, cat
       }
     }
     const status = valueOf("product_status");
+    if (status === "") errors.push({ rowNumber: first, field: "product_status", message: `Product status cannot be emptied with ${CLEAR_WORD}. Leave the cell blank to keep it, or type a status.` });
     if (status) {
       const parsedStatus = parseStatus(status);
       if (parsedStatus) fields.status = parsedStatus;
       else errors.push({ rowNumber: first, field: "product_status", message: `Product status "${status}" is not recognised. Use Available, Coming soon, Temporarily unavailable, Low stock, Out of stock or Archived.` });
     }
     const published = valueOf("published");
+    if (published === "") errors.push({ rowNumber: first, field: "published", message: `Published cannot be emptied with ${CLEAR_WORD}. Leave the cell blank to keep it, or type yes or no.` });
     if (published) {
       const yn = parseYesNo(published);
       if (yn === null) errors.push({ rowNumber: first, field: "published", message: `Published must be yes or no, not "${published}".` });
       else fields.is_published = yn;
+    }
+
+    // A changed web address would otherwise look like a brand-new product and create a duplicate.
+    if (!existing) {
+      const typedName = (valueOf("product_name") ?? "").trim().toLowerCase();
+      const sameName = typedName ? (byName.get(typedName) ?? []) : [];
+      const ownedElsewhere = rows
+        .map((r) => skuOwner.get((r.values.option_sku ?? "").trim().toLowerCase()))
+        .find((o) => o && o.productSlug.toLowerCase() !== key);
+      if (ownedElsewhere) {
+        errors.push({ rowNumber: first, field: "product_slug", message: `No product has the web address ${key}, but its option codes belong to /${ownedElsewhere.productSlug}. If you changed the web address, put ${ownedElsewhere.productSlug} back: the CSV matches products by web address and cannot rename it (use Edit in admin). If this is a new product, give its options new codes or leave the code empty.` });
+      } else if (sameName.length) {
+        errors.push({ rowNumber: first, field: "product_slug", message: `No product has the web address ${key}, but a product named "${sameName[0]!.name}" already exists at /${sameName[0]!.slug}. If you changed the web address, put ${sameName[0]!.slug} back: the CSV matches products by web address and cannot rename it (use Edit in admin). If this really is a different product, give it a different name.` });
+      }
     }
 
     const filled = withProductDefaults(fields);
@@ -357,7 +392,8 @@ export function buildImportPlan(parsed: Pick<ParsedCsv, "headers" | "rows">, cat
         return isClear(raw) ? "" : raw;
       };
       const draft = {
-        sku: sku || base?.sku || "",
+        // Matching ignores case; keep the saved code so a case-only difference never rewrites it (orders look codes up exactly).
+        sku: current && sku && sku.toLowerCase() === current.sku.toLowerCase() ? current.sku : sku || base?.sku || "",
         name: pick("option_name", base?.name ?? ""),
         price: pick("price_npr", base ? formatNprPlain(base.price_minor) : ""),
         stock: pick("stock", base?.stock_quantity == null ? "" : String(base.stock_quantity)),
@@ -387,6 +423,41 @@ export function buildImportPlan(parsed: Pick<ParsedCsv, "headers" | "rows">, cat
       options.push({ rowNumber: row.rowNumber, action: !current ? "create" : changes.length ? "update" : "unchanged", ...(current ? { id: current.id } : {}), payload, changes });
     }
 
+    // Keep at most one default option per product, like a careful edit in the form would.
+    if (!errors.length) {
+      const planned = new Map(options.filter((o) => o.id).map((o) => [o.id!, o]));
+      const finalDefaults: { name: string; rowNumber: number; isDefault: boolean; archived: boolean; plan?: OptionPlan; current?: CurrentVariant }[] = [
+        ...existingVariants.map((ev) => {
+          const o = planned.get(ev.id);
+          return { name: o?.payload.name ?? ev.name, rowNumber: o?.rowNumber ?? first, isDefault: o ? o.payload.is_default : ev.is_default, archived: (o?.payload.status ?? ev.status) === "archived", plan: o, current: ev };
+        }),
+        ...options.filter((o) => !o.id).map((o) => ({ name: o.payload.name, rowNumber: o.rowNumber, isDefault: o.payload.is_default, archived: o.payload.status === "archived" })),
+      ];
+      const live = finalDefaults.filter((d) => !d.archived);
+      const defaults = live.filter((d) => d.isDefault);
+      const chosenHere = options.filter((o) => o.payload.is_default && (!o.id || o.changes.some((c) => c.field === "is_default")));
+      if (defaults.length > 1 && chosenHere.length === 1) {
+        // The file picks one default: the others step aside, and the preview shows it.
+        const keep = chosenHere[0]!;
+        for (const d of defaults) {
+          if (d.plan === keep) continue;
+          if (d.plan) {
+            d.plan.payload.is_default = false;
+            d.plan.changes = diff(d.plan.id ? variantPayload(existingVariants.find((ev) => ev.id === d.plan!.id)!) : null, d.plan.payload, OPTION_DIFF_LABEL, categoryName);
+            d.plan.action = !d.plan.id ? "create" : d.plan.changes.length ? "update" : "unchanged";
+          } else if (d.current) {
+            const before = variantPayload(d.current);
+            const payload = { ...before, is_default: false };
+            options.push({ rowNumber: keep.rowNumber, action: "update", id: d.current.id, payload, changes: diff(before, payload, OPTION_DIFF_LABEL, categoryName) });
+          }
+        }
+      } else if (defaults.length > 1 && chosenHere.length > 1) {
+        errors.push({ rowNumber: chosenHere[1]!.rowNumber, field: "default_option", message: `Rows ${chosenHere.map((o) => o.rowNumber).join(", ")} both make an option the default. Only one option per product can be the default.` });
+      } else if (live.length && !defaults.length && existingVariants.some((ev) => ev.is_default && finalDefaults.find((d) => d.current === ev)?.isDefault === false)) {
+        warnings.push("No option is marked as the default now. The shop uses the lowest-priced option instead.");
+      }
+    }
+
     // Same publication safeguard as the form: unfinished text or a zero price keeps it unpublished.
     const finalVariants = [
       ...existingVariants.filter((ev) => !matchedIds.has(ev.id)).map((ev) => ({ status: ev.status, price_minor: ev.price_minor })),
@@ -397,17 +468,18 @@ export function buildImportPlan(parsed: Pick<ParsedCsv, "headers" | "rows">, cat
 
     const payload = productPayload(filled);
     const changes = diff(before ? productPayload(before) : null, payload, PRODUCT_DIFF_LABEL, categoryName);
-    const action = !existing ? "create" : changes.length || options.some((o) => o.action !== "unchanged") ? "update" : "unchanged";
-    products.push({ key, name: filled.name || key, rowNumbers: rows.map((r) => r.rowNumber), action, ...(existing ? { id: existing.id } : {}), payload, changes, options, warnings, errors });
+    const optionsChanged = options.some((o) => o.action !== "unchanged");
+    products.push({ key, name: filled.name || key, rowNumbers: rows.map((r) => r.rowNumber), action: !existing ? "create" : changes.length || optionsChanged ? "update" : "unchanged", ...(existing ? { id: existing.id } : {}), payload, changes, options, warnings, errors });
   }
 
   const ok = products.filter((p) => !p.errors.length);
   return {
     products,
     fileErrors,
+    skippedRows,
     counts: {
       productsCreate: ok.filter((p) => p.action === "create").length,
-      productsUpdate: ok.filter((p) => p.action === "update" && p.changes.length).length,
+      productsUpdate: ok.filter((p) => p.action === "update").length,
       optionsCreate: ok.reduce((n, p) => n + p.options.filter((o) => o.action === "create").length, 0),
       optionsUpdate: ok.reduce((n, p) => n + p.options.filter((o) => o.action === "update").length, 0),
       unchanged: ok.filter((p) => p.action === "unchanged").length,
@@ -417,12 +489,32 @@ export function buildImportPlan(parsed: Pick<ParsedCsv, "headers" | "rows">, cat
 }
 
 
-/** Groups rows into batches of whole products so each server call stays small. */
-export function batchRowsByProduct(rows: ParsedRow[], productsPerBatch = 20): ParsedRow[][] {
+/** Largest number of rows one apply request may carry (the server accepts up to this many). */
+export const MAX_IMPORT_BATCH_ROWS = 2000;
+
+/**
+ * Groups rows into batches of whole products so each server call stays small.
+ * A batch holds at most `productsPerBatch` products and at most `maxRows` rows,
+ * but a single product with more rows than that still travels in one batch.
+ */
+export function batchRowsByProduct(rows: ParsedRow[], productsPerBatch = 20, maxRows = 500): ParsedRow[][] {
   const groups = new Map<string, ParsedRow[]>();
-  for (const row of rows) groups.set(rowProductKey(row) || `__row${row.rowNumber}`, [...(groups.get(rowProductKey(row) || `__row${row.rowNumber}`) ?? []), row]);
-  const all = [...groups.values()];
+  for (const row of rows) {
+    const key = rowProductKey(row) || `__row${row.rowNumber}`;
+    groups.set(key, [...(groups.get(key) ?? []), row]);
+  }
   const out: ParsedRow[][] = [];
-  for (let i = 0; i < all.length; i += productsPerBatch) out.push(all.slice(i, i + productsPerBatch).flat());
+  let current: ParsedRow[] = [];
+  let products = 0;
+  for (const group of groups.values()) {
+    if (current.length && (products >= productsPerBatch || current.length + group.length > maxRows)) {
+      out.push(current);
+      current = [];
+      products = 0;
+    }
+    current.push(...group);
+    products += 1;
+  }
+  if (current.length) out.push(current);
   return out;
 }

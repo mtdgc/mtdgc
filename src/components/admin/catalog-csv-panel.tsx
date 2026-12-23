@@ -44,7 +44,7 @@ export function ProductPreview({ plan }: { plan: ProductPlan }) {
               <li key={c.field} className="break-words"><span className="text-muted-foreground">{c.label}:</span> <s className="opacity-60">{c.from}</s> → <b>{c.to}</b></li>
             ))}
             {optionChanges.map((o) => (
-              <li key={o.rowNumber} className="break-words">
+              <li key={`${o.rowNumber}-${o.payload.sku}`} className="break-words">
                 <span className="text-muted-foreground">Row {o.rowNumber}, option {o.payload.name} ({o.payload.sku}):</span>{" "}
                 {o.action === "create"
                   ? <b>new, Rs {o.payload.price_minor / 100}</b>
@@ -100,7 +100,9 @@ export function CatalogCsvPanel({ onImported }: { onImported: () => void }) {
   };
 
   const ready = plan?.products.filter((p) => !p.errors.length && p.action !== "unchanged") ?? [];
-  const blocking = Boolean(parsed?.errors.some((e) => /limit is|must contain column names/.test(e)));
+  // Any problem with the file itself (bad quoting, missing column names, too many rows) stops the import.
+  const blocking = Boolean(parsed?.errors.length || parsed?.duplicateHeaders.length);
+  const productsWithWarnings = plan?.products.filter((p) => !p.errors.length && p.warnings.length && p.action !== "unchanged").length ?? 0;
 
   const apply = async () => {
     if (!parsed || !plan || !ready.length || blocking) return;
@@ -111,10 +113,17 @@ export function CatalogCsvPanel({ onImported }: { onImported: () => void }) {
       c.optionsCreate && `${c.optionsCreate} new option${c.optionsCreate === 1 ? "" : "s"}`,
       c.optionsUpdate && `${c.optionsUpdate} option${c.optionsUpdate === 1 ? "" : "s"} changed`,
     ].filter(Boolean).join(", ");
-    if (!window.confirm(`Apply these changes to the live shop?\n\n${summary}${c.withErrors ? `\n${c.withErrors} product(s) with errors will be skipped.` : ""}\n\nNothing is deleted.`)) return;
-    const keys = new Set(ready.map((p) => p.key));
-    const batches = batchRowsByProduct(parsed.rows.filter((r) => keys.has(rowProductKey(r))));
+    if (!window.confirm(`Apply these changes to the live shop?\n\n${summary}${c.withErrors ? `\n${c.withErrors} product(s) with errors will be skipped.` : ""}${productsWithWarnings ? `\n${productsWithWarnings} product(s) have a warning in the preview. Check them first.` : ""}\n\nNothing is deleted.`)) return;
+    // Send changed products, plus products with errors and rows without a product, so the result lists every skipped row.
+    const sendKeys = new Set(plan.products.filter((p) => p.errors.length || p.action !== "unchanged").map((p) => p.key));
+    const skippedNumbers = new Set(plan.skippedRows.map((r) => r.rowNumber));
+    const batches = batchRowsByProduct(parsed.rows.filter((r) => sendKeys.has(rowProductKey(r)) || skippedNumbers.has(r.rowNumber)));
     const all: ImportRowResult[] = [];
+    // Rows the server never saw (their batch failed) are still reported as skipped.
+    const expectedSkips: ImportRowResult[] = plan.products
+      .filter((p) => p.errors.length)
+      .flatMap((p) => p.rowNumbers.map((rowNumber) => ({ rowNumber, product: p.key, outcome: "skipped" as const, message: p.errors.find((e) => e.rowNumber === rowNumber)?.message ?? `Skipped: ${p.errors[0]!.message}` })));
+    expectedSkips.push(...plan.skippedRows.map((r) => ({ rowNumber: r.rowNumber, product: "", outcome: "skipped" as const, message: r.message })));
     setError(null);
     try {
       for (let i = 0; i < batches.length; i++) {
@@ -127,6 +136,10 @@ export function CatalogCsvPanel({ onImported }: { onImported: () => void }) {
         }
       }
     } finally {
+      for (const skip of expectedSkips) {
+        const seen = all.find((r) => r.rowNumber === skip.rowNumber);
+        if (!seen) all.push(skip);
+      }
       setResults(all.sort((a, b) => a.rowNumber - b.rowNumber));
       setBusy(null);
       reset();
@@ -162,6 +175,9 @@ export function CatalogCsvPanel({ onImported }: { onImported: () => void }) {
 
       {parsed && parsed.errors.length > 0 && (
         <ul className="mt-2 space-y-1 text-xs text-destructive">{parsed.errors.map((e, i) => <li key={i}>{e}</li>)}</ul>
+      )}
+      {parsed && parsed.duplicateHeaders.length > 0 && (
+        <p role="alert" className="mt-2 text-xs text-destructive">These columns appear more than once: {parsed.duplicateHeaders.join(", ")}. Only the first copy of each is read. Remove the extra copies and upload again.</p>
       )}
       {parsed && parsed.unknownHeaders.length > 0 && (
         <p className="mt-2 text-xs text-muted-foreground">These columns are not used and will be ignored: {parsed.unknownHeaders.join(", ")}.</p>

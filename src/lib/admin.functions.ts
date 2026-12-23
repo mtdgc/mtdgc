@@ -6,7 +6,7 @@ import type { Database } from "@/integrations/supabase/types";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { findUnsafeCustomerRequirement, UNSAFE_CUSTOMER_REQUIREMENT_MESSAGE } from "@/lib/supplier-safety";
 import { isAdminRoleConfirmed } from "@/lib/admin-access";
-import { buildImportPlan, CSV_COLUMNS, type CsvColumn, type CurrentCatalog, type CurrentProduct, type ParsedRow } from "@/lib/catalog-csv";
+import { buildImportPlan, CSV_COLUMNS, MAX_IMPORT_BATCH_ROWS, type CsvColumn, type CurrentCatalog, type CurrentProduct, type ParsedRow } from "@/lib/catalog-csv";
 import { planDuplicate } from "@/lib/product-duplicate";
 import { DUPLICATE_REFERENCE_ERROR, PAYMENT_GATE_ERROR, hasDuplicatePaymentReference, hasVerifiedOrderPayment } from "@/lib/payment-verification";
 
@@ -355,7 +355,8 @@ export const getCatalogExport = createServerFn({ method: "POST" })
 
 export const bulkSetProductStatus = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ ids: z.array(z.string().uuid()).min(1).max(500), status: productStatus }).parse(d))
+  // The admin screen sends bigger selections in chunks of 200 (BULK_STATUS_BATCH in product-bulk-list.tsx).
+  .inputValidator((d: unknown) => z.object({ ids: z.array(z.string().uuid()).min(1).max(200), status: productStatus }).parse(d))
   .handler(async ({ data, context }) => {
     await assertAdmin(context as Ctx);
     const patch = { status: data.status, updated_at: new Date().toISOString(), ...(data.status === "archived" ? { is_published: false } : {}) };
@@ -392,7 +393,12 @@ export const duplicateProducts = createServerFn({ method: "POST" })
       if (error || !created) { results.push({ id, name: product.name, ok: false, message: "Could not create the copy" }); continue; }
       if (plan.variantInserts.length) {
         const { error: insertError } = await context.supabase.from("product_variants").insert(plan.variantInserts.map((v) => ({ ...v, product_id: created.id })));
-        if (insertError) { results.push({ id, name: product.name, ok: false, slug: plan.productInsert.slug, message: "The copy was created as a draft, but its options could not be copied" }); continue; }
+        if (insertError) {
+          // Do not leave a half-made copy behind: remove the draft product that has no options.
+          const { error: cleanupError } = await context.supabase.from("products").delete().eq("id", created.id);
+          results.push({ id, name: product.name, ok: false, message: cleanupError ? `The copy was created as a draft (/${plan.productInsert.slug}), but its options could not be copied` : "Its options could not be copied, so no copy was kept. Try again." });
+          continue;
+        }
       }
       results.push({ id, name: product.name, ok: true, slug: plan.productInsert.slug, options: plan.variantInserts.length });
     }
@@ -404,7 +410,7 @@ const importRowsSchema = z.object({
   rows: z.array(z.object({
     rowNumber: z.number().int().min(1).max(100000),
     values: z.record(z.string(), z.string().max(5000)),
-  })).min(1).max(600),
+  })).min(1).max(MAX_IMPORT_BATCH_ROWS),
 });
 
 export type ImportRowResult = { rowNumber: number; product: string; outcome: "created" | "updated" | "unchanged" | "skipped" | "failed"; message?: string };

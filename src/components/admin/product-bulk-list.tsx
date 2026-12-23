@@ -1,11 +1,14 @@
 import { useServerFn } from "@tanstack/react-start";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { bulkSetProductStatus, duplicateProducts } from "@/lib/admin.functions";
 import { formatNpr } from "@/lib/format";
 import { MAIN_STATUSES, OTHER_STATUSES, STATUS_HELP, statusLabel, type ProductStatus } from "@/lib/product-admin-form";
 import type { ProductRow } from "./panel-types";
+
+/** Matches the server limit for one bulk status request; bigger selections are sent in chunks of this size. */
+const BULK_STATUS_BATCH = 200;
 
 type Props = { products: ProductRow[]; onEdit: (id: string) => void; onArchive: (id: string) => void; onReload: () => void };
 
@@ -16,6 +19,7 @@ export function ProductBulkList({ products, onEdit, onArchive, onReload }: Props
   const [result, setResult] = useState<{ tone: "ok" | "error"; lines: string[] } | null>(null);
   const setStatusFn = useServerFn(bulkSetProductStatus);
   const duplicateFn = useServerFn(duplicateProducts);
+  const selectAllRef = useRef<HTMLInputElement>(null);
 
   // Drop selections that are no longer in the visible list (filters, archive, reload).
   const visibleIds = useMemo(() => new Set(products.map((p) => p.id)), [products]);
@@ -29,51 +33,84 @@ export function ProductBulkList({ products, onEdit, onArchive, onReload }: Props
   const allSelected = products.length > 0 && products.every((p) => selected.has(p.id));
   const toggle = (id: string) => setSelected((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const toggleAll = () => setSelected(allSelected ? new Set() : new Set(products.map((p) => p.id)));
+  const someSelected = products.some((p) => selected.has(p.id));
+  useEffect(() => { if (selectAllRef.current) selectAllRef.current.indeterminate = someSelected && !allSelected; }, [someSelected, allSelected]);
   const chosen = products.filter((p) => selected.has(p.id));
   const names = (list: ProductRow[]) => list.slice(0, 5).map((p) => `• ${p.name}`).join("\n") + (list.length > 5 ? `\n…and ${list.length - 5} more` : "");
 
   const applyStatus = async () => {
     if (!status || !chosen.length || busy) return;
-    if (!window.confirm(`Set ${chosen.length} product${chosen.length === 1 ? "" : "s"} to "${statusLabel(status)}"?\n${STATUS_HELP[status]}\n\n${names(chosen)}`)) return;
+    const targets = chosen;
+    const label = statusLabel(status);
+    const draftNote = status !== "archived" && targets.some((p) => !p.is_published)
+      ? "\n\nDrafts stay unpublished (hidden from the shop) until you publish them in Edit."
+      : "";
+    if (!window.confirm(`Set ${targets.length} product${targets.length === 1 ? "" : "s"} to "${label}"?\n${STATUS_HELP[status]}${draftNote}\n\n${names(targets)}`)) return;
     setBusy(true); setResult(null);
-    try {
-      const r = await setStatusFn({ data: { ids: chosen.map((p) => p.id), status } });
-      setResult({ tone: r.updated === r.requested ? "ok" : "error", lines: [`${r.updated} of ${r.requested} product${r.requested === 1 ? "" : "s"} set to ${statusLabel(status)}.`] });
-      setSelected(new Set()); setStatus("");
-      onReload();
-    } catch (err) {
-      setResult({ tone: "error", lines: [err instanceof Error ? err.message : "Could not change the status."] });
-    } finally { setBusy(false); }
+    let updated = 0;
+    const failed: ProductRow[] = [];
+    let failure = "";
+    // Send big selections in chunks so "select all" works for any number of products.
+    for (let i = 0; i < targets.length; i += BULK_STATUS_BATCH) {
+      const chunk = targets.slice(i, i + BULK_STATUS_BATCH);
+      try {
+        const r = await setStatusFn({ data: { ids: chunk.map((p) => p.id), status } });
+        updated += r.updated;
+        if (r.updated !== chunk.length) failed.push(...chunk);
+      } catch (err) {
+        failure = err instanceof Error ? err.message : "Could not change the status.";
+        failed.push(...targets.slice(i));
+        break;
+      }
+    }
+    const lines = [`${updated} of ${targets.length} product${targets.length === 1 ? "" : "s"} set to ${label}.`];
+    if (failed.length) {
+      lines.push(`${failed.length} not changed${failure ? `: ${failure}` : ""}. They stay selected so you can try again.`);
+      lines.push(names(failed));
+    }
+    setResult({ tone: failed.length ? "error" : "ok", lines });
+    setSelected(new Set(failed.map((p) => p.id)));
+    if (!failed.length) setStatus("");
+    setBusy(false);
+    onReload();
   };
 
   const applyDuplicate = async () => {
     if (!chosen.length || busy) return;
-    if (chosen.length > 50) { setResult({ tone: "error", lines: ["Duplicate up to 50 products at a time."] }); return; }
-    if (!window.confirm(`Make a copy of ${chosen.length} product${chosen.length === 1 ? "" : "s"}?\nEach copy is saved as an unpublished draft with its own web address and option codes.\n\n${names(chosen)}`)) return;
+    const targets = chosen;
+    if (!window.confirm(`Make a copy of ${targets.length} product${targets.length === 1 ? "" : "s"}?\nEach copy is saved as an unpublished draft with its own web address and option codes.\n\n${names(targets)}`)) return;
     setBusy(true); setResult(null);
-    try {
-      const r = await duplicateFn({ data: { ids: chosen.map((p) => p.id) } });
-      const ok = r.filter((x) => x.ok);
-      setResult({
-        tone: ok.length === r.length ? "ok" : "error",
-        lines: [
-          `${ok.length} of ${r.length} copied as drafts.`,
-          ...r.map((x) => (x.ok ? `${x.name} → ${x.slug} (${x.options} option${x.options === 1 ? "" : "s"})` : `${x.name}: ${x.message}`)),
-        ],
-      });
-      setSelected(new Set());
-      onReload();
-    } catch (err) {
-      setResult({ tone: "error", lines: [err instanceof Error ? err.message : "Could not duplicate."] });
-    } finally { setBusy(false); }
+    const all: { id: string; name: string; ok: boolean; slug?: string; options?: number; message?: string }[] = [];
+    // The server copies up to 50 products per request; bigger selections go in chunks.
+    for (let i = 0; i < targets.length; i += 50) {
+      const chunk = targets.slice(i, i + 50);
+      try {
+        all.push(...(await duplicateFn({ data: { ids: chunk.map((p) => p.id) } })));
+      } catch (err) {
+        const message = err instanceof Error ? err.message : "Could not duplicate.";
+        all.push(...chunk.map((p) => ({ id: p.id, name: p.name, ok: false, message })));
+      }
+    }
+    const ok = all.filter((x) => x.ok);
+    const failedIds = new Set(all.filter((x) => !x.ok).map((x) => x.id));
+    setResult({
+      tone: ok.length === all.length ? "ok" : "error",
+      lines: [
+        `${ok.length} of ${all.length} copied as drafts.${failedIds.size ? " Failed products stay selected so you can try again." : ""}`,
+        ...all.map((x) => (x.ok ? `${x.name} → ${x.slug} (${x.options} option${x.options === 1 ? "" : "s"})` : `${x.name}: ${x.message}`)),
+      ],
+    });
+    setSelected(failedIds);
+    setBusy(false);
+    onReload();
   };
 
   return (
     <div className="mt-2">
       <div className="sticky top-0 z-20 -mx-1 flex flex-wrap items-center gap-2 border-b border-border bg-background/95 px-1 py-2 backdrop-blur">
         <label className="flex min-h-11 items-center gap-2 text-sm">
-          <input type="checkbox" className="size-5" checked={allSelected} onChange={toggleAll} aria-label="Select all products" />
-          {selected.size ? `${selected.size} selected` : "Select all"}
+          <input ref={selectAllRef} type="checkbox" className="size-5" checked={allSelected} onChange={toggleAll} aria-label="Select all products" />
+          {selected.size ? `${selected.size} of ${products.length} selected` : `Select all (${products.length})`}
         </label>
         {selected.size > 0 && (
           <>
@@ -90,7 +127,7 @@ export function ProductBulkList({ products, onEdit, onArchive, onReload }: Props
       </div>
       {result && (
         <div role="status" className={`mt-2 rounded-md border p-3 text-sm ${result.tone === "ok" ? "border-primary/50" : "border-destructive/60"}`}>
-          {result.lines.map((line, i) => <p key={i} className={i ? "mt-1 text-xs text-muted-foreground" : ""}>{line}</p>)}
+          {result.lines.map((line, i) => <p key={i} className={`whitespace-pre-line ${i ? "mt-1 text-xs text-muted-foreground" : ""}`}>{line}</p>)}
         </div>
       )}
       <ul className="mt-2 divide-y divide-border">
