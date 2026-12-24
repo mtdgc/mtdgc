@@ -57,7 +57,7 @@ const slug = z.string().trim().min(2).max(80).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/
 
 export const updateOrderStatus = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ id: z.string().uuid(), status: orderStatus, note: z.string().trim().max(500).optional() }).parse(d))
+  .validator((d: unknown) => z.object({ id: z.string().uuid(), status: orderStatus, note: z.string().trim().max(500).optional() }).parse(d))
   .handler(async ({ data, context }) => {
     await assertAdmin(context as Ctx);
     // Read the current status once; the payment gate below reuses this row.
@@ -96,7 +96,7 @@ export const updateOrderStatus = createServerFn({ method: "POST" })
 
 export const addOrderNote = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ id: z.string().uuid(), status: z.string().max(40), note: z.string().trim().min(1).max(500) }).parse(d))
+  .validator((d: unknown) => z.object({ id: z.string().uuid(), status: z.string().max(40), note: z.string().trim().min(1).max(500) }).parse(d))
   .handler(async ({ data, context }) => {
     await assertAdmin(context as Ctx);
     const { error } = await context.supabase.from("order_status_events").insert({ order_id: data.id, status: data.status, note: data.note, created_by: context.userId });
@@ -115,7 +115,7 @@ export const addOrderNote = createServerFn({ method: "POST" })
 
 export const getAdminOrderDashboard = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: unknown) => z.object({ days: z.union([z.literal(7), z.literal(30), z.literal(90), z.literal(0)]) }).parse(input))
+  .validator((input: unknown) => z.object({ days: z.union([z.literal(7), z.literal(30), z.literal(90), z.literal(0)]) }).parse(input))
   .handler(async ({ data, context }) => {
     await assertAdmin(context as Ctx);
     const rows: import("@/lib/order-dashboard").DashboardOrder[] = [];
@@ -138,7 +138,7 @@ export const getAdminOrderDashboard = createServerFn({ method: "POST" })
 
 export const approveReview = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ id: z.string().uuid() }).parse(d))
+  .validator((d: unknown) => z.object({ id: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
     await assertAdmin(context as Ctx);
     const { error } = await context.supabase.from("reviews").update({ is_approved: true }).eq("id", data.id);
@@ -184,7 +184,7 @@ const productSchema = z.object({
 
 export const saveProduct = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => productSchema.parse(d))
+  .validator((d: unknown) => productSchema.parse(d))
   .handler(async ({ data, context }) => {
     await assertAdmin(context as Ctx);
     const { id, redemption_instructions, refund_eligibility, tags, ...base } = data;
@@ -222,7 +222,7 @@ export const saveProduct = createServerFn({ method: "POST" })
 
 export const archiveProduct = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ id: z.string().uuid() }).parse(d))
+  .validator((d: unknown) => z.object({ id: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
     await assertAdmin(context as Ctx);
     const { error } = await context.supabase.from("products").update({ status: "archived", is_published: false }).eq("id", data.id);
@@ -253,7 +253,7 @@ const variantSchema = z.object({
 
 export const saveVariant = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => variantSchema.parse(d))
+  .validator((d: unknown) => variantSchema.parse(d))
   .handler(async ({ data, context }) => {
     await assertAdmin(context as Ctx);
     const { id, ...row } = data;
@@ -283,7 +283,7 @@ export const saveVariant = createServerFn({ method: "POST" })
 
 export const archiveVariant = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ id: z.string().uuid() }).parse(d))
+  .validator((d: unknown) => z.object({ id: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
     await assertAdmin(context as Ctx);
     const { error } = await context.supabase.from("product_variants").update({ status: "archived" }).eq("id", data.id);
@@ -302,7 +302,7 @@ export const archiveVariant = createServerFn({ method: "POST" })
 
 export const saveCategory = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) =>
+  .validator((d: unknown) =>
     z.object({ id: z.string().uuid().optional(), name: z.string().trim().min(2).max(80), slug, description: z.string().trim().max(600), sort_order: z.number().int().min(0).max(1000), is_published: z.boolean() }).parse(d),
   )
   .handler(async ({ data, context }) => {
@@ -341,7 +341,7 @@ export const getAdminPaymentSettings = createServerFn({ method: "POST" })
 
 export const savePaymentSettings = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) =>
+  .validator((d: unknown) =>
     z.object({ bank_name: optText(80), account_name: optText(80), account_number: optText(40), instructions: optText(500), fonepay_enabled: z.boolean() }).parse(d),
   )
   .handler(async ({ data, context }) => {
@@ -369,7 +369,7 @@ export const savePaymentSettings = createServerFn({ method: "POST" })
 
 export const uploadPaymentQr = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => {
+  .validator((d: unknown) => {
     if (!(d instanceof FormData)) throw new Error("Invalid upload");
     const file = d.get("file");
     if (!(file instanceof File)) throw new Error("Choose an image");
@@ -428,7 +428,7 @@ export const listPaymentsToVerify = createServerFn({ method: "POST" })
 
 export const getPaymentProofUrl = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ proofId: z.string().uuid() }).parse(d))
+  .validator((d: unknown) => z.object({ proofId: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
     await assertAdmin(context as Ctx);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -448,7 +448,7 @@ const reviewSchema = z.object({
 
 export const reviewPayment = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => reviewSchema.parse(d))
+  .validator((d: unknown) => reviewSchema.parse(d))
   .handler(async ({ data, context }) => {
     await assertAdmin(context as Ctx);
     if (data.decision === "reject" && !data.note) throw new Error("Add a note explaining the rejection");
@@ -538,7 +538,7 @@ export const getCatalogExport = createServerFn({ method: "POST" })
 export const bulkSetProductStatus = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   // The admin screen sends bigger selections in chunks of 200 (BULK_STATUS_BATCH in product-bulk-list.tsx).
-  .inputValidator((d: unknown) => z.object({ ids: z.array(z.string().uuid()).min(1).max(200), status: productStatus }).parse(d))
+  .validator((d: unknown) => z.object({ ids: z.array(z.string().uuid()).min(1).max(200), status: productStatus }).parse(d))
   .handler(async ({ data, context }) => {
     await assertAdmin(context as Ctx);
     const patch = { status: data.status, updated_at: new Date().toISOString(), ...(data.status === "archived" ? { is_published: false } : {}) };
@@ -574,7 +574,7 @@ async function allValues(supabase: SupabaseClient<Database>, table: "products" |
 
 export const duplicateProducts = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ ids: z.array(z.string().uuid()).min(1).max(50) }).parse(d))
+  .validator((d: unknown) => z.object({ ids: z.array(z.string().uuid()).min(1).max(50) }).parse(d))
   .handler(async ({ data, context }) => {
     await assertAdmin(context as Ctx);
     const takenSlugs = await allValues(context.supabase, "products", "slug");
@@ -629,7 +629,7 @@ export type ImportRowResult = { rowNumber: number; product: string; outcome: "cr
 
 export const applyCatalogImport = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => importRowsSchema.parse(d))
+  .validator((d: unknown) => importRowsSchema.parse(d))
   .handler(async ({ data, context }) => {
     await assertAdmin(context as Ctx);
     const known = new Set<string>(CSV_COLUMNS);
@@ -718,7 +718,7 @@ const listAuditLogsSchema = z.object({
 
 export const listAdminAuditLogs = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => listAuditLogsSchema.parse(d ?? {}))
+  .validator((d: unknown) => listAuditLogsSchema.parse(d ?? {}))
   .handler(async ({ data, context }) => {
     await assertAdmin(context as Ctx);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -864,7 +864,7 @@ const saveSupplierSchema = z.object({
 
 export const saveSupplier = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => saveSupplierSchema.parse(d))
+  .validator((d: unknown) => saveSupplierSchema.parse(d))
   .handler(async ({ data, context }) => {
     await assertAdmin(context as Ctx);
     const validated = validateSupplierInput(data);
@@ -927,7 +927,7 @@ export const saveSupplier = createServerFn({ method: "POST" })
 
 export const archiveSupplier = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ id: z.string().uuid() }).parse(d))
+  .validator((d: unknown) => z.object({ id: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
     await assertAdmin(context as Ctx);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -974,7 +974,7 @@ const saveUnitEconomicsSchema = z.object({
 
 export const saveVariantUnitEconomics = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => saveUnitEconomicsSchema.parse(d))
+  .validator((d: unknown) => saveUnitEconomicsSchema.parse(d))
   .handler(async ({ data, context }) => {
     await assertAdmin(context as Ctx);
     const validated = validateUnitEconomicsInput(data);
@@ -1052,7 +1052,7 @@ export interface DisputeOrderOption {
 
 export const listOrderDisputes = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: unknown) =>
+  .validator((input: unknown) =>
     z
       .object({
         status: z.enum(DISPUTE_STATUSES).optional(),
@@ -1136,7 +1136,7 @@ export const listOrderDisputes = createServerFn({ method: "POST" })
 
 export const createOrderDispute = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: unknown) =>
+  .validator((input: unknown) =>
     z
       .object({
         order_id: z.string().uuid(),
@@ -1231,7 +1231,7 @@ export const createOrderDispute = createServerFn({ method: "POST" })
 
 export const updateOrderDispute = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: unknown) =>
+  .validator((input: unknown) =>
     z
       .object({
         id: z.string().uuid(),

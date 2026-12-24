@@ -187,7 +187,7 @@ export const listLinkableGuideSlugs = createServerFn({ method: "GET" }).handler(
 });
 
 export const getProductBySlug = createServerFn({ method: "GET" })
-  .inputValidator(parseSlugInput)
+  .validator(parseSlugInput)
   .handler(({ data }) => {
     if (catalogFixtureEnabled()) return fixtureProduct(data.slug);
     return cached(`product:${data.slug}`, async () => {
@@ -226,7 +226,7 @@ export const getProductBySlug = createServerFn({ method: "GET" })
   });
 
 export const getCategoryBySlug = createServerFn({ method: "GET" })
-  .inputValidator(parseSlugInput)
+  .validator(parseSlugInput)
   .handler(async ({ data }) => {
     if (catalogFixtureEnabled()) return fixtureCategory(data.slug);
     const supabase = publicClient();

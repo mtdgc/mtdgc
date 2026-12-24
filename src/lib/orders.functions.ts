@@ -24,6 +24,12 @@ import { evaluateOrderLookupRateLimit, isOrderPlacementLimited, resolveClientIp 
 import { buildOrderItemFieldsSnapshot, hasReservedOrderItemField } from "@/lib/pre-fulfilment";
 import { customerContactFields, hasCustomerContact } from "@/lib/customer-contact-schema";
 import {
+  checkPaymentProofFile,
+  hasBoundedOrderLineFields,
+  isPlausibleOrderNumber,
+  MAX_ORDER_LINE_FIELDS,
+} from "@/lib/order-input-validation";
+import {
   buildPaymentProofAssociation,
   hasOrderAccessToken,
   hasOrderContactAccess,
@@ -44,6 +50,9 @@ const lineSchema = z.object({
 }).refine(
   (line) => !findUnsafeCustomerRequirement(Object.keys(line.fields)),
   { message: UNSAFE_CUSTOMER_REQUIREMENT_MESSAGE },
+).refine(
+  (line) => hasBoundedOrderLineFields(line.fields),
+  { message: `Add at most ${MAX_ORDER_LINE_FIELDS} details per item.` },
 ).refine(
   (line) => !hasReservedOrderItemField(line.fields),
   { message: "Reserved order metadata cannot be supplied as a customer detail" },
@@ -89,7 +98,7 @@ function summariseOrderItem(item: OrderItemSummarySource) {
 }
 
 export const placeOrder = createServerFn({ method: "POST" })
-  .inputValidator((data: unknown) => orderSchema.parse(data))
+  .validator((data: unknown) => orderSchema.parse(data))
   .handler(async ({ data }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     {
@@ -270,7 +279,7 @@ export const placeOrder = createServerFn({ method: "POST" })
   });
 
 export const lookupOrder = createServerFn({ method: "POST" })
-  .inputValidator((data: unknown) =>
+  .validator((data: unknown) =>
     z.object({
       orderNumber: z.string().trim().min(4).max(40),
       contact: z.string().trim().min(3).max(120),
@@ -302,6 +311,7 @@ export const lookupOrder = createServerFn({ method: "POST" })
     }
 
     const orderNumber = data.orderNumber.toUpperCase();
+    if (!isPlausibleOrderNumber(orderNumber)) return { status: "not_found" as const };
     const { data: order } = await supabaseAdmin
       .from("orders")
       .select("id, user_id, status, currency, created_at, total_minor, verification_hash, guest_email, order_items(product_name, variant_name, quantity, unit_price_minor, line_total_minor, products(categories(slug))), order_status_events(status, created_at)")
@@ -353,7 +363,7 @@ export const listMyOrders = createServerFn({ method: "GET" })
   });
 
 export const getOrderForViewer = createServerFn({ method: "POST" })
-  .inputValidator((data: unknown) =>
+  .validator((data: unknown) =>
     z
       .object({
         orderNumber: z.string().trim().min(4).max(40),
@@ -364,8 +374,9 @@ export const getOrderForViewer = createServerFn({ method: "POST" })
       .parse(data),
   )
   .handler(async ({ data }) => {
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const orderNumber = data.orderNumber.toUpperCase();
+    if (!isPlausibleOrderNumber(orderNumber)) return { status: "locked" as const };
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const baseViewerSelect = "id, user_id, status, currency, created_at, total_minor, verification_hash, access_token_hash, guest_email, order_items(product_name, variant_name, quantity, unit_price_minor, line_total_minor, products(categories(slug)))";
     const viewerResult = await supabaseAdmin
       .from("orders")
@@ -452,7 +463,7 @@ export const getPaymentSettings = createServerFn({ method: "GET" }).handler(asyn
 });
 
 export const submitPaymentProof = createServerFn({ method: "POST" })
-  .inputValidator((data: unknown) => {
+  .validator((data: unknown) => {
     if (!(data instanceof FormData)) throw new Error("Invalid form");
     const file = data.get("file");
     if (!(file instanceof File)) throw new Error("Please attach your payment screenshot.");
@@ -474,8 +485,9 @@ export const submitPaymentProof = createServerFn({ method: "POST" })
     return { ...parsed, file };
   })
   .handler(async ({ data }) => {
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const orderNumber = data.orderNumber.toUpperCase();
+    if (!isPlausibleOrderNumber(orderNumber)) return { ok: false as const, error: "We could not open this order." };
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: order } = await supabaseAdmin
       .from("orders")
       .select("id, user_id, status, total_minor, updated_at, verification_hash, access_token_hash, guest_email")
@@ -518,10 +530,8 @@ export const submitPaymentProof = createServerFn({ method: "POST" })
     if (latest && !latest.resubmit_requested) return { ok: false as const, error: "We already have a payment proof for this order." };
 
     const file = data.file;
-    if (file.size === 0) return { ok: false as const, error: "Please attach a non-empty screenshot." };
-    if (file.size > 5 * 1024 * 1024) {
-      return { ok: false as const, error: "The screenshot must be 5 MB or smaller." };
-    }
+    const fileCheck = checkPaymentProofFile(file);
+    if (!fileCheck.ok) return { ok: false as const, error: fileCheck.error };
     const buffer = new Uint8Array(await file.arrayBuffer());
     const { normalizePaymentProofImage } = await import("@/lib/payment-proof-image");
     const normalized = await normalizePaymentProofImage(buffer, file.type);
@@ -537,7 +547,12 @@ export const submitPaymentProof = createServerFn({ method: "POST" })
       await supabaseAdmin.storage.from("payment-proofs").remove([association.storagePath]);
       return { ok: false as const, error: "This order is not waiting for payment." };
     }
-    await supabaseAdmin.from("payment_proofs").insert({ ...association.proof, storage_path: association.storagePath });
+    const { error: proofInsertError } = await supabaseAdmin.from("payment_proofs").insert({ ...association.proof, storage_path: association.storagePath });
+    if (proofInsertError) {
+      // The order already moved to payment_submitted; never report success without a saved proof record.
+      console.error("[orders] payment proof record could not be saved");
+      return { ok: false as const, error: "We could not save your payment proof. Please contact support with your order number." };
+    }
     await supabaseAdmin.from("order_status_events").insert({ order_id: order.id, status: "payment_submitted", note: "Payment proof submitted by customer" });
     return { ok: true as const };
   });

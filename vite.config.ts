@@ -25,9 +25,19 @@ export default defineConfig(({ command, mode }) => {
         build: {
           rollupOptions: {
             output: {
-              manualChunks(id: string) {
-                if (id.includes("/node_modules/@supabase/") || id.includes("/src/integrations/supabase/client")) return "supabase";
-                return undefined;
+              // Rolldown ignores `manualChunks` when `codeSplitting` is set, so the groups live here.
+              // tslib helpers are shared by Supabase and by UI libraries (for example the Sheet
+              // dialog). Keep them in their own chunk, and do not pull shared dependencies into the
+              // supabase chunk, so storefront chunks that only need the helpers never download Supabase JS.
+              codeSplitting: {
+                includeDependenciesRecursively: false,
+                groups: [
+                  { name: "tslib", test: /node_modules[\\/]tslib[\\/]/ },
+                  {
+                    name: "supabase",
+                    test: /node_modules[\\/]@supabase[\\/]|src[\\/]integrations[\\/]supabase[\\/]client\.ts/,
+                  },
+                ],
               },
             },
           },
