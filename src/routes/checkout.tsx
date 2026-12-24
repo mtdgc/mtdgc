@@ -841,6 +841,25 @@ function CheckoutPage() {
                 </section>
               )}
 
+              {/* Phones only: shown by CSS while a text field has focus, because the sticky action bar steps aside then. */}
+              {primaryAction && (
+                <div className="checkout-inline-action" data-checkout-inline-action>
+                  {step === 2 && lines.some((line) => isTopup(line.categorySlug)) && <div className="mb-3"><TopupWarning fields={topupFields} /></div>}
+                  <Button
+                    type="button"
+                    size="lg"
+                    className="min-h-11 w-full"
+                    disabled={primaryAction.disabled}
+                    onClick={primaryAction.onClick}
+                    // Keep focus in the text field while pressing, so this button does not hide (and lose the tap)
+                    // before its click fires. Keyboard users are covered by :focus-within.
+                    onPointerDown={(event) => event.preventDefault()}
+                    data-checkout-inline-button
+                  >
+                    {primaryAction.label}
+                  </Button>
+                </div>
+              )}
               {step > 0 && step <= 2 && (
                 <Button variant="outline" className="hidden md:inline-flex" onClick={() => setStep((s) => s - 1)}>Back</Button>
               )}

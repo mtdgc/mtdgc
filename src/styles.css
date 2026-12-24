@@ -392,3 +392,15 @@ footer li a {
     padding-bottom: 48px;
   }
 }
+/* Phones: the checkout action bar steps aside while a text field has focus (rule above), so the in-flow
+   Continue / Review order / Place order button appears at the end of the step instead. It stays hidden
+   otherwise, so phones never show two copies of the same action. Desktop keeps its own buttons. */
+.checkout-inline-action {
+  display: none;
+}
+@media (max-width: 767px) {
+  body:has(#main-content :is(input:not([type="radio"]):not([type="checkbox"]), textarea, select):focus) .checkout-inline-action,
+  .checkout-inline-action:focus-within {
+    display: block;
+  }
+}

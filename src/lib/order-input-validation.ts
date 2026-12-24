@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { sanitizeCustomerText } from "@/lib/customer-text";
+
 import { isSupportedOrderReference, normalizeOrderReference } from "@/lib/order-reference";
 import { PAYMENT_PROOF_MAX_BYTES } from "@/lib/payment-proof-image";
 
@@ -66,7 +68,8 @@ export const ORDER_REFERENCE_RAW_MAX_LENGTH = 80;
 export const orderReferenceInput = z
   .string()
   .max(ORDER_REFERENCE_RAW_MAX_LENGTH)
-  .transform((value) => normalizeOrderReference(value));
+  // Invisible control, zero-width and bidi characters pasted with a reference are removed before normalizing.
+  .transform((value) => normalizeOrderReference(sanitizeCustomerText(value)));
 
 /**
  * Normalize an untrusted order reference and return it only when it is a plausible MTDGC reference.

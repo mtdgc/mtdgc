@@ -53,10 +53,10 @@ describe("customer contact bounds", () => {
     assert.equal(customerContactFields.safeParse({ name: "Sam", email: "a".repeat(110) + "@example.com" }).success, false);
     assert.equal(customerContactFields.safeParse({ name: "Sam", email: "not-an-email" }).success, false);
     assert.equal(customerContactFields.safeParse({ name: "Sam", phone: "1".repeat(25) }).success, false);
-    assert.match(orders, /note: z\.string\(\)\.trim\(\)\.max\(500\)\.optional\(\)/);
-    assert.match(orders, /recipientName: z\.string\(\)\.trim\(\)\.max\(80\)\.optional\(\)/);
-    assert.match(orders, /recipientContact: z\.string\(\)\.trim\(\)\.max\(120\)\.optional\(\)/);
-    assert.match(orders, /giftNote: z\.string\(\)\.trim\(\)\.max\(240\)\.optional\(\)/);
+    assert.match(orders, /note: customerText\(500, { multiline: true }\)\.optional\(\)/);
+    assert.match(orders, /recipientName: customerText\(80\)\.optional\(\)/);
+    assert.match(orders, /recipientContact: customerText\(120\)\.optional\(\)/);
+    assert.match(orders, /giftNote: customerText\(240, { multiline: true }\)\.optional\(\)/);
     assert.match(orders, /marketJourney: z\.enum\(MARKET_JOURNEYS\)\.optional\(\)/);
   });
 });

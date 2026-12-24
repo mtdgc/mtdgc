@@ -25,6 +25,7 @@ import { canCheckoutInCurrency } from "@/lib/payments";
 import { evaluateOrderLookupRateLimit, isOrderPlacementLimited, resolveClientIp } from "@/lib/order-lookup-rate-limit";
 import { buildOrderItemFieldsSnapshot, hasReservedOrderItemField } from "@/lib/pre-fulfilment";
 import { customerContactFields, hasCustomerContact } from "@/lib/customer-contact-schema";
+import { customerText, MAX_BEARER_TOKEN_LENGTH, parsePublicInput } from "@/lib/customer-text";
 import {
   checkPaymentProofFile,
   hasBoundedOrderLineFields,
@@ -44,9 +45,10 @@ import {
 export { normaliseContact };
 
 const lineSchema = z.object({
-  sku: z.string().min(1).max(80),
+  sku: customerText(80).pipe(z.string().min(1)),
   quantity: z.number().int().min(1).max(10),
-  fields: z.record(z.string().max(80), z.string().max(200)).default({}),
+  fields: z.record(z.string().max(80), customerText(200)).default({}),
+  // Snapshot names are compared verbatim with catalogue names, so they are only trimmed and bounded, never cleaned.
   expectedProductName: z.string().trim().min(1).max(120).optional(),
   expectedVariantName: z.string().trim().min(1).max(120).optional(),
   expectedPriceMinor: z.number().int().positive().optional(),
@@ -67,12 +69,12 @@ const lineSchema = z.object({
 
 const orderSchema = customerContactFields
   .extend({
-    note: z.string().trim().max(500).optional(),
+    note: customerText(500, { multiline: true }).optional(),
     marketJourney: z.enum(MARKET_JOURNEYS).optional(),
-    recipientName: z.string().trim().max(80).optional(),
-    recipientContact: z.string().trim().max(120).optional(),
-    giftNote: z.string().trim().max(240).optional(),
-    bearer: z.string().max(4000).optional(),
+    recipientName: customerText(80).optional(),
+    recipientContact: customerText(120).optional(),
+    giftNote: customerText(240, { multiline: true }).optional(),
+    bearer: z.string().max(MAX_BEARER_TOKEN_LENGTH).optional(),
     detailsConfirmed: z.boolean().optional().default(false),
     lines: z.array(lineSchema).min(1).max(20),
   })
@@ -101,7 +103,7 @@ function summariseOrderItem(item: OrderItemSummarySource) {
 }
 
 export const placeOrder = createServerFn({ method: "POST" })
-  .validator((data: unknown) => orderSchema.parse(data))
+  .validator((data: unknown) => parsePublicInput(() => orderSchema.parse(data)))
   .handler(async ({ data }) => {
     try {
       return await saveOrder(data);
@@ -296,11 +298,11 @@ async function saveOrder(data: z.infer<typeof orderSchema>) {
 
 export const lookupOrder = createServerFn({ method: "POST" })
   .validator((data: unknown) =>
-    z.object({
+    parsePublicInput(() => z.object({
       orderNumber: orderReferenceInput,
-      contact: z.string().trim().min(3).max(120),
-      bearer: z.string().max(4000).optional(),
-    }).parse(data),
+      contact: customerText(120).pipe(z.string().min(3)),
+      bearer: z.string().max(MAX_BEARER_TOKEN_LENGTH).optional(),
+    }).parse(data)),
   )
   .handler(async ({ data }) => {
     try {
@@ -411,14 +413,14 @@ export const listMyOrders = createServerFn({ method: "GET" })
 
 export const getOrderForViewer = createServerFn({ method: "POST" })
   .validator((data: unknown) =>
-    z
+    parsePublicInput(() => z
       .object({
         orderNumber: orderReferenceInput,
-        accessToken: z.string().trim().max(128).optional(),
-        contact: z.string().trim().max(120).optional(),
-        bearer: z.string().max(4000).optional(),
+        accessToken: customerText(128).optional(),
+        contact: customerText(120).optional(),
+        bearer: z.string().max(MAX_BEARER_TOKEN_LENGTH).optional(),
       })
-      .parse(data),
+      .parse(data)),
   )
   .handler(async ({ data }) => {
     const orderNumber = normalizeOrderReference(data.orderNumber);
@@ -545,17 +547,17 @@ async function loadPaymentSettings() {
 }
 
 export const submitPaymentProof = createServerFn({ method: "POST" })
-  .validator((data: unknown) => {
+  .validator((data: unknown) => parsePublicInput(() => {
     if (!(data instanceof FormData)) throw new Error("Invalid form");
     const file = data.get("file");
     if (!(file instanceof File)) throw new Error("Please attach your payment screenshot.");
     const parsed = z
       .object({
         orderNumber: orderReferenceInput,
-        transactionRef: z.string().trim().min(4, "Enter the transaction reference (4 to 64 characters).").max(64),
-        accessToken: z.string().trim().max(128).optional(),
-        contact: z.string().trim().max(120).optional(),
-        bearer: z.string().max(4000).optional(),
+        transactionRef: customerText(64).pipe(z.string().min(4, "Enter the transaction reference (4 to 64 characters).")),
+        accessToken: customerText(128).optional(),
+        contact: customerText(120).optional(),
+        bearer: z.string().max(MAX_BEARER_TOKEN_LENGTH).optional(),
       })
       .parse({
         orderNumber: data.get("orderNumber"),
@@ -565,7 +567,7 @@ export const submitPaymentProof = createServerFn({ method: "POST" })
         bearer: data.get("bearer") || undefined,
       });
     return { ...parsed, file };
-  })
+  }))
   .handler(async ({ data }) => {
     const orderNumber = normalizeOrderReference(data.orderNumber);
     if (!isPlausibleOrderNumber(orderNumber)) return { ok: false as const, error: "We could not open this order." };
