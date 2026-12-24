@@ -30,7 +30,7 @@ export const Route = createFileRoute("/policies/refunds")({
     links: canonicalLinks(`${SITE_URL}/policies/refunds`),
     scripts: [
       pageLd("WebPage", "MTDGC Refund policy", "/policies/refunds", "Full refunds when MTDGC cannot deliver, wrong items, gift card code limits and credited top-up restrictions."),
-      breadcrumbLd([{ name: "Home", path: "/" }, { name: "Refund policy", path: "/policies/refunds" }]),
+      breadcrumbLd([{ name: "Home", path: "/" }, { name: "Policies", path: "/policies" }, { name: "Refund policy", path: "/policies/refunds" }]),
     ],
   }),
   component: RefundsPage,
@@ -41,7 +41,7 @@ function RefundsPage() {
     <div className="min-h-screen bg-background font-body text-foreground antialiased">
       <SiteHeader />
       <main id="main-content" tabIndex={-1} className="focus:outline-none mx-auto max-w-3xl px-4 pb-16 pt-6">
-        <Breadcrumbs items={[{ label: "Home", to: "/" }, { label: "Refund policy" }]} />
+        <Breadcrumbs items={[{ label: "Home", to: "/" }, { label: "Policies", to: "/policies" }, { label: "Refund policy" }]} />
         <PageHero eyebrow="MTDGC · Matrix Digital Goods & Commerce" title="Refund policy" intro="When a payment is returned, and when a delivered code or top-up cannot be reversed.">
           <p className="mt-2 text-xs text-muted-foreground">Last updated 1 December 2026</p>
         </PageHero>

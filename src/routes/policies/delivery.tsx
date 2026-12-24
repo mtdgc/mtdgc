@@ -30,7 +30,7 @@ export const Route = createFileRoute("/policies/delivery")({
     links: canonicalLinks(`${SITE_URL}/policies/delivery`),
     scripts: [
       pageLd("WebPage", "MTDGC Delivery policy", "/policies/delivery", "Digital delivery from MTDGC, Matrix Digital Goods & Commerce. Delivery follows payment verification."),
-      breadcrumbLd([{ name: "Home", path: "/" }, { name: "Delivery policy", path: "/policies/delivery" }]),
+      breadcrumbLd([{ name: "Home", path: "/" }, { name: "Policies", path: "/policies" }, { name: "Delivery policy", path: "/policies/delivery" }]),
     ],
   }),
   component: DeliveryPage,
@@ -41,7 +41,7 @@ function DeliveryPage() {
     <div className="min-h-screen bg-background font-body text-foreground antialiased">
       <SiteHeader />
       <main id="main-content" tabIndex={-1} className="focus:outline-none mx-auto max-w-3xl px-4 pb-16 pt-6">
-        <Breadcrumbs items={[{ label: "Home", to: "/" }, { label: "Delivery policy" }]} />
+        <Breadcrumbs items={[{ label: "Home", to: "/" }, { label: "Policies", to: "/policies" }, { label: "Delivery policy" }]} />
         <PageHero eyebrow="MTDGC · Matrix Digital Goods & Commerce" title="Delivery policy" intro="How digital delivery works after your payment is verified." />
         <div className="mt-6 space-y-4 text-sm text-foreground/80">
           <p>

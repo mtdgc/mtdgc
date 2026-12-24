@@ -29,7 +29,7 @@ export const Route = createFileRoute("/policies/privacy")({
     links: canonicalLinks(`${SITE_URL}/policies/privacy`),
     scripts: [
       pageLd("WebPage", "MTDGC Privacy policy", "/policies/privacy", "Privacy policy from MTDGC, the digital marketplace for Nepal and Australia."),
-      breadcrumbLd([{ name: "Home", path: "/" }, { name: "Privacy policy", path: "/policies/privacy" }]),
+      breadcrumbLd([{ name: "Home", path: "/" }, { name: "Policies", path: "/policies" }, { name: "Privacy policy", path: "/policies/privacy" }]),
     ],
   }),
   component: PrivacyPage,
@@ -40,7 +40,7 @@ function PrivacyPage() {
     <div className="min-h-screen bg-background font-body text-foreground antialiased">
       <SiteHeader />
       <main id="main-content" tabIndex={-1} className="focus:outline-none mx-auto max-w-3xl px-4 pb-16 pt-6">
-        <Breadcrumbs items={[{ label: "Home", to: "/" }, { label: "Privacy policy" }]} />
+        <Breadcrumbs items={[{ label: "Home", to: "/" }, { label: "Policies", to: "/policies" }, { label: "Privacy policy" }]} />
         <PageHero eyebrow="MTDGC · Matrix Digital Goods & Commerce" title="Privacy policy" intro="What MTDGC collects to deliver an order, and how to ask about your data.">
           <p className="mt-2 text-xs text-muted-foreground">Last updated 1 December 2026</p>
         </PageHero>

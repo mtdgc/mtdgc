@@ -7,6 +7,8 @@
 // 2. Other trailing-slash URLs, e.g. /policies/refunds/, redirect to the same path without the slash.
 //    The router would otherwise answer with a temporary 307. The query string is kept; the Location is a
 //    same-origin path; leading slashes are collapsed so //host/ cannot become an open redirect.
+// 3. Bare /order has no page of its own (only /order/$orderNumber exists), so /order, /order/ and /ORDER/
+//    redirect straight to /track-order, keeping the query string. /order/<orderNumber> is left untouched.
 
 export const LEGACY_ALIAS_REDIRECTS: Readonly<Record<string, string>> = {
   "/privacy": "/policies/privacy",
@@ -15,6 +17,11 @@ export const LEGACY_ALIAS_REDIRECTS: Readonly<Record<string, string>> = {
   "/refund-policy": "/policies/refunds",
   "/delivery": "/policies/delivery",
   "/track": "/track-order",
+};
+
+/** Paths that exist only as a parent prefix of a dynamic route, mapped to the page that serves that purpose. */
+export const BARE_PREFIX_REDIRECTS: Readonly<Record<string, string>> = {
+  "/order": "/track-order",
 };
 
 const PERMANENT_REDIRECT_CACHE = "public, max-age=3600";
@@ -31,7 +38,8 @@ export function pathRedirect(request: Request): Response | null {
   const url = new URL(request.url);
   const pathname = url.pathname;
   const stripped = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
-  const alias = LEGACY_ALIAS_REDIRECTS[stripped.toLowerCase()];
+  const key = stripped.toLowerCase();
+  const alias = LEGACY_ALIAS_REDIRECTS[key] ?? BARE_PREFIX_REDIRECTS[key];
   if (alias) return permanentRedirect(alias + url.search);
   if (pathname.length <= 1 || !pathname.endsWith("/")) return null;
   const path = stripped.replace(/^\/+/, "/") || "/";

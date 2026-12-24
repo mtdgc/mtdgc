@@ -36,7 +36,7 @@ export const Route = createFileRoute("/policies/terms")({
     links: canonicalLinks(`${SITE_URL}/policies/terms`),
     scripts: [
       pageLd("WebPage", "MTDGC Terms of service", "/policies/terms", "Terms of service from MTDGC, the digital marketplace for Nepal and Australia."),
-      breadcrumbLd([{ name: "Home", path: "/" }, { name: "Terms of service", path: "/policies/terms" }]),
+      breadcrumbLd([{ name: "Home", path: "/" }, { name: "Policies", path: "/policies" }, { name: "Terms of service", path: "/policies/terms" }]),
     ],
   }),
   component: TermsPage,
@@ -47,7 +47,7 @@ function TermsPage() {
     <div className="min-h-screen bg-background font-body text-foreground antialiased">
       <SiteHeader />
       <main id="main-content" tabIndex={-1} className="focus:outline-none mx-auto max-w-3xl px-4 pb-16 pt-6">
-        <Breadcrumbs items={[{ label: "Home", to: "/" }, { label: "Terms of service" }]} />
+        <Breadcrumbs items={[{ label: "Home", to: "/" }, { label: "Policies", to: "/policies" }, { label: "Terms of service" }]} />
         <PageHero eyebrow="MTDGC · Matrix Digital Goods & Commerce" title="Terms of service" intro="The terms for ordering game top-ups and gift cards from MTDGC.">
           <p className="mt-2 text-xs text-muted-foreground">Last updated 1 December 2026</p>
         </PageHero>
