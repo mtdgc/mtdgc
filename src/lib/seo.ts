@@ -76,16 +76,19 @@ export function canonicalLinks(href: string) {
 }
 
 export function itemListLd(name: string, path: string, description: string, items: { name: string; path: string }[]) {
-  return pageLd("CollectionPage", name, path, description, {
-    mainEntity: {
-      "@type": "ItemList",
-      numberOfItems: items.length,
-      itemListElement: items.map((item, index) => ({
-        "@type": "ListItem",
-        position: index + 1,
-        name: item.name,
-        url: abs(item.path),
-      })),
-    },
-  });
+  return pageLd("CollectionPage", name, path, description, items.length
+    ? {
+        mainEntity: {
+          "@type": "ItemList",
+          numberOfItems: items.length,
+          itemListElement: items.map((item, index) => ({
+            "@type": "ListItem",
+            position: index + 1,
+            name: item.name,
+            url: abs(item.path),
+          })),
+        },
+      }
+    // An empty ItemList (for example during a catalog outage) is not valid list markup, so it is left out.
+    : {});
 }

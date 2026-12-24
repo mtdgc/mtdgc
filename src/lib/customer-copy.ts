@@ -33,9 +33,9 @@ export function paymentUploadAnswer(payIdEnabled: boolean): string {
     : "Place your order on the site. Use the QR or bank details shown when you place the order, then upload the payment screenshot and transaction reference on your order page. If no payment details are shown, do not pay yet; contact support with your order number. Delivery follows payment verification.";
 }
 
-/** PayID (AUD) is not open: the A$ figure is only a guide. */
+/** PayID (AUD) is not open: the A$ figure is only an approximate conversion. */
 export const AUD_PAYMENT_NOTE_COMING_SOON =
-  "Paying in Australian dollars by PayID is coming soon and is not open yet. The A$ figure is a reading guide; you pay the NPR total.";
+  "Paying in Australian dollars by PayID is coming soon and is not open yet. The A$ figure is an approximate conversion; you pay the NPR total.";
 
 /** PayID (AUD) is live: Australian products can be paid in AUD by PayID. */
 export const AUD_PAYMENT_NOTE_LIVE =

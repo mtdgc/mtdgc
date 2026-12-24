@@ -128,14 +128,12 @@ describe("reviews stay unpublished until real rows exist", () => {
     assert.equal(reviewStructuredData([{ id: "1", rating: 5, body: "  ", created_at: "2026-11-01T00:00:00.000Z", is_verified_purchase: true }]), null);
   });
 
-  test("approved reviews produce an aggregate from those rows only", () => {
+  test("approved reviews are detected, without Review or AggregateRating markup", () => {
     const data = reviewStructuredData([
       { id: "1", rating: 5, body: "Fast top-up", created_at: "2026-11-01T00:00:00.000Z", is_verified_purchase: true },
       { id: "2", rating: 3, body: "Code arrived", created_at: "2026-11-02T00:00:00.000Z", is_verified_purchase: false },
     ]);
-    assert.equal(data?.aggregateRating.reviewCount, 2);
-    assert.equal(data?.aggregateRating.ratingValue, "4.0");
-    assert.equal(data?.review.length, 2);
+    assert.deepEqual(data, { published: true });
   });
 });
 

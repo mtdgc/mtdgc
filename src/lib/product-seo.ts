@@ -52,7 +52,8 @@ export function productJsonLd(
 ): Record<string, unknown> {
   const image = productJsonLdImage(product.image_url);
   const orderableVariants = purchasableVariants(product);
-  const reviewsLd = reviewStructuredData(reviews);
+  // Approved reviews are shown on the page but never marked up; see reviewStructuredData.
+  void reviewStructuredData(reviews);
   return {
     "@context": "https://schema.org",
     "@type": "Product",
@@ -60,7 +61,7 @@ export function productJsonLd(
     description: product.summary,
     image,
     url,
-    sku: product.variants[0]?.sku ?? product.slug,
+    sku: productLevelSku(product, orderableVariants),
     brand: { "@type": "Brand", name: product.brand },
     category: product.category?.name,
     ...(orderableVariants.length
@@ -77,14 +78,24 @@ export function productJsonLd(
         }
       : {}),
     seller: { "@type": "Organization", name: "MTDGC", legalName: "Matrix Digital Goods & Commerce", url: `${SITE_URL}/` },
-    ...(reviewsLd ?? {}),
     itemCondition: "https://schema.org/NewCondition",
     hasMerchantReturnPolicy: {
       "@type": "MerchantReturnPolicy",
-      applicableCountry: "NP",
+      // The refund policy applies to every order, from Nepal (NPR) and Australia (AUD) alike.
+      applicableCountry: ["NP", "AU"],
       merchantReturnLink: `${SITE_URL}/policies/refunds`,
     },
   };
+}
+
+/**
+ * Product-level sku: the SKU of the first orderable option in listing order, so the Product is never
+ * identified by an option that is out of stock, coming soon or otherwise not sold. Only a listing with
+ * no orderable option falls back to its first variant SKU (or its slug when it has no variants).
+ */
+function productLevelSku(product: ProductSeoProduct, orderableVariants: readonly ProductSeoVariant[]): string {
+  const firstOrderable = [...orderableVariants].sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0))[0];
+  return firstOrderable?.sku ?? product.variants[0]?.sku ?? product.slug;
 }
 
 /** Open Graph price tags: the lowest orderable price in the listing's own currency, or nothing when it cannot be ordered. */

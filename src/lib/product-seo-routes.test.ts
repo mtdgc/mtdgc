@@ -62,9 +62,11 @@ describe("Product JSON-LD for orderable products", () => {
     ]);
   });
 
-  test("approved reviews still attach to orderable products", () => {
+  test("approved reviews add no Review or AggregateRating markup to orderable products", () => {
     const ld = productJsonLd(product(), URL_PUBG, [{ body: "Worked as described.", rating: 5, created_at: "2026-12-01T00:00:00Z" }] as never);
-    assert.ok("aggregateRating" in ld);
+    assert.equal("aggregateRating" in ld, false);
+    assert.equal("review" in ld, false);
+    assert.ok("offers" in ld);
   });
 });
 

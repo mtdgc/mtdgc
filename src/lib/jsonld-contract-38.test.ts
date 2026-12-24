@@ -184,14 +184,14 @@ describe("product JSON-LD", () => {
     }
   });
 
-  test("approved reviews are still published as ratings", () => {
+  test("approved reviews add no Review or AggregateRating markup", () => {
     const p = seoProduct("pubg-mobile-uc");
     const ld = assertContract(
       "product with reviews",
       serializeJsonLd(productJsonLd(p, `${SITE_URL}/products/pubg-mobile-uc`, [{ body: "Worked as described.", rating: 5, created_at: "2026-12-01T00:00:00Z" }] as never)),
-      { allowReviews: true },
     );
-    assert.ok("aggregateRating" in ld);
+    assert.equal("aggregateRating" in ld, false);
+    assert.equal("review" in ld, false);
   });
 
   test("product images are absolute https URLs", () => {

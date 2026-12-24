@@ -51,7 +51,9 @@ const FAQS: [string, string][] = [
 ];
 
 export const Route = createFileRoute("/")({
-  head: ({ loaderData }) => ({
+  head: ({ loaderData }) => {
+    const featured = orderableOnly(loadedCatalogData(loaderData)?.products ?? []).sort(byRank);
+    return {
     meta: [
       { title: `${BRAND_NAME} | ${BRAND_FULL_NAME}` },
       { name: "description", content: BRAND_DESCRIPTION },
@@ -73,25 +75,27 @@ export const Route = createFileRoute("/")({
     ],
     links: canonicalLinks(`${SITE_URL}/`),
     scripts: [
-      {
-        type: "application/ld+json",
-        children: serializeJsonLd({
-          "@context": "https://schema.org",
-          "@type": "ItemList",
-          name: "Featured products from MTDGC",
-          itemListElement: orderableOnly(loadedCatalogData(loaderData)?.products ?? [])
-            .sort(byRank)
-            .map((p, i) => ({
-              "@type": "ListItem",
-              position: i + 1,
-              name: p.name,
-              url: `${SITE_URL}/products/${p.slug}`,
-            })),
-        }),
-      },
+      // No featured ItemList when nothing can be ordered (for example during a catalog outage): an empty list is invalid.
+      ...(featured.length
+        ? [{
+            type: "application/ld+json",
+            children: serializeJsonLd({
+              "@context": "https://schema.org",
+              "@type": "ItemList",
+              name: "Featured products from MTDGC",
+              itemListElement: featured.map((p, i) => ({
+                "@type": "ListItem",
+                position: i + 1,
+                name: p.name,
+                url: `${SITE_URL}/products/${p.slug}`,
+              })),
+            }),
+          }]
+        : []),
       faqLd(FAQS.map(([q, a]) => ({ q, a }))),
     ],
-  }),
+    };
+  },
   // A database outage or missing configuration returns { unavailable: true } so the static home sections
   // still render with a safe unavailable catalog notice instead of an empty shop or a 500.
   loader: () => loadCatalogListSafely(() => listCatalog()),
