@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, Copy, Printer } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,7 @@ import {
   type TimelineStepState,
 } from "@/lib/order-tracking";
 import type { MarketJourney } from "@/lib/market-journeys";
+import { COPY_FAILURE_MESSAGE, COPY_SUCCESS_MESSAGE, copyTextSafely } from "@/lib/safe-clipboard";
 
 export interface OrderTimelineReceiptOrder {
   orderNumber: string;
@@ -48,6 +49,9 @@ function formatStepTimestamp(at: string | null): string | null {
 export function OrderTimelineReceipt({ order }: { order: OrderTimelineReceiptOrder }) {
   const [copied, setCopied] = useState(false);
   const [copyError, setCopyError] = useState("");
+  const [copyStatus, setCopyStatus] = useState("");
+  const copyTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(copyTimer.current), []);
 
   const timeline = useMemo(
     () => buildOrderTimeline({ status: order.status, createdAt: order.createdAt, events: order.events }),
@@ -73,17 +77,18 @@ export function OrderTimelineReceipt({ order }: { order: OrderTimelineReceiptOrd
 
   async function handleCopyReceipt() {
     setCopyError("");
-    try {
-      if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(receiptText);
-        setCopied(true);
-        window.setTimeout(() => setCopied(false), 2500);
-        return;
-      }
-      setCopyError("Clipboard copy is unavailable in this browser. Select the receipt text below to copy.");
-    } catch {
-      setCopyError("Could not copy automatically. Select the receipt text below to copy.");
+    // copyTextSafely never rejects: it tries the Clipboard API, then the legacy fallback.
+    const ok = await copyTextSafely(receiptText);
+    if (ok) {
+      setCopied(true);
+      setCopyStatus(COPY_SUCCESS_MESSAGE);
+      window.clearTimeout(copyTimer.current);
+      copyTimer.current = window.setTimeout(() => { setCopied(false); setCopyStatus(""); }, 2500);
+      return;
     }
+    setCopied(false);
+    setCopyStatus("");
+    setCopyError(COPY_FAILURE_MESSAGE);
   }
 
   function handlePrintReceipt() {
@@ -143,7 +148,7 @@ export function OrderTimelineReceipt({ order }: { order: OrderTimelineReceiptOrd
               type="button"
               variant="outline"
               size="sm"
-              className="min-h-11 gap-1.5"
+              className="min-h-11 min-w-11 gap-1.5"
               onClick={() => void handleCopyReceipt()}
             >
               {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
@@ -161,11 +166,13 @@ export function OrderTimelineReceipt({ order }: { order: OrderTimelineReceiptOrd
             </Button>
           </div>
         </div>
-        {copyError && (
-          <p role="status" className="mt-2 text-xs text-amber-700 dark:text-amber-300">
-            {copyError}
-          </p>
-        )}
+        <p
+          role="status"
+          aria-live="polite"
+          className={copyError ? "mt-2 text-xs text-amber-700 dark:text-amber-300 print:hidden" : "sr-only"}
+        >
+          {copyError || copyStatus}
+        </p>
         <pre className="mt-3 whitespace-pre-wrap break-words rounded-lg border border-border bg-card p-3 font-mono text-xs leading-relaxed text-foreground">
           {receiptText}
         </pre>

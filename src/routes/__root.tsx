@@ -7,7 +7,7 @@ import {
   HeadContent,
   Scripts,
 } from "@tanstack/react-router";
-import { Suspense, lazy, useEffect, useState, type ReactNode } from "react";
+import { Suspense, lazy, useEffect, useRef, useState, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import displayFont from "@fontsource/space-grotesk/files/space-grotesk-latin-400-normal.woff2?url";
@@ -38,13 +38,14 @@ import { Wordmark } from "../components/brand/wordmark";
 import { BRAND_DESCRIPTION, BRAND_FULL_NAME, BRAND_NAME } from "../lib/brand";
 import { SITE_URL } from "../lib/format";
 import { reportAppError } from "../lib/error-reporting";
+import { routeErrorCopy } from "../lib/route-error";
 import { hreflangLinks, organizationLd, websiteLd } from "../lib/seo";
 
 function NotFoundComponent() {
 
   return (
     <main id="main-content" tabIndex={-1} className="focus:outline-none flex min-h-screen items-center justify-center bg-background px-4 font-body text-foreground">
-      <div className="max-w-md text-center">
+      <div className="w-full max-w-md break-words text-center">
         <div className="mb-7 flex justify-center"><Wordmark size="lg" /></div>
         <h1 className="mt-3 font-display text-3xl font-medium">This page is not here</h1>
         <p className="mt-2 text-sm text-muted-foreground">
@@ -53,25 +54,25 @@ function NotFoundComponent() {
         <div className="mt-6 flex flex-wrap justify-center gap-2">
           <Link
             to="/catalog"
-            className="inline-flex min-h-11 items-center justify-center rounded-md bg-primary px-4 py-2 font-display text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md bg-primary px-4 py-2 font-display text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
           >
             Browse catalog
           </Link>
           <Link
             to="/track-order"
-            className="inline-flex min-h-11 items-center justify-center rounded-md border border-border bg-background px-4 py-2 font-display text-sm font-medium transition-colors hover:bg-accent"
+            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md border border-border bg-background px-4 py-2 font-display text-sm font-medium transition-colors hover:bg-accent"
           >
             Track an order
           </Link>
           <Link
             to="/support"
-            className="inline-flex min-h-11 items-center justify-center rounded-md border border-border bg-background px-4 py-2 font-display text-sm font-medium transition-colors hover:bg-accent"
+            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md border border-border bg-background px-4 py-2 font-display text-sm font-medium transition-colors hover:bg-accent"
           >
             Contact support
           </Link>
           <Link
             to="/"
-            className="inline-flex min-h-11 items-center justify-center rounded-md border border-border bg-background px-4 py-2 font-display text-sm font-medium transition-colors hover:bg-accent"
+            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md border border-border bg-background px-4 py-2 font-display text-sm font-medium transition-colors hover:bg-accent"
           >
             Go to home page
           </Link>
@@ -84,46 +85,77 @@ function NotFoundComponent() {
 function ErrorComponent({ error, reset }: { error: unknown; reset: () => void }) {
   console.error(error);
   const router = useRouter();
+  // Customer-safe copy only: stale-deploy chunk failures get a reload hint, everything else a generic message.
+  const copy = routeErrorCopy(error);
+  const headingRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     reportAppError(error instanceof Error ? error : new Error(String(error)), { boundary: "tanstack_root_error_component" });
   }, [error]);
+  useEffect(() => {
+    headingRef.current?.focus();
+  }, []);
 
   return (
     <main id="main-content" tabIndex={-1} className="focus:outline-none flex min-h-screen items-center justify-center bg-background px-4">
-      <div className="max-w-md text-center">
+      <div role="alert" className="w-full max-w-md break-words text-center">
         <div className="mb-7 flex justify-center"><Wordmark size="lg" /></div>
-        <h1 className="text-xl font-semibold tracking-tight text-foreground">
-          This page didn't load
+        <h1 ref={headingRef} tabIndex={-1} className="font-display text-2xl font-medium tracking-tight text-foreground focus:outline-none">
+          {copy.title}
         </h1>
         <p className="mt-2 text-sm text-muted-foreground">
-          Something went wrong on our end. You can try refreshing or head back home.
+          {copy.message}
         </p>
         <div className="mt-6 flex flex-wrap justify-center gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              router.invalidate();
-              reset();
-            }}
-            className="inline-flex min-h-11 items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+          {copy.kind === "stale-deploy" ? (
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md bg-primary px-4 py-2 font-display text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+            >
+              Reload page
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                router.invalidate();
+                reset();
+              }}
+              className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md bg-primary px-4 py-2 font-display text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+            >
+              Try again
+            </button>
+          )}
+          {copy.kind !== "stale-deploy" && (
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md border border-input bg-background px-4 py-2 font-display text-sm font-medium text-foreground transition-colors hover:bg-accent"
+            >
+              Reload page
+            </button>
+          )}
+          <a
+            href="/"
+            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md border border-input bg-background px-4 py-2 font-display text-sm font-medium text-foreground transition-colors hover:bg-accent"
           >
-            Try again
-          </button>
+            Go home
+          </a>
           <a
             href="/catalog"
-            className="inline-flex min-h-11 items-center justify-center rounded-md border border-input bg-background px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-accent"
+            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md border border-input bg-background px-4 py-2 font-display text-sm font-medium text-foreground transition-colors hover:bg-accent"
           >
             Browse catalog
           </a>
           <a
             href="/track-order"
-            className="inline-flex min-h-11 items-center justify-center rounded-md border border-input bg-background px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-accent"
+            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md border border-input bg-background px-4 py-2 font-display text-sm font-medium text-foreground transition-colors hover:bg-accent"
           >
             Track an order
           </a>
           <a
             href="/support"
-            className="inline-flex min-h-11 items-center justify-center rounded-md border border-input bg-background px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-accent"
+            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md border border-input bg-background px-4 py-2 font-display text-sm font-medium text-foreground transition-colors hover:bg-accent"
           >
             Contact support
           </a>

@@ -4,6 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { Button } from "@/components/ui/button";
 import { getGuestAccessToken } from "@/integrations/supabase/lazy-client";
 import { reportOrderFlowError } from "@/lib/error-reporting";
+import { safeStorageGetEither } from "@/lib/safe-storage";
 import { submitPaymentProof } from "@/lib/orders.functions";
 import {
   clearPaymentProofFieldError,
@@ -42,7 +43,8 @@ export function PaymentProofForm({ orderNumber, onDone }: { orderNumber: string;
     setBusy(true);
     try {
       const key = `mtdgc-order-${orderNumber.toUpperCase()}`;
-      const token = window.localStorage.getItem(key) ?? window.sessionStorage.getItem(key) ?? "";
+      // Safe reads: blocked storage (private mode, in-app browsers) must not stop the proof upload.
+      const token = safeStorageGetEither(key) ?? "";
       const bearer = await getGuestAccessToken();
       const fd = new FormData();
       fd.set("orderNumber", orderNumber);

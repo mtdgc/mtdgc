@@ -24,6 +24,7 @@ import { productListingSeo } from "@/lib/listing-seo";
 import { isSampleListing, PRICE_COMING_SOON, pricesHidden } from "@/lib/price-visibility";
 import { availabilityLabel, isPurchasable, isPurchasableVariant, lowestPurchasableVariant, purchasableVariants, selectProductVariant } from "@/lib/product-availability";
 import { requiredProductFields } from "@/lib/product-fields";
+import { safeStorageGetJson, safeStorageSet } from "@/lib/safe-storage";
 import { listingRegion } from "@/lib/product-region";
 import { useCart } from "@/lib/cart";
 import { categoryTypeFromSlug, formatAudGuide, formatNpr, isOrderable, publicDeliveryMethod, publicDeliveryTime, SITE_URL, SUPPORT_MESSAGE, whatsappLink } from "@/lib/format";
@@ -133,7 +134,10 @@ function ProductContent({ data }: { data: { product: CatalogProduct; related: Ca
   useEffect(() => {
     let active = true;
     let saved: Record<string, string> = {};
-    try { saved = JSON.parse(localStorage.getItem("mtdgc-fields-v1") ?? "{}"); } catch { /* ignore */ }
+    const storedFields = safeStorageGetJson<unknown>("local", "mtdgc-fields-v1", {});
+    if (storedFields && typeof storedFields === "object" && !Array.isArray(storedFields)) {
+      saved = Object.fromEntries(Object.entries(storedFields).filter((entry): entry is [string, string] => typeof entry[1] === "string"));
+    }
     const initial: Record<string, string> = {};
     for (const r of safeRequirements) if (saved[r]) initial[r] = saved[r];
     setFields(requiredProductFields(safeRequirements, initial));
@@ -380,7 +384,7 @@ function ProductContent({ data }: { data: { product: CatalogProduct; related: Ca
                           aria-invalid={invalidFields.includes(requirement)}
                           aria-describedby={[help ? `${id}-help` : "", invalidFields.includes(requirement) ? `${id}-error` : ""].filter(Boolean).join(" ") || undefined}
                           value={fields[requirement] ?? ""}
-                          onChange={(event) => { const v = event.target.value; setFields((current) => ({ ...current, [requirement]: v })); try { const all = JSON.parse(localStorage.getItem("mtdgc-fields-v1") ?? "{}"); all[requirement] = v; localStorage.setItem("mtdgc-fields-v1", JSON.stringify(all)); } catch { /* ignore */ } }}
+                          onChange={(event) => { const v = event.target.value; setFields((current) => ({ ...current, [requirement]: v })); const storedAll = safeStorageGetJson<unknown>("local", "mtdgc-fields-v1", {}); const all: Record<string, unknown> = storedAll && typeof storedAll === "object" && !Array.isArray(storedAll) ? { ...(storedAll as Record<string, unknown>) } : {}; all[requirement] = v; safeStorageSet("local", "mtdgc-fields-v1", JSON.stringify(all)); }}
                           className="mt-1 h-11 w-full rounded-xl border border-border bg-secondary px-3 font-mono text-sm outline-none focus:border-primary aria-[invalid=true]:border-destructive"
                         />
                         {help && <p id={`${id}-help`} className="mt-1 text-xs text-muted-foreground">{help}</p>}

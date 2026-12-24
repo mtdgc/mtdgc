@@ -1,6 +1,7 @@
 // Browser/SSR Supabase client (publishable key, RLS applies).
 import { createClient } from '@supabase/supabase-js';
 import type { Database } from './types';
+import { createSafeStorageAdapter } from '@/lib/safe-storage';
 
 function isNewSupabaseApiKey(value: string): boolean {
   return value.startsWith('sb_publishable_') || value.startsWith('sb_secret_');
@@ -48,7 +49,8 @@ function createSupabaseClient() {
       fetch: createSupabaseFetch(SUPABASE_PUBLISHABLE_KEY),
     },
     auth: {
-      storage: typeof window !== 'undefined' ? window.localStorage : undefined,
+      // Safe adapter: blocked or full browser storage keeps the session in memory instead of throwing.
+      storage: typeof window !== 'undefined' ? createSafeStorageAdapter('local') : undefined,
       persistSession: true,
       autoRefreshToken: true,
       // PKCE returns a one-time ?code= instead of putting tokens in the URL hash.

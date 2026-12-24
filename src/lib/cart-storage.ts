@@ -1,3 +1,5 @@
+import { getBrowserStorage } from "./safe-storage";
+
 export type CartLine = {
   sku: string;
   productSlug: string;
@@ -125,7 +127,7 @@ type WritableStorage = Pick<Storage, "setItem">;
  * SecurityError when storage is blocked, and getItem can throw in restricted browsers, so the
  * storage getter is called inside the try block and any failure restores an empty cart.
  */
-export function readStoredCart(getStorage: () => ReadableStorage | null | undefined): CartLine[] {
+export function readStoredCart(getStorage: () => ReadableStorage | null | undefined = () => getBrowserStorage("local")): CartLine[] {
   try {
     const storage = getStorage();
     if (!storage) return [];
@@ -139,7 +141,7 @@ export function readStoredCart(getStorage: () => ReadableStorage | null | undefi
  * Save the cart without ever throwing. Returns false when storage is unavailable or full
  * (SecurityError, QuotaExceededError), so the in-memory cart keeps working for this visit.
  */
-export function writeStoredCart(getStorage: () => WritableStorage | null | undefined, lines: CartLine[]): boolean {
+export function writeStoredCart(getStorage: () => WritableStorage | null | undefined = () => getBrowserStorage("local"), lines: CartLine[]): boolean {
   try {
     const storage = getStorage();
     if (!storage) return false;

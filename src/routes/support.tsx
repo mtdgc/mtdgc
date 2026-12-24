@@ -13,6 +13,7 @@ import { CUSTOMER_CREDENTIAL_WARNING } from "@/lib/supplier-safety";
 import { MAX_SUPPORT_DESCRIPTION_LENGTH, MAX_SUPPORT_ORDER_NUMBER_LENGTH } from "@/lib/server-input-validation";
 import { clearSupportFieldError, firstInvalidSupportField, validateSupportForm, type SupportField, type SupportFieldErrors } from "@/lib/support-form";
 import { restoreSupportIssueType, SUPPORT_ISSUE_TYPES, type SupportIssueType } from "@/lib/support-issues";
+import { safeStorageGet, safeStorageRemove, safeStorageSet } from "@/lib/safe-storage";
 import { breadcrumbLd, pageLd, canonicalLinks } from "@/lib/seo";
 
 export const Route = createFileRoute("/support")({
@@ -77,13 +78,13 @@ function SupportPage() {
 
   useEffect(() => {
     try {
-      const raw = sessionStorage.getItem(DRAFT_KEY);
+      const raw = safeStorageGet("session", DRAFT_KEY);
       if (!raw) return;
       const d = JSON.parse(raw) as { issueType?: string; orderNumber?: string; description?: string };
       if (d.issueType) setIssueType(restoreSupportIssueType(d.issueType));
       setOrderNumber(d.orderNumber ?? "");
       setDescription(d.description ?? "");
-      sessionStorage.removeItem(DRAFT_KEY);
+      safeStorageRemove("session", DRAFT_KEY);
     } catch { /* ignore */ }
   }, []);
 
@@ -114,7 +115,7 @@ function SupportPage() {
     const supabase = await loadSupabaseClientIfSession();
     const user = supabase ? (await supabase.auth.getUser()).data.user : null;
     if (!supabase || !user) {
-      try { sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ issueType, orderNumber, description })); } catch { /* ignore */ }
+      safeStorageSet("session", DRAFT_KEY, JSON.stringify({ issueType, orderNumber, description }));
       setStatus("signin");
       return;
     }

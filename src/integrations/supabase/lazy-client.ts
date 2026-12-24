@@ -1,3 +1,4 @@
+import { getBrowserStorage } from "@/lib/safe-storage";
 /**
  * Lazy browser loader for the Supabase JS client on public guest routes.
  *
@@ -39,7 +40,7 @@ function browserContext(): GuestSupabaseContext {
   if (typeof window === "undefined") return { storage: null, location: null };
   let storage: ReadableStorage | null = null;
   try {
-    storage = window.localStorage ?? null;
+    storage = getBrowserStorage("local");
   } catch {
     storage = null;
   }

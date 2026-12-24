@@ -18,6 +18,7 @@ import { SiteHeader } from "@/components/site-header";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { SITE_URL } from "@/lib/format";
+import { safeStorageGet, safeStorageRemove, safeStorageSet } from "@/lib/safe-storage";
 import {
   authCallbackErrorMessage,
   cleanAuthCallbackUrl,
@@ -25,7 +26,7 @@ import {
   hasRecoveryVerifier,
   isRecoveryUrl,
   readAuthCallbackError,
-  storageEntries,
+  browserLocalStorageEntries,
 } from "@/lib/auth-callback";
 
 // Google sign-in stays hidden until the provider is configured in Supabase Auth.
@@ -72,10 +73,10 @@ function friendly(caught: unknown): string {
 const RECOVERY_FLAG = "mtdgc-password-recovery";
 
 function readRecoveryFlag(): boolean {
-  try { return sessionStorage.getItem(RECOVERY_FLAG) === "1"; } catch { return false; }
+  return safeStorageGet("session", RECOVERY_FLAG) === "1";
 }
 function writeRecoveryFlag(on: boolean) {
-  try { if (on) sessionStorage.setItem(RECOVERY_FLAG, "1"); else sessionStorage.removeItem(RECOVERY_FLAG); } catch { /* storage unavailable */ }
+  if (on) safeStorageSet("session", RECOVERY_FLAG, "1"); else safeStorageRemove("session", RECOVERY_FLAG);
 }
 
 type CallbackSnapshot = { search: string; hash: string; href: string; recoveryVerifier: boolean };
@@ -93,7 +94,7 @@ function captureCallback(): CallbackSnapshot | null {
     let flowId: string | null = null;
     try { flowId = new URLSearchParams(search).get("sb_flow_id"); } catch { /* ignore */ }
     let stored: Array<[string, string | null]> = [];
-    try { stored = storageEntries(window.localStorage); } catch { /* storage unavailable */ }
+    stored = browserLocalStorageEntries();
     snapshot = { search, hash, href, recoveryVerifier: hasAuthCode(search) && hasRecoveryVerifier(stored, flowId) };
   }
   return snapshot;

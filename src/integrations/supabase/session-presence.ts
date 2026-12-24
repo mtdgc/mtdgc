@@ -1,3 +1,4 @@
+import { getBrowserStorage } from "@/lib/safe-storage";
 /**
  * Pure, dependency-free checks that decide whether the browser needs the
  * Supabase JS client before a server function call.
@@ -15,7 +16,7 @@ export type ReadableStorage = Pick<Storage, "length" | "key" | "getItem">;
 function defaultStorage(): ReadableStorage | null {
   try {
     if (typeof window === "undefined") return null;
-    return window.localStorage ?? null;
+    return getBrowserStorage("local");
   } catch {
     // Accessing window.localStorage can throw when storage is blocked.
     return null;

@@ -1,3 +1,5 @@
+import { getBrowserStorage, safeStorageEntries } from "./safe-storage";
+
 /**
  * Pure helpers for reading Supabase Auth results that arrive back on /auth
  * (Google sign-in, email confirmation, password recovery) in the query string
@@ -49,17 +51,12 @@ export function hasRecoveryVerifier(entries: ReadonlyArray<readonly [string, str
 
 /** Reads localStorage safely (private mode or blocked storage returns no entries). */
 export function storageEntries(storage: Pick<Storage, "length" | "key" | "getItem"> | undefined): Array<[string, string | null]> {
-  const out: Array<[string, string | null]> = [];
-  if (!storage) return out;
-  try {
-    for (let i = 0; i < storage.length; i += 1) {
-      const key = storage.key(i);
-      if (key) out.push([key, storage.getItem(key)]);
-    }
-  } catch {
-    /* storage unavailable */
-  }
-  return out;
+  return safeStorageEntries(storage);
+}
+
+/** Lists localStorage entries without touching window.localStorage directly; blocked storage returns no entries. */
+export function browserLocalStorageEntries(): Array<[string, string | null]> {
+  return safeStorageEntries(getBrowserStorage("local"));
 }
 
 export type AuthCallbackError = { error: string; code: string | null; description: string | null };

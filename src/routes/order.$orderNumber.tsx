@@ -13,6 +13,7 @@ import { getOrderForViewer } from "@/lib/orders.functions";
 import { PaymentProofForm } from "@/components/payment-proof-form";
 import { OrderLoading } from "@/components/order-loading";
 import { FocusSafeRetryButton, RetryStatus } from "@/components/focus-safe-retry";
+import { safeStorageGetEither } from "@/lib/safe-storage";
 import { ORDER_RETRY_FAILED_STATUS, RETRYING_STATUS } from "@/lib/customer-safe-errors";
 import { OrderNextStep } from "@/components/order-next-step";
 import { OrderTimelineReceipt } from "@/components/order-timeline-receipt";
@@ -83,9 +84,8 @@ function OrderPage() {
   async function load(withContact?: string): Promise<OrderPageState> {
     let next: OrderPageState;
     try {
-      let accessToken: string | undefined;
       const key = `mtdgc-order-${orderNumber}`;
-      try { accessToken = localStorage.getItem(key) ?? sessionStorage.getItem(key) ?? undefined; } catch { /* ignore */ }
+      const accessToken: string | undefined = safeStorageGetEither(key) ?? undefined;
       const bearer = await getGuestAccessToken();
       const res = await fetchOrder({ data: { orderNumber, accessToken, contact: withContact, bearer } });
       if (res.status === "found") { setOrder(res.order); next = "found"; }

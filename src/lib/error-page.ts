@@ -21,7 +21,7 @@ export function renderErrorPage(): string {
     <meta name="theme-color" content="#070b09" />
     <style>
       body { font: 15px/1.5 system-ui, -apple-system, sans-serif; background: #070b09; color: #f4fff8; display: grid; place-items: center; min-height: 100vh; margin: 0; padding: 1.5rem; }
-      .card { max-width: 28rem; width: 100%; text-align: center; padding: 2rem; }
+      .card { max-width: 28rem; width: 100%; text-align: center; padding: 2rem; overflow-wrap: anywhere; }
       .brand { display: inline-flex; align-items: center; gap: .7rem; margin: 0 auto 2rem; text-align: left; }
       .brand svg { width: 2.5rem; height: 2.5rem; flex: none; }
       .brand-copy { display: flex; flex-direction: column; line-height: 1; }
@@ -30,7 +30,7 @@ export function renderErrorPage(): string {
       h1 { font-size: 1.25rem; margin: 0 0 0.5rem; }
       p { color: #a9b8ae; margin: 0 0 1.5rem; }
       .actions { display: flex; gap: 0.5rem; justify-content: center; flex-wrap: wrap; }
-      a, button { padding: 0.5rem 1rem; border-radius: 0.5rem; font: inherit; cursor: pointer; text-decoration: none; border: 1px solid transparent; }
+      a, button { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; padding: 0.5rem 1rem; border-radius: 0.5rem; font: inherit; cursor: pointer; text-decoration: none; border: 1px solid transparent; }
       .primary { background: #36f593; color: #07140d; font-weight: 600; }
       .secondary { background: #101b14; color: #f4fff8; border-color: #294334; }
       @media (max-width: 360px) { .brand-copy small { font-size: .44rem; letter-spacing: .04em; } }

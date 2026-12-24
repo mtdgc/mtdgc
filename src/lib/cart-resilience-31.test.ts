@@ -149,7 +149,8 @@ test("MTD-31 cart storage: setItem throwing QuotaExceededError or SecurityError 
 
 test("MTD-31 cart provider reads and writes storage only through the safe helpers", () => {
   const provider = readFileSync(new URL("../components/cart-provider.tsx", import.meta.url), "utf8");
-  assert.match(provider, /readStoredCart\(\(\) => window\.localStorage\)/);
-  assert.match(provider, /writeStoredCart\(\(\) => window\.localStorage, lines\)/);
+  assert.match(provider, /readStoredCart\(\)/);
+  assert.match(provider, /writeStoredCart\(undefined, lines\)/);
+  assert.doesNotMatch(provider, /\blocalStorage\b/);
   assert.doesNotMatch(provider, /localStorage\.(get|set)Item/);
 });

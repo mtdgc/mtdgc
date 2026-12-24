@@ -10,6 +10,7 @@ import { GIFT_CARD_PRICE_DISCLOSURE, isGiftCardCategory } from "@/lib/gift-card-
 import { getGuestAccessToken, loadSupabaseClientIfSession } from "@/integrations/supabase/lazy-client";
 import { getPaymentSettings, placeOrder } from "@/lib/orders.functions";
 import { checkoutErrorMessage } from "@/lib/checkout-error";
+import { safeStorageGetJson, safeStorageRemove, safeStorageSet } from "@/lib/safe-storage";
 import { clearEditedCheckoutFieldError, revalidateCheckoutFieldOnBlur } from "@/lib/checkout-field-errors";
 import { reportOrderFlowError } from "@/lib/error-reporting";
 import { PaymentProofForm } from "@/components/payment-proof-form";
@@ -183,7 +184,8 @@ function CheckoutPage() {
 
   useEffect(() => {
     let saved: { name?: string; phone?: string; email?: string; note?: string; journey?: string; recipientName?: string; recipientContact?: string; giftNote?: string } = {};
-    try { saved = JSON.parse(sessionStorage.getItem(CONTACT_KEY) ?? "{}"); } catch { /* ignore */ }
+    const storedContact = safeStorageGetJson<unknown>("session", CONTACT_KEY, {});
+    if (storedContact && typeof storedContact === "object" && !Array.isArray(storedContact)) saved = storedContact as typeof saved;
     if (saved.name) setName(saved.name);
     if (saved.phone) setPhone(saved.phone);
     if (saved.email) setEmail(saved.email);
@@ -217,12 +219,11 @@ function CheckoutPage() {
 
   useEffect(() => {
     if (!restored.current || placed) return;
-    try {
-      sessionStorage.setItem(
-        CONTACT_KEY,
-        JSON.stringify({ name, phone, email, note, journey: chosenJourney ?? undefined, recipientName, recipientContact, giftNote }),
-      );
-    } catch { /* ignore */ }
+    safeStorageSet(
+      "session",
+      CONTACT_KEY,
+      JSON.stringify({ name, phone, email, note, journey: chosenJourney ?? undefined, recipientName, recipientContact, giftNote }),
+    );
   }, [name, phone, email, note, chosenJourney, recipientName, recipientContact, giftNote, placed]);
 
   const focusFirst = (errs: Errors) => {
@@ -353,8 +354,9 @@ function CheckoutPage() {
         return;
       }
       const tokenKey = `mtdgc-order-${result.orderNumber.toUpperCase()}`;
-      try { localStorage.setItem(tokenKey, result.accessToken); } catch { /* storage unavailable */ }
-      try { sessionStorage.setItem(tokenKey, result.accessToken); sessionStorage.removeItem(CONTACT_KEY); } catch { /* storage unavailable */ }
+      safeStorageSet("local", tokenKey, result.accessToken);
+      safeStorageSet("session", tokenKey, result.accessToken);
+      safeStorageRemove("session", CONTACT_KEY);
       setPlaced({
         orderNumber: result.orderNumber,
         totalMinor: result.totalMinor,

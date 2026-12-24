@@ -19,8 +19,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const [announcement, setAnnouncement] = useState("");
 
   useEffect(() => {
-    // readStoredCart never throws, even when accessing localStorage is blocked.
-    setLines(readStoredCart(() => window.localStorage));
+    // readStoredCart never throws, even when browser storage is blocked.
+    setLines(readStoredCart());
     setHydrated(true);
   }, []);
 
@@ -36,7 +36,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!hydrated) return;
     // storage can be unavailable or full in private or restricted modes; the in-memory cart still works
-    writeStoredCart(() => window.localStorage, lines);
+    writeStoredCart(undefined, lines);
   }, [lines, hydrated]);
 
   const add = useCallback((line: Omit<CartLine, "quantity">, quantity = 1) => {
