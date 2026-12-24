@@ -86,7 +86,7 @@ const CONTACT_KEY = "mtdgc-checkout-contact";
 function Panel({ n, title, children, id }: { n: number; title: string; children: React.ReactNode; id: string }) {
   return (
     <section aria-labelledby={id} className="rounded-2xl border border-border bg-card p-4 md:p-5">
-      <h2 id={id} className="flex items-center gap-2.5 font-display text-[16px] font-semibold md:text-lg">
+      <h2 id={id} tabIndex={-1} className="flex items-center outline-none focus-visible:ring-2 focus-visible:ring-primary/40 gap-2.5 font-display text-[16px] font-semibold md:text-lg">
         <span className="grid size-7 shrink-0 place-items-center rounded-full border border-primary/50 bg-primary/10 font-mono text-xs font-bold text-primary">{n}</span>
         {title}
       </h2>
@@ -145,22 +145,41 @@ function CheckoutPage() {
   const [pay, setPay] = useState<Awaited<ReturnType<typeof getPaymentSettings>> | null>(null);
   const [payRetrying, setPayRetrying] = useState(false);
   const payRequest = useRef(0);
+  const [payRetryStatus, setPayRetryStatus] = useState("");
+  const payRetryFocusPending = useRef(false);
   // A failed request (network or rejected call) counts as a transient load failure, not as "not set up".
-  const refreshPay = useCallback(async () => {
+  const refreshPay = useCallback(async (byUser = false) => {
     const id = ++payRequest.current;
+    if (byUser) {
+      setPayRetryStatus("");
+    }
     setPayRetrying(true);
+    let result: Awaited<ReturnType<typeof getPaymentSettings>> | { configured: false; unavailable: true };
     try {
-      const result = await loadPay();
-      if (id === payRequest.current) setPay(result);
+      result = await loadPay();
     } catch {
-      if (id === payRequest.current) setPay({ configured: false, unavailable: true });
-    } finally {
-      if (id === payRequest.current) setPayRetrying(false);
+      result = { configured: false, unavailable: true };
+    }
+    if (id === payRequest.current) {
+      setPay(result);
+      if (byUser) {
+        const stillUnavailable = "unavailable" in result && result.unavailable;
+        if (stillUnavailable) setPayRetryStatus(PAYMENT_RETRY_FAILED_STATUS);
+        else payRetryFocusPending.current = true;
+      }
+      setPayRetrying(false);
     }
     // loadPay is stable for the life of the page; listing it would refetch on every render.
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { void refreshPay(); }, [refreshPay]);
   const payUnavailable = Boolean(pay && "unavailable" in pay && pay.unavailable);
+  // After a user-initiated Retry that loaded payment details, move focus to the payment section heading.
+  useEffect(() => {
+    if (!payRetryFocusPending.current || payRetrying || payUnavailable || !pay) return;
+    payRetryFocusPending.current = false;
+    const heading = document.getElementById("h-payment-details") ?? document.getElementById("h-payment");
+    heading?.focus();
+  }, [pay, payRetrying, payUnavailable]);
 
   useEffect(() => {
     let saved: { name?: string; phone?: string; email?: string; note?: string; journey?: string; recipientName?: string; recipientContact?: string; giftNote?: string } = {};
@@ -748,7 +767,7 @@ function CheckoutPage() {
                     </ol>
                   </div>
                   {currency !== "AUD" && payUnavailable && (
-                    <PaymentSettingsRetry retrying={payRetrying} onRetry={() => void refreshPay()} showNextScreenNote={false} />
+                    <PaymentSettingsRetry retrying={payRetrying} retryStatus={payRetryStatus} onRetry={() => void refreshPay(true)} showNextScreenNote={false} />
                   )}
                 </Panel>
               )}
@@ -785,7 +804,7 @@ function CheckoutPage() {
                     </div>
                   )}
                   <div className="mt-4 rounded-xl border border-border bg-background/40 p-4">
-                    <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground">Pay {money(placed.totalMinor)}</p>
+                    <h3 id="h-payment-details" tabIndex={-1} className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-primary/40">Pay {money(placed.totalMinor)}</h3>
                     {placed.currency === "AUD" ? (
                       payId.enabled ? (
                         <PayIdInstructions payId={payId.payId} accountName={payId.accountName} totalMinor={placed.totalMinor} orderNumber={placed.orderNumber} />
@@ -802,7 +821,7 @@ function CheckoutPage() {
                         {pay.instructions && <p className="text-muted-foreground">{pay.instructions}</p>}
                       </div>
                     ) : payUnavailable ? (
-                      <PaymentSettingsRetry retrying={payRetrying} onRetry={() => void refreshPay()} />
+                      <PaymentSettingsRetry retrying={payRetrying} retryStatus={payRetryStatus} onRetry={() => void refreshPay(true)} />
                     ) : (
                       <p className="mt-2">{MISSING_PAYMENT_DETAILS}</p>
                     )}
@@ -895,14 +914,20 @@ function CheckoutPage() {
 }
 
 /** Shown after an order is placed when payment details failed to load (a transient failure, not missing setup). */
-function PaymentSettingsRetry({ retrying, onRetry, showNextScreenNote = true }: { retrying: boolean; onRetry: () => void; showNextScreenNote?: boolean }) {
+/** Polite status announced when a shopper-initiated Retry still cannot load payment details. */
+export const PAYMENT_RETRY_FAILED_STATUS = "Still could not load payment details. Try again or contact support on WhatsApp.";
+
+function PaymentSettingsRetry({ retrying, retryStatus, onRetry, showNextScreenNote = true }: { retrying: boolean; retryStatus: string; onRetry: () => void; showNextScreenNote?: boolean }) {
   return (
     <div className="mt-3 space-y-2 rounded-xl border border-border bg-background/40 p-4 text-sm" data-payment-settings-retry>
       <p role="status" className="font-display font-medium">Payment details could not be loaded right now.</p>
       <p className="text-xs text-muted-foreground">{showNextScreenNote ? "Do not pay yet. Retry, or contact support with your order number and we will confirm how to pay." : "This is usually temporary. Retry, or continue and check again after placing your order."}</p>
-      <Button type="button" variant="outline" className="min-h-11" onClick={onRetry} disabled={retrying}>
+      <Button type="button" variant="outline" className="min-h-11" onClick={onRetry} disabled={retrying} aria-describedby="payment-retry-status">
         {retrying ? "Retrying" : "Retry"}
       </Button>
+      <p id="payment-retry-status" role="status" aria-live="polite" className={retryStatus ? "text-sm text-foreground" : "sr-only"} data-payment-retry-status>
+        {retryStatus}
+      </p>
     </div>
   );
 }

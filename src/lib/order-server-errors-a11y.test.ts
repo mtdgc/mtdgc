@@ -86,7 +86,7 @@ describe("safe server-error handling across orders.functions.ts", () => {
   });
 
   test("service-role client initialization failures are caught by every order server function that uses it", () => {
-    assert.match(serverClient, /throw new Error\(message\)/);
+    assert.match(serverClient, /throw new Error\(SERVER_DATABASE_CONFIG_UNAVAILABLE_MESSAGE\)/);
     for (const inner of ["async function saveOrder", "async function findOrderForLookup", "async function loadOrderForViewer", "async function loadPaymentSettings", "async function savePaymentProof"]) {
       assert.match(section(inner), /await import\("@\/integrations\/supabase\/client\.server"\)/, inner);
     }

@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { PageHero } from "@/components/sections/page-hero";
@@ -10,7 +10,8 @@ import { Button } from "@/components/ui/button";
 import { loadSupabaseClientIfSession } from "@/integrations/supabase/lazy-client";
 import { SITE_URL, WHATSAPP_DISPLAY, whatsappLink } from "@/lib/format";
 import { CUSTOMER_CREDENTIAL_WARNING } from "@/lib/supplier-safety";
-import { MAX_SUPPORT_DESCRIPTION_LENGTH, MAX_SUPPORT_ORDER_NUMBER_LENGTH, validateSupportTicketInput } from "@/lib/server-input-validation";
+import { MAX_SUPPORT_DESCRIPTION_LENGTH, MAX_SUPPORT_ORDER_NUMBER_LENGTH } from "@/lib/server-input-validation";
+import { clearSupportFieldError, firstInvalidSupportField, validateSupportForm, type SupportField, type SupportFieldErrors } from "@/lib/support-form";
 import { restoreSupportIssueType, SUPPORT_ISSUE_TYPES, type SupportIssueType } from "@/lib/support-issues";
 import { breadcrumbLd, pageLd, canonicalLinks } from "@/lib/seo";
 
@@ -64,6 +65,15 @@ function SupportPage() {
   const [website, setWebsite] = useState("");
   const [status, setStatus] = useState<"idle" | "sending" | "sent" | "signin" | "error">("idle");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<SupportFieldErrors>({});
+  const issueRef = useRef<HTMLSelectElement>(null);
+  const orderRef = useRef<HTMLInputElement>(null);
+  const descriptionRef = useRef<HTMLTextAreaElement>(null);
+
+  // Editing a field clears its own inline error straight away; the other fields keep theirs until edited.
+  const clearFieldError = (field: SupportField) => {
+    setFieldErrors((current) => clearSupportFieldError(current, field));
+  };
 
   useEffect(() => {
     try {
@@ -81,12 +91,23 @@ function SupportPage() {
     event.preventDefault();
     if (status === "sending") return;
     if (website) return;
-    const validated = validateSupportTicketInput({ issueType, orderNumber, description });
-    if (!validated.ok) {
-      setErrorMessage(validated.error);
-      setStatus("error");
+    const nextErrors = validateSupportForm({ issueType, orderNumber, description });
+    const firstInvalid = firstInvalidSupportField(nextErrors);
+    setFieldErrors(nextErrors);
+    if (firstInvalid) {
+      setErrorMessage(null);
+      setStatus("idle");
+      const target = { issueType: issueRef, orderNumber: orderRef, description: descriptionRef }[firstInvalid];
+      window.setTimeout(() => target.current?.focus(), 0);
       return;
     }
+    const validated = {
+      data: {
+        issue_type: issueType,
+        order_number: orderNumber.trim().toUpperCase() || null,
+        description: description.trim(),
+      },
+    };
     setErrorMessage(null);
     setStatus("sending");
     // Signed-out visitors have no stored session, so they get the sign-in prompt without downloading Supabase JS.
@@ -166,57 +187,92 @@ function SupportPage() {
           </p>
           <form onSubmit={submit} className="mt-4 grid gap-3 md:max-w-xl" noValidate>
             <input id="support-website" name="website" value={website} onChange={(event) => setWebsite(event.target.value)} className="sr-only" tabIndex={-1} autoComplete="off" aria-hidden="true" />
+            <div>
             <label htmlFor="support-issue" className="block">
               <span className="font-display text-xs text-muted-foreground">Issue type</span>
               <select
+                ref={issueRef}
                 id="support-issue"
+                name="issueType"
                 value={issueType}
-                onChange={(event) => setIssueType(restoreSupportIssueType(event.target.value))}
-                className="mt-1 min-h-11 w-full rounded-md border border-border bg-card px-2 font-display text-sm"
+                aria-invalid={fieldErrors.issueType ? true : undefined}
+                aria-describedby={fieldErrors.issueType ? "support-issue-error" : undefined}
+                onChange={(event) => {
+                  setIssueType(restoreSupportIssueType(event.target.value));
+                  clearFieldError("issueType");
+                }}
+                className="mt-1 min-h-11 w-full rounded-md border border-border bg-card px-2 font-display text-sm aria-[invalid=true]:border-destructive"
               >
                 {SUPPORT_ISSUE_TYPES.map((type) => (
                   <option key={type} value={type}>{type}</option>
                 ))}
               </select>
             </label>
+            {fieldErrors.issueType && <p id="support-issue-error" className="mt-1 text-sm text-destructive">{fieldErrors.issueType}</p>}
+            </div>
+            <div>
             <label htmlFor="support-order" className="block">
               <span className="font-display text-xs text-muted-foreground">Order number, if you have one</span>
               <input
+                ref={orderRef}
                 id="support-order"
+                name="orderNumber"
+                autoComplete="off"
+                autoCapitalize="characters"
+                spellCheck={false}
                 maxLength={MAX_SUPPORT_ORDER_NUMBER_LENGTH}
+                aria-invalid={fieldErrors.orderNumber ? true : undefined}
+                aria-describedby={fieldErrors.orderNumber ? "support-order-error" : undefined}
                 value={orderNumber}
-                onChange={(event) => setOrderNumber(event.target.value)}
-                className="mt-1 min-h-11 w-full rounded-md border border-border bg-card px-3 font-display text-sm focus:border-primary"
+                onChange={(event) => {
+                  setOrderNumber(event.target.value);
+                  clearFieldError("orderNumber");
+                }}
+                className="mt-1 min-h-11 w-full rounded-md border border-border bg-card px-3 font-display text-sm focus:border-primary aria-[invalid=true]:border-destructive"
               />
             </label>
+            {fieldErrors.orderNumber && <p id="support-order-error" className="mt-1 text-sm text-destructive">{fieldErrors.orderNumber}</p>}
+            </div>
+            <div>
             <label htmlFor="support-description" className="block">
               <span className="font-display text-xs text-muted-foreground">What happened</span>
-              <span id="support-description-safety" role="note" className="mt-1 block text-xs text-muted-foreground">{CUSTOMER_CREDENTIAL_WARNING}</span>
-              <textarea
-                id="support-description"
-                aria-invalid={status === "error"}
-                aria-describedby={status === "error" ? "support-description-safety support-description-error" : "support-description-safety"}
-                value={description}
-                onChange={(event) => setDescription(event.target.value)}
-                rows={4}
-                maxLength={MAX_SUPPORT_DESCRIPTION_LENGTH}
-                required
-                className="mt-1 w-full rounded-md border border-border bg-card p-3 font-display text-sm focus:border-primary"
-              />
             </label>
+            <span id="support-description-safety" role="note" className="mt-1 block text-xs text-muted-foreground">{CUSTOMER_CREDENTIAL_WARNING}</span>
+            <textarea
+              ref={descriptionRef}
+              id="support-description"
+              name="description"
+              autoComplete="off"
+              aria-invalid={fieldErrors.description ? true : undefined}
+              aria-describedby={fieldErrors.description ? "support-description-safety support-description-error" : "support-description-safety"}
+              value={description}
+              onChange={(event) => {
+                setDescription(event.target.value);
+                clearFieldError("description");
+              }}
+              rows={4}
+              maxLength={MAX_SUPPORT_DESCRIPTION_LENGTH}
+              required
+              className="mt-1 min-h-11 w-full rounded-md border border-border bg-card p-3 font-display text-sm focus:border-primary aria-[invalid=true]:border-destructive"
+            />
+            {fieldErrors.description && <p id="support-description-error" className="mt-1 text-sm text-destructive">{fieldErrors.description}</p>}
+            </div>
             <div>
-              <Button type="submit" disabled={status === "sending"}>
+              <Button type="submit" className="min-h-11" disabled={status === "sending"}>
                 {status === "sending" ? "Sending" : "Send request"}
               </Button>
             </div>
-            {status === "sent" && <p className="text-sm text-success">Your request has been recorded.</p>}
+            {Object.keys(fieldErrors).length > 0 && (
+              <p role="alert" className="sr-only">Please check the highlighted fields.</p>
+            )}
+            {status === "sent" && <p role="status" className="text-sm text-success">Your request has been recorded.</p>}
             {status === "signin" && (
               <p role="alert" className="text-sm text-muted-foreground">
                 Please <Link to="/auth" search={{ redirect: "/support" }} className="text-primary">sign in</Link> to send a support request, or message us on
                 WhatsApp instead.
               </p>
             )}
-            {status === "error" && <p id="support-description-error" role="alert" className="text-sm text-destructive">{errorMessage ?? "Please describe the problem and try again."}</p>}
+            {status === "error" && <p role="alert" className="text-sm text-destructive">{errorMessage ?? "We could not send your request right now. Please try again or message us on WhatsApp."}</p>}
           </form>
         </section>
 

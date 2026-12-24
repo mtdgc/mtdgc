@@ -30,6 +30,9 @@ function createSupabaseFetch(supabaseKey: string): typeof fetch {
   };
 }
 
+/** Generic message for missing server authentication configuration. Never names environment variables. */
+export const SERVER_AUTH_CONFIG_UNAVAILABLE_MESSAGE = "Server authentication is not available right now.";
+
 export const requireSupabaseAuth = createMiddleware({ type: 'function' }).server(
   async ({ next }) => {
     
@@ -37,14 +40,10 @@ export const requireSupabaseAuth = createMiddleware({ type: 'function' }).server
     const SUPABASE_PUBLISHABLE_KEY = process.env['SUPABASE_PUBLISHABLE_KEY'];
 
     if (!SUPABASE_URL || !SUPABASE_PUBLISHABLE_KEY) {
-      const missing = [
-        ...(!SUPABASE_URL ? ['SUPABASE_URL'] : []),
-        ...(!SUPABASE_PUBLISHABLE_KEY ? ['SUPABASE_PUBLISHABLE_KEY'] : []),
-      ];
-      const message = `Missing Supabase environment variable(s): ${missing.join(', ')}. Set them in the hosting environment (see .env.example).`;
-      // Keep configuration names out of logs; the thrown error still tells the operator what to set.
+      // Keep configuration names out of logs and out of the thrown error: a server function without its own
+      // safe error wrapper could otherwise serialize the message into the _serverFn response.
       console.error("[Supabase] Server authentication configuration is incomplete.");
-      throw new Error(message);
+      throw new Error(SERVER_AUTH_CONFIG_UNAVAILABLE_MESSAGE);
     }
     
     const request = getRequest();

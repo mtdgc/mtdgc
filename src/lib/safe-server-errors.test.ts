@@ -1,6 +1,6 @@
 import { describe, test } from "node:test";
 import { strict as assert } from "node:assert";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 
 import {
   ADMIN_REQUEST_UNAVAILABLE_MESSAGE,
@@ -118,9 +118,9 @@ describe("checkout payment settings unavailable retry", () => {
     assert.match(checkout, /\{currency !== "AUD" && payUnavailable && \(\s*<PaymentSettingsRetry/);
     assert.match(checkout, /\) : payUnavailable \? \(\s*<PaymentSettingsRetry/);
     assert.match(checkout, /Payment details could not be loaded right now\./);
-    assert.match(checkout, /<Button type="button" variant="outline" className="min-h-11" onClick=\{onRetry\} disabled=\{retrying\}>/);
+    assert.match(checkout, /<Button type="button" variant="outline" className="min-h-11" onClick=\{onRetry\} disabled=\{retrying\}[^>]*>/);
     assert.match(checkout, /\{retrying \? "Retrying" : "Retry"\}/);
-    assert.match(checkout, /catch \{\s*if \(id === payRequest\.current\) setPay\(\{ configured: false, unavailable: true \}\);/);
+    assert.match(checkout, /\} catch \{\s*result = \{ configured: false, unavailable: true \};\s*\}/);
   });
 });
 
@@ -131,4 +131,81 @@ describe("/order/$orderNumber unlock error announcements", () => {
     assert.match(orderPage, /aria-describedby=\{contactError \? "order-contact-error" : undefined\}/);
     assert.equal((orderPage.match(/aria-live=/g) ?? []).length, 1);
   });
+});
+
+describe("every createServerFn has a safe error wrapper (static guardrail)", () => {
+  const dir = new URL("./", import.meta.url);
+  const files = readdirSync(dir).filter((name) => name.endsWith(".functions.ts")).sort();
+
+  /** Split a module into one chunk per createServerFn call, from its declaration to the next declaration. */
+  const chunks = (source: string) => {
+    const starts = [...source.matchAll(/createServerFn\(/g)].map((m) => m.index ?? 0);
+    return starts.map((start, i) => source.slice(start, starts[i + 1] ?? source.length));
+  };
+
+  const SAFE_WRAPPERS: Record<string, RegExp> = {
+    "admin.functions.ts": /\.middleware\(\[safeAdminServerErrors, requireSupabaseAuth\]\)/,
+    "catalog.functions.ts": /\.middleware\(\[safeCatalogServerErrors\]\)/,
+  };
+  // Order functions either use safeOrderListErrors or wrap their work in a try/catch that returns a safe result.
+  const ORDERS_SAFE = /\.middleware\(\[safeOrderListErrors, requireSupabaseAuth\]\)|\} catch(?: \(\w+\))? \{[\s\S]*?(?:return \{ (?:status: "unavailable"|configured: false as const, unavailable: true|ok: false)[^\n]*\}|return \{ status: "unavailable" as const, message: CHECKOUT_GENERIC_ERROR \};)/;
+
+  test("the three server function modules are the only ones and each declares server functions", () => {
+    assert.deepEqual(files, ["admin.functions.ts", "catalog.functions.ts", "orders.functions.ts"]);
+  });
+
+  for (const file of ["admin.functions.ts", "catalog.functions.ts", "orders.functions.ts"]) {
+    test(`every createServerFn in ${file} is wrapped by a safe error handler`, () => {
+      const source = readFileSync(new URL(file, dir), "utf8");
+      const parts = chunks(source);
+      assert.ok(parts.length >= (file === "admin.functions.ts" ? 27 : file === "catalog.functions.ts" ? 4 : 6), file);
+      const wrapper = SAFE_WRAPPERS[file] ?? ORDERS_SAFE;
+      parts.forEach((part, index) => {
+        assert.match(part, wrapper, `${file} server function #${index + 1} has no safe error wrapper`);
+        if (file !== "orders.functions.ts" || /safeOrderListErrors/.test(part)) return;
+        // A safe try/catch must return, never rethrow raw error text.
+        const handler = part.slice(part.indexOf(".handler("));
+        // placeOrder may rethrow only its known customer-facing outcomes; nothing else is rethrown.
+        const rethrows = handler.slice(handler.indexOf("} catch")).match(/throw \w+;/g) ?? [];
+        for (const line of rethrows) assert.equal(line, "throw caught;");
+        if (rethrows.length) assert.match(handler, /if \(isExpectedPlaceOrderError\(caught\)\) throw caught;/);
+      });
+    });
+  }
+
+  test("no other source file declares createServerFn outside the guarded modules", () => {
+    const root = new URL("../", import.meta.url);
+    const offenders: string[] = [];
+    const walk = (url: URL) => {
+      for (const entry of readdirSync(url, { withFileTypes: true })) {
+        const child = new URL(entry.name + (entry.isDirectory() ? "/" : ""), url);
+        if (entry.isDirectory()) walk(child);
+        else if (/\.(ts|tsx)$/.test(entry.name) && !/\.test\.tsx?$/.test(entry.name) && !entry.name.endsWith(".functions.ts")) {
+          if (/createServerFn\(/.test(readFileSync(child, "utf8"))) offenders.push(entry.name);
+        }
+      }
+    };
+    walk(root);
+    assert.deepEqual(offenders, []);
+  });
+});
+
+describe("configuration errors never name environment variables", () => {
+  for (const [name, source] of [["auth-middleware.ts", authMiddleware], ["client.server.ts", serverClient]] as const) {
+    test(name + " throws only generic configuration messages", () => {
+      const thrown = [...source.matchAll(/throw new Error\(([^)]*)\)/g)].map((m) => m[1]!.trim());
+      assert.ok(thrown.length >= 1, name);
+      for (const arg of thrown) {
+        assert.doesNotMatch(arg, /SUPABASE|SERVICE_ROLE|PUBLISHABLE|missing|\$\{|\.env/i, arg);
+      }
+      assert.doesNotMatch(source, /Missing Supabase environment variable/);
+      assert.match(source, /throw new Error\(SERVER_(?:AUTH|DATABASE)_CONFIG_UNAVAILABLE_MESSAGE\)/);
+    });
+
+    test(name + " generic configuration message text names no configuration", async () => {
+      const constants = [...source.matchAll(/export const (SERVER_\w+_CONFIG_UNAVAILABLE_MESSAGE) = "([^"]+)";/g)];
+      assert.equal(constants.length, 1, name);
+      assert.doesNotMatch(constants[0]![2]!, /SUPABASE|SERVICE_ROLE|PUBLISHABLE|environment|variable|\.env|key/i);
+    });
+  }
 });
