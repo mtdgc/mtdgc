@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { getAdminPaymentSettings, savePaymentSettings, uploadPaymentQr } from "@/lib/admin.functions";
 import { ADMIN_PAYMENT_SETTINGS_LOAD_FAILED_MESSAGE, adminSafeErrorMessage } from "@/lib/admin-safe-errors";
 import { needsPaymentDetailsNotice } from "@/lib/payment-notice";
+import { createPreviewUrlHolder } from "@/lib/object-url";
 import { createSubmissionGuard } from "@/lib/submission-guard";
 
 export function PaymentsPanel() {
@@ -24,6 +25,12 @@ export function PaymentsPanel() {
   const headingRef = useRef<HTMLHeadingElement>(null);
   // Synchronous lock: a rapid double-tap or Enter can submit twice before React disables the button.
   const saveGuard = useRef(createSubmissionGuard());
+  // The QR preview is a blob URL: the previous one is revoked when a new file is picked, and the last one on unmount.
+  const previewUrls = useRef(createPreviewUrlHolder());
+  useEffect(() => {
+    const holder = previewUrls.current;
+    return () => holder.clear();
+  }, []);
   const retry = useAdminRetry();
   useFocusHeadingAfterRetry(retry.outcome, headingRef);
 
@@ -86,7 +93,7 @@ export function PaymentsPanel() {
         </p>
       )}
       <label htmlFor="pay-qr" className="block font-display text-sm">QR image (PNG, JPG or WEBP, 2 MB max){hasQr && " · a QR is saved"}
-        <input id="pay-qr" type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => { const f = e.target.files?.[0] ?? null; if (f && f.size > 2097152) { setMsg("The image must be 2 MB or smaller."); return; } setFile(f); setPreview(f ? URL.createObjectURL(f) : null); }} className="mt-1 block min-h-11 w-full text-sm" />
+        <input id="pay-qr" type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => { const f = e.target.files?.[0] ?? null; if (f && f.size > 2097152) { setMsg("The image must be 2 MB or smaller."); return; } setFile(f); setPreview(previewUrls.current.replace(f)); }} className="mt-1 block min-h-11 w-full text-sm" />
       </label>
       {preview && <img src={preview} alt="QR preview" width={160} height={160} loading="lazy" decoding="async" className="size-40 rounded-md object-contain" />}
       {field("bank_name", "Bank name")}

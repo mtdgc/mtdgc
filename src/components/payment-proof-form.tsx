@@ -7,6 +7,7 @@ import { reportOrderFlowError } from "@/lib/error-reporting";
 import { safeStorageGetEither } from "@/lib/safe-storage";
 import { submitPaymentProof } from "@/lib/orders.functions";
 import { createSubmissionGuard } from "@/lib/submission-guard";
+import { customerFailureMessage } from "@/lib/offline-errors";
 import { formatProofFileSize } from "@/lib/payment-proof-form";
 import {
   clearPaymentProofFieldError,
@@ -70,7 +71,7 @@ export function PaymentProofForm({ orderNumber, onDone }: { orderNumber: string;
       if (res.ok) { setDone(true); onDone?.(); } else setErrors({ ...NO_PAYMENT_PROOF_ERRORS, form: res.error });
     } catch (caught) {
       reportOrderFlowError("payment_proof", caught);
-      setErrors({ ...NO_PAYMENT_PROOF_ERRORS, form: "Something went wrong. Please try again." });
+      setErrors({ ...NO_PAYMENT_PROOF_ERRORS, form: customerFailureMessage(caught, "Something went wrong. Please try again.") });
     } finally {
       submitGuard.current.end();
       setBusy(false);

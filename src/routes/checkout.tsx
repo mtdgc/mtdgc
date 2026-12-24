@@ -20,6 +20,7 @@ import { PaymentProofForm } from "@/components/payment-proof-form";
 import { TopupWarning } from "@/components/topup-warning";
 import { isTopup, validateProductIdentifier } from "@/lib/topup-details";
 import { createSubmissionGuard } from "@/lib/submission-guard";
+import { customerFailureMessage } from "@/lib/offline-errors";
 
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { SiteFooter } from "@/components/site-footer";
@@ -390,7 +391,8 @@ function CheckoutPage() {
       if (message.includes(ORDER_DETAILS_CONFIRMATION_REQUIRED_MESSAGE)) {
         setConfirmationOpen(true);
       } else {
-        setPlaceError(checkoutErrorMessage(message));
+        // A dropped connection gets calm connection advice instead of the generic save failure.
+        setPlaceError(customerFailureMessage(error, checkoutErrorMessage(message)));
       }
     } finally {
       submissionGuard.current.end();

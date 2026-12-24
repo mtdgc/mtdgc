@@ -5,19 +5,13 @@ import { Button } from "@/components/ui/button";
 import { applyCatalogImport, getCatalogExport, type ImportRowResult } from "@/lib/admin.functions";
 import { adminSafeErrorMessage } from "@/lib/admin-safe-errors";
 import { createSubmissionGuard } from "@/lib/submission-guard";
+import { downloadTextFile } from "@/lib/object-url";
 import {
   CLEAR_WORD, CSV_FILE_EMPTY_MESSAGE, CSV_FILE_READ_FAILED_MESSAGE, batchRowsByProduct, csvFileValidationError, buildImportPlan, catalogToRows, parseCatalogCsv, rowProductKey, rowsToCsv,
   type ImportPlan, type ParsedCsv, type ProductPlan,
 } from "@/lib/catalog-csv";
 
 const ACTION_LABEL = { create: "New", update: "Changes", unchanged: "No change" } as const;
-
-function downloadText(filename: string, text: string) {
-  const url = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));
-  const a = document.createElement("a");
-  a.href = url; a.download = filename; a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
 
 export function ProductPreview({ plan }: { plan: ProductPlan }) {
   const optionChanges = plan.options.filter((o) => o.action !== "unchanged");
@@ -80,7 +74,9 @@ export function CatalogCsvPanel({ onImported }: { onImported: () => void }) {
     setBusy("Preparing the file…"); setError(null);
     try {
       const catalog = await loadCatalog();
-      downloadText(`mtdgc-products-${new Date().toISOString().slice(0, 10)}.csv`, rowsToCsv(catalogToRows(catalog)));
+      // downloadTextFile revokes the CSV blob URL after the download starts, and straight away if it fails.
+      const started = downloadTextFile(`mtdgc-products-${new Date().toISOString().slice(0, 10)}.csv`, rowsToCsv(catalogToRows(catalog)), "text/csv;charset=utf-8");
+      if (!started) setError("Could not start the download. Please try again.");
     } catch (err) {
       setError(adminSafeErrorMessage(err, "Could not export the products. Please try again."));
     } finally { setBusy(null); }

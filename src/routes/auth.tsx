@@ -21,6 +21,7 @@ import { SITE_URL } from "@/lib/format";
 import { safeInternalRedirectParam, sanitizeInternalRedirect } from "@/lib/internal-redirect";
 import { safeStorageGet, safeStorageRemove, safeStorageSet } from "@/lib/safe-storage";
 import { createSubmissionGuard } from "@/lib/submission-guard";
+import { customerFailureMessage, isOfflineFailure, OFFLINE_CUSTOMER_MESSAGE } from "@/lib/offline-errors";
 import {
   authCallbackErrorMessage,
   cleanAuthCallbackUrl,
@@ -66,6 +67,8 @@ function friendly(caught: unknown): string {
   if (text.includes("not confirmed")) return "Your email is not confirmed yet. Check your inbox for the link.";
   if (text.includes("rate") || text.includes("too many")) return "Too many attempts. Please wait a few minutes and try again.";
   if (text.includes("already registered") || text.includes("already exists")) return "An account with this email already exists. Sign in instead.";
+  // Offline or dropped connections ("Failed to fetch", "Load failed", ...) get calm connection advice.
+  if (isOfflineFailure(caught)) return OFFLINE_CUSTOMER_MESSAGE;
   return "Something went wrong. Please try again.";
 }
 
@@ -283,12 +286,12 @@ function AuthPage() {
       // On success the browser leaves for Google, so the button stays disabled until then.
       if (oauthError) {
         setGoogleBusy(false);
-        setError("Google sign-in did not start. Please try again, or sign in with your email and password.");
+        setError(customerFailureMessage(oauthError, "Google sign-in did not start. Please try again, or sign in with your email and password."));
       }
-    } catch {
+    } catch (caught) {
       // A thrown failure (network or client error) must not leave the button stuck on "Redirecting to Google".
       setGoogleBusy(false);
-      setError("Google sign-in did not start. Please try again, or sign in with your email and password.");
+      setError(customerFailureMessage(caught, "Google sign-in did not start. Please try again, or sign in with your email and password."));
     }
   };
 

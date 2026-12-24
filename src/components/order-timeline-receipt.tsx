@@ -51,7 +51,15 @@ export function OrderTimelineReceipt({ order }: { order: OrderTimelineReceiptOrd
   const [copyError, setCopyError] = useState("");
   const [copyStatus, setCopyStatus] = useState("");
   const copyTimer = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(copyTimer.current), []);
+  // False after unmount, so a copy that finishes after the receipt is gone never schedules a new reset timer.
+  const copyMounted = useRef(true);
+  useEffect(() => {
+    copyMounted.current = true;
+    return () => {
+      copyMounted.current = false;
+      window.clearTimeout(copyTimer.current);
+    };
+  }, []);
 
   const timeline = useMemo(
     () => buildOrderTimeline({ status: order.status, createdAt: order.createdAt, events: order.events }),
@@ -79,6 +87,7 @@ export function OrderTimelineReceipt({ order }: { order: OrderTimelineReceiptOrd
     setCopyError("");
     // copyTextSafely never rejects: it tries the Clipboard API, then the legacy fallback.
     const ok = await copyTextSafely(receiptText);
+    if (!copyMounted.current) return;
     if (ok) {
       setCopied(true);
       setCopyStatus(COPY_SUCCESS_MESSAGE);

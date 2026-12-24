@@ -11,6 +11,7 @@ import { SITE_URL } from "@/lib/format";
 import { availabilityLabel, isPurchasable } from "@/lib/product-availability";
 import { EmptyState } from "@/components/empty-state";
 import { createSubmissionGuard } from "@/lib/submission-guard";
+import { customerFailureMessage } from "@/lib/offline-errors";
 import { FocusSafeRetryButton, RetryStatus } from "@/components/focus-safe-retry";
 import {
   RETRYING_STATUS,
@@ -158,7 +159,7 @@ function WishlistPage() {
       setRemoveStatus(wishlistRemovedMessage(removedName));
       setRows((current) => current?.filter((row) => row.product_id !== productId) ?? null);
     } catch (failure) {
-      setError(customerSafeErrorMessage(failure, "wishlist-remove"));
+      setError(customerFailureMessage(failure, customerSafeErrorMessage(failure, "wishlist-remove")));
     } finally {
       removeGuard.current.end();
       setRemoving(null);

@@ -220,7 +220,8 @@ describe("profile save validation", () => {
     const save = account.slice(account.indexOf("const saveProfile"), account.indexOf("const signOut"));
     assert.match(save, /validateProfileForm\(/);
     assert.match(save, /await withUiTimeout\(/);
-    assert.match(save, /catch \{\s*setSaveError\("Your profile could not be saved\. Please try again\."\);/);
+    assert.match(save, /catch \(caught\) \{\s*setSaveError\(customerFailureMessage\(caught, "Your profile could not be saved\. Please try again\."\)\);/);
+    assert.doesNotMatch(save, /setSaveError\((?:caught|String\()/);
     assert.doesNotMatch(account, /error\.message/);
   });
 

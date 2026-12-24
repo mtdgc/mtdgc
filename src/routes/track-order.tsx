@@ -18,6 +18,7 @@ import { lookupOrder } from "@/lib/orders.functions";
 import { reportOrderFlowError } from "@/lib/error-reporting";
 import { isSupportedOrderReference, normalizeOrderReference } from "@/lib/order-reference";
 import { createSubmissionGuard } from "@/lib/submission-guard";
+import { customerFailureMessage } from "@/lib/offline-errors";
 
 import { breadcrumbLd, pageLd, canonicalLinks } from "@/lib/seo";
 import { inferOrderMarketJourney, type MarketJourney } from "@/lib/market-journeys";
@@ -141,7 +142,7 @@ function TrackOrderPage() {
       else setFormError("We could not find an order with that number and contact. Please confirm both and try again, or contact us through the support page.");
     } catch (caught) {
       reportOrderFlowError("order_lookup", caught);
-      if (current()) setFormError("We could not check your order right now. Please try again shortly or contact us through the support page.");
+      if (current()) setFormError(customerFailureMessage(caught, "We could not check your order right now. Please try again shortly or contact us through the support page."));
     } finally {
       // A stale lookup must not release the lock or clear "Checking" for a newer lookup.
       if (current()) {

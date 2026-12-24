@@ -131,7 +131,8 @@ describe("#48 shared copy button and Nepal payment instructions", () => {
     assert.match(copyButton, /min-h-11 min-w-11/);
     assert.match(copyButton, /role="status" aria-live="polite"/);
     assert.match(copyButton, /setTimeout\(\(\) => setState\("idle"\), copyFeedbackResetMs\(ok\)\)/);
-    assert.match(copyButton, /useEffect\(\(\) => \(\) => window\.clearTimeout\(timer\.current\), \[\]\)/);
+    // Unmount cleanup still clears the reset timer, and now also marks the button unmounted.
+    assert.match(copyButton, /return \(\) => \{\s*mounted\.current = false;\s*window\.clearTimeout\(timer\.current\);\s*\};\s*\}, \[\]\)/);
     assert.match(copyButton, /COPY_FAILURE_MESSAGE/);
     assert.doesNotMatch(copyButton, /navigator\.clipboard|execCommand/);
     assert.equal(COPY_SUCCESS_MESSAGE, "Copied");

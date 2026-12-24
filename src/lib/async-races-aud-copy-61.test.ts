@@ -122,7 +122,9 @@ describe("sprint 61: /track-order ignores lookups for a previous ?order=", () =>
     const submit = between(trackOrder, "const submit = async", "const current = found");
     assert.match(submit, /const request = lookupRequest\.current;/);
     assert.match(submit, /const result = await lookup\([^\n]*\);\s*if \(!current\(\)\) return;/);
-    assert.match(submit, /if \(current\(\)\) setFormError\("We could not check your order right now/);
+    // A stale lookup still sets no error; the message is the safe fallback, or the calm offline message for a network drop.
+    assert.match(submit, /if \(current\(\)\) setFormError\(customerFailureMessage\(caught, "We could not check your order right now[^"]*"\)\);/);
+    assert.doesNotMatch(submit, /setFormError\((?:caught|String\()/);
     assert.match(submit, /finally \{\s*(?:\/\/[^\n]*\n\s*)*if \(current\(\)\) \{\s*lookupGuard\.current\.end\(\);\s*setLoading\(false\);\s*\}/);
   });
 });
@@ -174,15 +176,17 @@ describe("sprint 61: /auth redirect timer, session check and Google sign-in reco
   test("a thrown Google sign-in failure clears the busy button and shows the safe message", () => {
     const google = between(auth, "const google = async", "return (");
     assert.match(google, /try \{\s*const \{ error: oauthError \} = await supabase\.auth\.signInWithOAuth/);
-    assert.match(google, /\} catch \{\s*(?:\/\/[^\n]*\n\s*)*setGoogleBusy\(false\);\s*setError\("Google sign-in did not start\. Please try again, or sign in with your email and password\."\);/);
+    assert.match(google, /\} catch \(caught\) \{\s*(?:\/\/[^\n]*\n\s*)*setGoogleBusy\(false\);\s*setError\(customerFailureMessage\(caught, "Google sign-in did not start\. Please try again, or sign in with your email and password\."\)\);/);
+    assert.doesNotMatch(google, /setError\((?:caught|oauthError)[).]|\.message/);
   });
 });
 
 describe("sprint 61: account sign-out and optional prefills handle failures", () => {
   test("a failed sign-out keeps the button wired and shows a retry message instead of an unhandled rejection", () => {
     const signOut = between(account, "const signOut = async", "return (");
-    assert.match(signOut, /try \{\s*const \{ error \} = await supabase\.auth\.signOut\(\);\s*if \(error\) throw error;\s*\} catch \{/);
-    assert.match(signOut, /setSignOutError\("We could not sign you out\. Please try again\."\);\s*return;/);
+    assert.match(signOut, /try \{\s*const \{ error \} = await supabase\.auth\.signOut\(\);\s*if \(error\) throw error;\s*\} catch \(caught\) \{/);
+    assert.match(signOut, /setSignOutError\(customerFailureMessage\(caught, "We could not sign you out\. Please try again\."\)\);\s*return;/);
+    assert.doesNotMatch(signOut, /setSignOutError\((?:caught|error)[).]|\.message/);
     assert.match(account, /onClick=\{signOut\}>Sign out<\/Button>/);
     assert.match(account, /\{signOutError && <p role="alert"[^>]*data-sign-out-error>\{signOutError\}<\/p>\}/);
   });

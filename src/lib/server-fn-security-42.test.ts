@@ -357,8 +357,13 @@ describe("synchronous submit guards on customer mutation flows", () => {
 describe("failed submissions keep customer input", () => {
   test("support and payment proof failures set an error without clearing the typed fields", () => {
     const support = read("../routes/support.tsx");
-    const supportCatch = support.slice(support.indexOf("} catch {", support.indexOf("const submit =")), support.indexOf("} finally {", support.indexOf("const submit =")));
+    const supportCatchStart = support.indexOf("} catch (caught) {", support.indexOf("const submit ="));
+    assert.ok(supportCatchStart > 0, "support submit has an outer catch");
+    const supportCatch = support.slice(supportCatchStart, support.indexOf("} finally {", supportCatchStart));
     assert.match(supportCatch, /setStatus\("error"\)/);
+    // The failure text itself is never shown: only the safe fallback or the calm offline message.
+    assert.match(supportCatch, /setErrorMessage\(customerFailureMessage\(caught, "We could not send your request right now[^"]*"\)\);/);
+    assert.doesNotMatch(supportCatch, /setErrorMessage\((?:caught|String\()/);
     assert.doesNotMatch(support, /setDescription\(""\)|setOrderNumber\(""\)/);
     const proof = read("../components/payment-proof-form.tsx");
     // Failed submissions (server rejection or network error) keep the typed reference and the selected screenshot.
@@ -368,7 +373,8 @@ describe("failed submissions keep customer input", () => {
     const proofFailure = proof.slice(proofStart, proof.indexOf("} finally {", proofStart));
     assert.ok(proofStart > 0 && proofFailure.length > 0);
     assert.match(proofFailure, /else setErrors\(\{ \.\.\.NO_PAYMENT_PROOF_ERRORS, form: res\.error \}\)/);
-    assert.match(proofFailure, /setErrors\(\{ \.\.\.NO_PAYMENT_PROOF_ERRORS, form: "Something went wrong\. Please try again\." \}\)/);
+    assert.match(proofFailure, /setErrors\(\{ \.\.\.NO_PAYMENT_PROOF_ERRORS, form: customerFailureMessage\(caught, "Something went wrong\. Please try again\."\) \}\)/);
+    assert.doesNotMatch(proofFailure, /form: (?:caught|String\()/);
     assert.doesNotMatch(proofFailure, /setRef\(|setFile\(|\.value = ""/);
     const checkout = read("../routes/checkout.tsx");
     const placeCatch = checkout.slice(checkout.indexOf("} catch (error) {", checkout.indexOf("const submitOrder")), checkout.indexOf("} finally {", checkout.indexOf("const submitOrder")));

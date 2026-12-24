@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { loadSupabaseClient, loadSupabaseClientIfSession, type SupabaseBrowserClient } from "@/integrations/supabase/lazy-client";
 import { createSubmissionGuard } from "@/lib/submission-guard";
+import { customerFailureMessage } from "@/lib/offline-errors";
 import { withDbTimeout } from "@/lib/db-timeout";
 import {
   WISHLIST_TOGGLE_FAILED_MESSAGE,
@@ -102,10 +103,10 @@ export function WishlistButton({ productId, productName }: { productId: string; 
         setSaved(true);
         setStatus(wishlistToggleStatus(productName, true));
       }
-    } catch {
+    } catch (caught) {
       // Keep the previous state, tell the customer, and let them tap again.
       setFailed(true);
-      setStatus(WISHLIST_TOGGLE_FAILED_MESSAGE);
+      setStatus(customerFailureMessage(caught, WISHLIST_TOGGLE_FAILED_MESSAGE));
     } finally {
       toggleGuard.current.end();
       setBusy(false);

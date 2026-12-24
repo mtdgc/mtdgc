@@ -6,6 +6,7 @@ import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
+import { customerFailureMessage } from "@/lib/offline-errors";
 import { createSubmissionGuard } from "@/lib/submission-guard";
 import { formatMoney, orderStatusLabel, SITE_URL } from "@/lib/format";
 import {
@@ -205,8 +206,8 @@ function AccountPage() {
         if (error) throw error;
       })());
       setSaved(true);
-    } catch {
-      setSaveError("Your profile could not be saved. Please try again.");
+    } catch (caught) {
+      setSaveError(customerFailureMessage(caught, "Your profile could not be saved. Please try again."));
     } finally {
       saveGuard.current.end();
       setSaving(false);
@@ -219,9 +220,9 @@ function AccountPage() {
     try {
       const { error } = await supabase.auth.signOut();
       if (error) throw error;
-    } catch {
+    } catch (caught) {
       // A failed sign-out leaves the session in place, so say so instead of raising an unhandled rejection.
-      setSignOutError("We could not sign you out. Please try again.");
+      setSignOutError(customerFailureMessage(caught, "We could not sign you out. Please try again."));
       return;
     }
     await navigate({ to: "/" });

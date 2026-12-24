@@ -12,7 +12,15 @@ import { COPY_FAILURE_MESSAGE, COPY_SUCCESS_MESSAGE, copyTextSafely } from "@/li
 export function CopyButton({ label, value }: { label: string; value: string }) {
   const [state, setState] = useState<CopyButtonState>("idle");
   const timer = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(timer.current), []);
+  // False after unmount, so a copy that finishes after the button is gone never schedules a new reset timer.
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      window.clearTimeout(timer.current);
+    };
+  }, []);
   return (
     <div className="flex shrink-0 flex-col items-end gap-1">
       <button
@@ -20,6 +28,7 @@ export function CopyButton({ label, value }: { label: string; value: string }) {
         aria-label={`Copy ${label}`}
         onClick={async () => {
           const ok = await copyTextSafely(value);
+          if (!mounted.current) return;
           setState(ok ? "copied" : "failed");
           window.clearTimeout(timer.current);
           // Keep the manual-copy hint visible longer so it can be read and acted on.

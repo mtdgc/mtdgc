@@ -19,6 +19,7 @@ import { clearSupportFieldError, firstInvalidSupportField, validateSupportForm, 
 import { restoreSupportIssueType, SUPPORT_ISSUE_TYPES, type SupportIssueType } from "@/lib/support-issues";
 import { safeStorageGet, safeStorageRemove, safeStorageSet } from "@/lib/safe-storage";
 import { createSubmissionGuard } from "@/lib/submission-guard";
+import { customerFailureMessage } from "@/lib/offline-errors";
 import { withUiTimeout } from "@/lib/ui-timeout";
 import { breadcrumbLd, pageLd, canonicalLinks } from "@/lib/seo";
 
@@ -121,6 +122,8 @@ function SupportPage() {
     // The wait is bounded so a hung request cannot leave the button stuck on "Sending".
     // The request itself is not aborted; a late result is ignored and the typed request stays in the fields.
     let failureMessage: string | null = null;
+    // Kept so an offline or dropped connection can get calm connection advice below.
+    let submitFailure: unknown = null;
     const outcome = await withUiTimeout((async (): Promise<"signin" | "invalid" | "error" | "sent"> => {
       // Signed-out visitors have no stored session, so they get the sign-in prompt without downloading Supabase JS.
       const supabase = await loadSupabaseClientIfSession();
@@ -136,7 +139,8 @@ function SupportPage() {
             description: validated.data.description,
           },
         });
-      } catch {
+      } catch (caught) {
+        submitFailure = caught ?? new Error("support submit failed");
         return "error";
       }
       const status = readSupportSubmitResult(result);
@@ -152,14 +156,14 @@ function SupportPage() {
       setErrorMessage(failureMessage);
       setStatus("error");
     } else if (outcome === "error") {
-      setErrorMessage("We could not send your request right now. Please try again or message us on WhatsApp.");
+      setErrorMessage(customerFailureMessage(submitFailure, "We could not send your request right now. Please try again or message us on WhatsApp."));
       setStatus("error");
     } else {
       setStatus("sent");
     }
-    } catch {
+    } catch (caught) {
       // A network failure must not leave the form stuck on "Sending"; the typed request stays in the fields.
-      setErrorMessage("We could not send your request right now. Please try again or message us on WhatsApp.");
+      setErrorMessage(customerFailureMessage(caught, "We could not send your request right now. Please try again or message us on WhatsApp."));
       setStatus("error");
     } finally {
       submitGuard.current.end();
