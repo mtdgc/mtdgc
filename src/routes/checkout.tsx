@@ -507,7 +507,7 @@ function CheckoutPage() {
   return (
     <div className="min-h-screen bg-background font-body text-foreground antialiased">
       <SiteHeader />
-      <main id="main-content" tabIndex={-1} className="focus:outline-none mx-auto max-w-6xl px-4 pb-32 pt-5 md:pb-16">
+      <main id="main-content" tabIndex={-1} className="focus:outline-none mx-auto min-h-screen max-w-6xl px-4 pb-32 pt-5 md:pb-16">
         <Breadcrumbs items={[{ label: "Home", to: "/" }, { label: "Cart", to: "/cart" }, { label: "Checkout" }]} />
         <div className="flex items-end justify-between gap-3">
           <h1 className="font-display text-[26px] font-semibold md:text-4xl">{placed ? "Order placed" : "Checkout"}</h1>
@@ -529,17 +529,17 @@ function CheckoutPage() {
 
         {!placed && !hydrated ? (
           // Same box as the empty state, so the footer does not jump when the cart loads (CLS).
-          <div className="mt-8 rounded-2xl border border-border bg-card py-14 text-center" role="status">
+          <div key="checkout-loading" className="mt-8 rounded-2xl border border-border bg-card py-14 text-center" role="status">
             <p className="font-display font-medium text-muted-foreground">Loading your order details.</p>
             <div aria-hidden="true" className="mt-4 h-11" />
           </div>
         ) : !placed && lines.length === 0 ? (
-          <div className="mt-8 rounded-2xl border border-border bg-card py-14 text-center">
+          <div key="checkout-empty" className="mt-8 rounded-2xl border border-border bg-card py-14 text-center">
             <p className="font-display font-medium">There is nothing to check out</p>
             <Button asChild className="mt-4"><Link to="/catalog">Browse the catalog</Link></Button>
           </div>
         ) : (
-          <div className="mt-5 grid gap-5 md:grid-cols-[minmax(0,1fr)_340px] md:items-start">
+          <div key="checkout-form" className="mt-8 grid gap-5 md:grid-cols-[minmax(0,1fr)_340px] md:items-start">
             {/* Order summary: collapsible on phones, sticky on desktop */}
             <aside className="md:sticky md:top-32 md:order-2" aria-label="Order summary">
               <details className="group rounded-2xl border border-border bg-card md:hidden">
