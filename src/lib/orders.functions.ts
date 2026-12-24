@@ -4,7 +4,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { hasCheckoutPriceSnapshotChanges } from "@/lib/checkout-price-snapshot";
 import { findUnsafeCustomerRequirement, isSafeCustomerRequirements, UNSAFE_CUSTOMER_REQUIREMENT_MESSAGE } from "@/lib/supplier-safety";
-import { generateOrderReference } from "@/lib/order-reference";
+import { generateOrderReference, normalizeOrderReference } from "@/lib/order-reference";
 import { assertOrderDetailsConfirmed } from "@/lib/order-confirmation";
 import { assertRequiredOrderDetails } from "@/lib/order-required-details";
 import { AUD_CHECKOUT_CLOSED_MESSAGE, MIXED_CURRENCY_MESSAGE } from "@/lib/checkout-error";
@@ -27,6 +27,7 @@ import {
   checkPaymentProofFile,
   hasBoundedOrderLineFields,
   isPlausibleOrderNumber,
+  orderReferenceInput,
   MAX_ORDER_LINE_FIELDS,
 } from "@/lib/order-input-validation";
 import {
@@ -281,7 +282,7 @@ export const placeOrder = createServerFn({ method: "POST" })
 export const lookupOrder = createServerFn({ method: "POST" })
   .validator((data: unknown) =>
     z.object({
-      orderNumber: z.string().trim().min(4).max(40),
+      orderNumber: orderReferenceInput,
       contact: z.string().trim().min(3).max(120),
       bearer: z.string().max(4000).optional(),
     }).parse(data),
@@ -310,7 +311,7 @@ export const lookupOrder = createServerFn({ method: "POST" })
       return { status: "rate_limited" as const, message: "Order tracking is temporarily unavailable. Please try again shortly." };
     }
 
-    const orderNumber = data.orderNumber.toUpperCase();
+    const orderNumber = normalizeOrderReference(data.orderNumber);
     if (!isPlausibleOrderNumber(orderNumber)) return { status: "not_found" as const };
     const { data: order } = await supabaseAdmin
       .from("orders")
@@ -366,7 +367,7 @@ export const getOrderForViewer = createServerFn({ method: "POST" })
   .validator((data: unknown) =>
     z
       .object({
-        orderNumber: z.string().trim().min(4).max(40),
+        orderNumber: orderReferenceInput,
         accessToken: z.string().trim().max(128).optional(),
         contact: z.string().trim().max(120).optional(),
         bearer: z.string().max(4000).optional(),
@@ -374,7 +375,7 @@ export const getOrderForViewer = createServerFn({ method: "POST" })
       .parse(data),
   )
   .handler(async ({ data }) => {
-    const orderNumber = data.orderNumber.toUpperCase();
+    const orderNumber = normalizeOrderReference(data.orderNumber);
     if (!isPlausibleOrderNumber(orderNumber)) return { status: "locked" as const };
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const baseViewerSelect = "id, user_id, status, currency, created_at, total_minor, verification_hash, access_token_hash, guest_email, order_items(product_name, variant_name, quantity, unit_price_minor, line_total_minor, products(categories(slug)))";
@@ -469,7 +470,7 @@ export const submitPaymentProof = createServerFn({ method: "POST" })
     if (!(file instanceof File)) throw new Error("Please attach your payment screenshot.");
     const parsed = z
       .object({
-        orderNumber: z.string().trim().min(4).max(40),
+        orderNumber: orderReferenceInput,
         transactionRef: z.string().trim().min(4, "Enter the transaction reference (4 to 64 characters).").max(64),
         accessToken: z.string().trim().max(128).optional(),
         contact: z.string().trim().max(120).optional(),
@@ -485,7 +486,7 @@ export const submitPaymentProof = createServerFn({ method: "POST" })
     return { ...parsed, file };
   })
   .handler(async ({ data }) => {
-    const orderNumber = data.orderNumber.toUpperCase();
+    const orderNumber = normalizeOrderReference(data.orderNumber);
     if (!isPlausibleOrderNumber(orderNumber)) return { ok: false as const, error: "We could not open this order." };
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: order } = await supabaseAdmin

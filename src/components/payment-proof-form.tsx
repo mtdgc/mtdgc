@@ -53,11 +53,11 @@ export function PaymentProofForm({ orderNumber, onDone }: { orderNumber: string;
       <h3 className="font-display text-sm font-medium">I've paid</h3>
       <label htmlFor="proof-ref" className="block font-display text-xs">
         Transaction reference
-        <input id="proof-ref" value={ref} onChange={(e) => setRef(e.target.value)} maxLength={64} aria-invalid={!!error} aria-describedby="proof-error" className="mt-1 h-10 w-full rounded-md border border-border bg-card px-2 text-sm" />
+        <input id="proof-ref" value={ref} onChange={(e) => setRef(e.target.value)} maxLength={64} aria-invalid={!!error} aria-describedby="proof-error" className="mt-1 min-h-11 w-full rounded-md border border-border bg-card px-3 text-sm" />
       </label>
       <label htmlFor="proof-file" className="block font-display text-xs">
         Payment screenshot (JPG, PNG or WebP, up to 5 MB)
-        <input id="proof-file" type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="mt-1 block w-full text-sm" />
+        <input id="proof-file" type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="mt-1 block min-h-11 w-full text-sm file:mr-3 file:min-h-11 file:rounded-md file:border file:border-border file:bg-secondary file:px-3 file:text-sm file:text-foreground" />
       </label>
       <p id="proof-error" role="alert" className="text-xs text-destructive">{error}</p>
       <Button type="submit" disabled={busy}>{busy ? "Sending" : "Send payment proof"}</Button>

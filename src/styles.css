@@ -349,8 +349,9 @@ footer li a {
     white-space: normal;
     overflow: visible;
   }
-  /* Keep pinned actions out of the editing area; they return after blur. */
-  body:has(#main-content :is(input:not([type="radio"]):not([type="checkbox"]), textarea, select):focus) .fixed.inset-x-0.bottom-0.z-40 {
+  /* The product buy bar stays visible and tappable while a detail field has focus, so Add to cart and Buy now
+     never disappear after typing a player ID. Other pinned bars (checkout, bottom navigation) still step aside. */
+  body:has(#main-content :is(input:not([type="radio"]):not([type="checkbox"]), textarea, select):focus) .fixed.inset-x-0.bottom-0.z-40:not([data-buy-bar]) {
     visibility: hidden;
     pointer-events: none;
   }
@@ -372,8 +373,8 @@ footer li a {
 /* Keep the last footer links clear of pinned bars (product buy bar, checkout action bar) and the floating support button. */
 @media (max-width: 767px) {
   body:has([data-buy-bar]) footer {
-    /* Buy bar (~72px) plus the floating support button that sits above it. */
-    padding-bottom: calc(148px + env(safe-area-inset-bottom));
+    /* Two-row buy bar (~92px) plus the floating support button that sits above it (104px offset + 48px tall). */
+    padding-bottom: calc(164px + env(safe-area-inset-bottom));
   }
   body:has([data-checkout-bar]) footer {
     padding-bottom: calc(128px + env(safe-area-inset-bottom));

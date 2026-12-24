@@ -510,29 +510,34 @@ function ProductPage() {
         )}
       </main>
 
-      {/* Sticky buy bar on phones: one row. Region notice, details and top-up warning are shown in the page above. */}
+      {/* Sticky buy bar on phones: option and price on top, labelled actions below. Region notice, details and top-up warning are shown in the page above. */}
       <div data-buy-bar className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background/95 px-3 pb-[calc(0.6rem+env(safe-area-inset-bottom))] pt-2.5 backdrop-blur-xl md:hidden">
-        <div className="flex items-center gap-2.5">
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-xs text-muted-foreground">{isGiftCard ? "Face value: " + (variant?.name ?? "Choose a denomination") : variant?.name ?? "Choose an option"}</p>
-            <p className={`font-mono font-bold leading-tight text-price ${hidePrices ? "text-[13px]" : "text-[15px]"}`}>{hidePrices ? PRICE_COMING_SOON : orderable && variant ? (isGiftCard ? "MTDGC price " : "") + formatNpr(variant.price_minor) : selectedAvailability}</p>
-            {audGuide && <p className="font-mono text-xs leading-4 text-muted-foreground">{audGuide}</p>}
+        <div className="flex flex-col gap-2">
+          <div className="flex min-w-0 items-baseline justify-between gap-3">
+            <p className="min-w-0 truncate text-xs text-muted-foreground">{isGiftCard ? "Face value: " + (variant?.name ?? "Choose a denomination") : variant?.name ?? "Choose an option"}</p>
+            <p className="flex shrink-0 items-baseline gap-2 whitespace-nowrap">
+              <span className={`font-mono font-bold leading-tight text-price ${hidePrices ? "text-[13px]" : "text-[15px]"}`}>{hidePrices ? PRICE_COMING_SOON : orderable && variant ? (isGiftCard ? "MTDGC price " : "") + formatNpr(variant.price_minor) : selectedAvailability}</span>
+              {audGuide && <span className="font-mono text-xs leading-4 text-muted-foreground">{audGuide}</span>}
+            </p>
           </div>
+          <div className="flex items-center gap-2.5">
           {wa && (
             <a href={wa} target="_blank" rel="noopener noreferrer" aria-label="WhatsApp support (opens in a new tab)" className="grid size-11 shrink-0 place-items-center rounded-xl border border-border text-primary">
               <MessageCircle className="size-5" />
             </a>
           )}
           {!orderable ? (
-            <Button variant="outline" className="h-11 shrink-0 px-5" disabled aria-disabled="true">{selectedAvailability}</Button>
+            <Button variant="outline" className="h-11 min-w-0 flex-1 whitespace-nowrap px-5" disabled aria-disabled="true">{selectedAvailability}</Button>
           ) : (<>
-          <Button variant="outline" className="h-11 shrink-0 px-3" disabled={!orderable} onClick={() => addToCart(false)} aria-label={addLabel}>
-            <ShoppingBag className="size-4" />
+          <Button variant="outline" className="h-11 min-w-0 flex-1 whitespace-nowrap px-2 text-[13px] min-[360px]:px-3 min-[360px]:text-sm" disabled={!orderable} onClick={() => addToCart(false)} aria-label={addLabel}>
+            <ShoppingBag className="size-4 shrink-0" aria-hidden="true" />
+            <span aria-hidden="true" className="whitespace-nowrap">{addLabel}</span>
           </Button>
-          <Button className="h-11 shrink-0 px-5" disabled={!orderable} onClick={() => addToCart(true)}>
+          <Button className="h-11 min-w-0 flex-1 whitespace-nowrap px-3 text-[13px] min-[360px]:px-5 min-[360px]:text-sm" disabled={!orderable} onClick={() => addToCart(true)}>
             {orderable ? "Buy now" : "Not open yet"}
           </Button>
           </>)}
+          </div>
         </div>
       </div>
       <SiteFooter />

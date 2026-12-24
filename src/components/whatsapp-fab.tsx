@@ -14,9 +14,9 @@ export function WhatsAppFab() {
   }, []);
   const href = whatsappLink(SUPPORT_MESSAGE);
   if (!href || pathname === "/checkout" || pathname.startsWith("/admin")) return null;
-  // Product pages: sit above the one-row sticky buy bar on phones so it never covers Buy now.
+  // Product pages: sit above the two-row sticky buy bar (~92px) on phones so it never covers the bar or Buy now.
   const onProduct = pathname.startsWith("/products/") && pathname.length > "/products/".length;
-  const bottom = onProduct ? "bottom-[calc(88px+env(safe-area-inset-bottom))]" : "bottom-[calc(84px+env(safe-area-inset-bottom))]";
+  const bottom = onProduct ? "bottom-[calc(104px+env(safe-area-inset-bottom))]" : "bottom-[calc(84px+env(safe-area-inset-bottom))]";
   return (
     <a
       data-whatsapp-fab

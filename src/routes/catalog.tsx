@@ -159,7 +159,7 @@ function CatalogPage() {
   const showNotOpen = () => setFilter({ availability: "all" });
 
   const chip = (active: boolean) =>
-    `min-h-11 rounded-full border px-3 py-1.5 text-[13px] transition-colors ${active ? "border-primary bg-primary/15 text-primary" : "border-border bg-card text-foreground/85 hover:border-primary/40"}`;
+    `min-h-11 min-w-11 rounded-full border px-3 py-1.5 text-[13px] transition-colors ${active ? "border-primary bg-primary/15 text-primary" : "border-border bg-card text-foreground/85 hover:border-primary/40"}`;
 
   const filterGroups = (
     <div className="space-y-6">

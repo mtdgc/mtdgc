@@ -1,4 +1,6 @@
-import { isSupportedOrderReference } from "@/lib/order-reference";
+import { z } from "zod";
+
+import { isSupportedOrderReference, normalizeOrderReference } from "@/lib/order-reference";
 import { PAYMENT_PROOF_MAX_BYTES } from "@/lib/payment-proof-image";
 
 /**
@@ -49,6 +51,31 @@ export function checkPaymentProofFile(file: { size: number; type?: string | null
     return { ok: false, error: PAYMENT_PROOF_INVALID_TYPE_MESSAGE };
   }
   return { ok: true };
+}
+
+/** Longest raw order reference accepted before normalization (leaves room for "#", spaces and padding). */
+export const ORDER_REFERENCE_RAW_MAX_LENGTH = 80;
+
+/**
+ * Server-side order-reference schema shared by order lookup, order view and payment-proof submission.
+ * Bounds the raw input, then applies the same normalizeOrderReference() used on /track-order (NFKC folds
+ * full-width characters, whitespace is removed, leading "#" characters are stripped, uppercased), so a
+ * pasted "#mt..." or full-width reference resolves to the stored order number. The normalized value is
+ * still checked by isPlausibleOrderNumber() before any database query, and access checks are unchanged.
+ */
+export const orderReferenceInput = z
+  .string()
+  .max(ORDER_REFERENCE_RAW_MAX_LENGTH)
+  .transform((value) => normalizeOrderReference(value));
+
+/**
+ * Normalize an untrusted order reference and return it only when it is a plausible MTDGC reference.
+ * Returns null for non-strings, oversized input and malformed references.
+ */
+export function normalizeOrderReferenceInput(value: unknown): string | null {
+  const parsed = orderReferenceInput.safeParse(value);
+  if (!parsed.success) return null;
+  return isPlausibleOrderNumber(parsed.data) ? parsed.data : null;
 }
 
 /** Safe customer-facing message for a failed order lookup or order view. */
