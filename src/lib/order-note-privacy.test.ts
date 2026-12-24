@@ -26,9 +26,12 @@ describe("MT-0109 internal order-note privacy boundary", () => {
 
   test("signed-in order history returns only event status and timestamp", () => {
     const list = section(orders, "export const listMyOrders", "export const getOrderForViewer");
-    assert.match(list, /order_status_events\(status, created_at\)/);
-    assert.doesNotMatch(list, /order_status_events\([^)]*\b(?:note|created_by)\b/);
-    assert.match(list, /events:\s*\(o\.order_status_events\s*\?\?\s*\[\]\)\.map\(\(e\) => \(\{ status: e\.status, at: e\.created_at \}\)\)/);
+    // Customers cannot read order_status_events through their own RLS client, so the timeline is loaded
+    // server-side for the owned order ids only, still selecting just order_id, status and created_at.
+    assert.match(list, /\.from\("order_status_events"\)\s*\.select\("order_id, status, created_at"\)/);
+    assert.doesNotMatch(list, /order_status_events"\)\s*\.select\([^)]*\b(?:note|created_by)\b/);
+    assert.doesNotMatch(list, /\bnote\b|created_by/);
+    assert.match(list, /events:\s*\(eventsByOrder\.get\(o\.id\)\s*\?\?\s*\[\]\)\.map\(\(e\) => \(\{ status: e\.status, at: e\.created_at \}\)\)/);
   });
 
   test("single-order customer viewer does not fetch or return staff notes", () => {

@@ -125,7 +125,8 @@ describe("gift badge and recipient on /orders and /account", () => {
 
   test("listMyOrders loads journey and recipient inside one bounded read, with a missing-column fallback", () => {
     const list = ordersFn.slice(ordersFn.indexOf("export const listMyOrders"), ordersFn.indexOf("export const getOrderForViewer"));
-    assert.equal((list.match(/withDbTimeout\(/g) ?? []).length, 1);
+    // One bounded list read, plus one bounded timeline read scoped to the owned order ids.
+    assert.equal((list.match(/withDbTimeout\(/g) ?? []).length, 2);
     assert.match(list, /select\(`market_journey, recipient_name, \$\{baseListSelect\}`\)/);
     assert.match(list, /isMissingJourneyColumnError\(listResult\.error\)/);
     assert.match(list, /marketJourney,/);

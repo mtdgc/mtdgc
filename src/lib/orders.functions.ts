@@ -415,7 +415,7 @@ const safeOrderListErrors = createMiddleware({ type: "function" }).server(async 
 export const listMyOrders = createServerFn({ method: "GET" })
   .middleware([safeOrderListErrors, requireSupabaseAuth])
   .handler(async ({ context }) => {
-    const baseListSelect = "id, order_number, status, currency, total_minor, created_at, order_items(product_name, variant_name, quantity, unit_price_minor, line_total_minor, products(categories(slug))), order_status_events(status, created_at)";
+    const baseListSelect = "id, order_number, status, currency, total_minor, created_at, order_items(product_name, variant_name, quantity, unit_price_minor, line_total_minor, products(categories(slug)))";
     // One bounded read: if the market journey columns are not there yet, the same callback retries without them.
     const { data, error } = await withDbTimeout(async (signal) => {
       const listResult = await context.supabase
@@ -436,7 +436,35 @@ export const listMyOrders = createServerFn({ method: "GET" })
       return listResult;
     });
     if (error) throw new Error("We could not load your orders.");
-    return (data ?? []).map((o) => {
+    const orders = data ?? [];
+    // Ownership stays enforced by RLS on the customer client above. Signed-in customers cannot read
+    // order_status_events directly (its only read policy is admin-only), so the timeline is loaded with
+    // the server admin client, strictly limited to the order ids that customer read returned.
+    const ownedOrderIds = orders.map((o) => o.id).filter((id): id is string => typeof id === "string" && id.length > 0);
+    const eventsByOrder = new Map<string, { status: string; created_at: string }[]>();
+    if (ownedOrderIds.length > 0) {
+      try {
+        const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+        const eventsResult = await withDbTimeout((signal) => supabaseAdmin
+          .from("order_status_events")
+          .select("order_id, status, created_at")
+          .in("order_id", ownedOrderIds)
+          .order("created_at", { ascending: true })
+          .abortSignal(signal));
+        if (!eventsResult.error) {
+          for (const event of eventsResult.data ?? []) {
+            if (!ownedOrderIds.includes(event.order_id)) continue;
+            const list = eventsByOrder.get(event.order_id) ?? [];
+            list.push({ status: event.status, created_at: event.created_at });
+            eventsByOrder.set(event.order_id, list);
+          }
+        }
+      } catch {
+        // A failed timeline read must not fail the order list; the timeline falls back to no step times.
+        eventsByOrder.clear();
+      }
+    }
+    return orders.map((o) => {
       const marketJourney = inferOrderMarketJourney(o);
       return {
       id: o.id,
@@ -449,7 +477,7 @@ export const listMyOrders = createServerFn({ method: "GET" })
       totalMinor: o.total_minor,
       createdAt: o.created_at,
       items: (o.order_items ?? []).map((i) => summariseOrderItem(i)),
-      events: (o.order_status_events ?? []).map((e) => ({ status: e.status, at: e.created_at })),
+      events: (eventsByOrder.get(o.id) ?? []).map((e) => ({ status: e.status, at: e.created_at })),
       };
     });
   });
