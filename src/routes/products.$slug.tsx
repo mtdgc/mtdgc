@@ -28,7 +28,7 @@ import { safeStorageGetJson, safeStorageSet } from "@/lib/safe-storage";
 import { listingRegion } from "@/lib/product-region";
 import { useCart } from "@/lib/cart";
 import { categoryTypeFromSlug, formatAudGuide, formatMoney, isOrderable, publicDeliveryMethod, publicDeliveryTime, SITE_URL, SUPPORT_MESSAGE, whatsappLink } from "@/lib/format";
-import { enabledProviders } from "@/lib/payments";
+import { enabledProviders, isPayIdEnabled } from "@/lib/payments";
 import { compareAt } from "@/lib/pricing";
 import { GIFT_CARD_PRICE_DISCLOSURE, isGiftCardCategory } from "@/lib/gift-card-pricing";
 import { productFaqs, requirementHelp } from "@/lib/product-help";
@@ -324,7 +324,7 @@ function ProductContent({ data }: { data: { product: CatalogProduct; related: Ca
                   {audGuide && <p className="font-mono text-[11px] text-muted-foreground">{audGuide}</p>}
                 </div>
               </div>
-              {audGuide && <p className="mt-2 text-[11px] text-muted-foreground">You pay the NPR price. The A$ amount is a guide for customers in Australia.</p>}
+              {audGuide && <p className="mt-2 text-[11px] text-muted-foreground">{isPayIdEnabled() ? "You pay the NPR price for this item at checkout. The A$ amount is an approximate conversion for customers in Australia. Products priced in AUD are paid in AUD by PayID." : "You pay the NPR price for this item at checkout. The A$ amount is an approximate conversion for customers in Australia."}</p>}
               {deliveryTime && <p className="mt-1 text-xs text-muted-foreground">{deliveryTime}</p>}
               {purchaseDetailsBlock && <div className="mt-3">{purchaseDetailsBlock}</div>}
               {regionText && <div className="mt-3"><ProductRegionNotice region={regionText} /></div>}

@@ -15,7 +15,9 @@ import { GIFT_NOT_REMITTANCE, marketJourneyCopy, marketPricingLine } from "@/lib
 
 /** About-page description, distinct from the home page description. Uses only facts stated on the page. */
 const ABOUT_DESCRIPTION =
-  "About MTDGC, Matrix Digital Goods & Commerce: an independent reseller of game top-ups and gift cards for customers in Nepal and Australia, with NPR checkout, payment verification before delivery, and support on WhatsApp.";
+  "About MTDGC, Matrix Digital Goods & Commerce: an independent reseller of game top-ups and gift cards for customers in Nepal and Australia, with " +
+  (isPayIdEnabled() ? "NPR or AUD checkout" : "NPR checkout") +
+  ", payment verification before delivery, and support on WhatsApp.";
 
 export const Route = createFileRoute("/about")({
   head: () => ({

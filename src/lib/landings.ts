@@ -236,6 +236,28 @@ const PAYID_GUIDE_REPLACEMENTS: ReadonlyMap<string, string> = new Map([
     "Every pack is priced in NPR. An Australian dollar guide sits beside the price so customers in Australia can read it before they pay. Checkout stays in NPR.",
     "Every pack is priced in NPR. An Australian dollar guide sits beside the price so customers in Australia can read it before they pay. These packs are paid in NPR. Products priced in AUD are paid in AUD by PayID.",
   ],
+  // Free Fire guide: the currency answer called the A$ figure a reading guide and left out AUD by PayID.
+  [
+    "You pay the NPR price shown at checkout. An Australian dollar figure beside a price is a reading guide for customers in Australia.",
+    "These packs are paid in NPR by QR code or bank transfer. The A$ figure beside the NPR price is an approximate conversion for customers in Australia. Products priced in AUD are paid in AUD by PayID from an Australian bank app.",
+  ],
+  // Steam guide: payment wording is NPR only in the saved copy; once PayID is live it names both currencies.
+  [
+    "Steam wallet codes from MTDGC, Matrix Digital Goods & Commerce. The listing shows whether a code can be ordered, the store region, and the NPR price, with an Australian dollar guide.",
+    "Steam wallet codes from MTDGC, Matrix Digital Goods & Commerce. The listing shows whether a code can be ordered, the store region, and the price in NPR or AUD. AUD orders are paid by PayID.",
+  ],
+  [
+    "When a code is open for orders, you place the order on this site, pay the NPR total, and upload your payment confirmation. The listing will state how the code is delivered before it opens.",
+    "When a code is open for orders, you place the order on this site, pay the total shown at checkout (NPR by QR code or bank transfer, or AUD by PayID), and upload your payment confirmation. The listing will state how the code is delivered before it opens.",
+  ],
+  [
+    "Order and pay in NPR",
+    "Order and pay",
+  ],
+  [
+    "When the listing is open, place the order, pay the NPR total, and upload your payment confirmation.",
+    "When the listing is open, place the order, pay the total shown at checkout (NPR by QR code or bank transfer, or AUD by PayID), and upload your payment confirmation.",
+  ],
   [
     "Yes. MTDGC serves customers in Nepal and Australia. You pay the NPR price. The Australian dollar figure is a guide.",
     "Yes. MTDGC serves customers in Nepal and Australia. These UC packs are paid in NPR, and the Australian dollar figure beside them is a guide. Products priced in AUD are paid in AUD by PayID.",

@@ -9,15 +9,20 @@ import { isPayIdEnabled } from "@/lib/payments";
 import { breadcrumbLd, pageLd, canonicalLinks } from "@/lib/seo";
 import { GIFT_NOT_REMITTANCE, marketJourneyCopy } from "@/lib/trust-copy";
 
+const TERMS_DESCRIPTION =
+  "The terms that apply when you order game top-ups and gift cards from MTDGC, including " +
+  (isPayIdEnabled() ? "NPR and AUD pricing" : "NPR pricing") +
+  ", payment checks, delivery and your responsibilities.";
+
 export const Route = createFileRoute("/policies/terms")({
   head: () => ({
     meta: [
       { title: "Terms of service | MTDGC" },
-      { name: "description", content: "The terms that apply when you order game top-ups and gift cards from MTDGC, including NPR pricing, payment checks, delivery and your responsibilities." },
+      { name: "description", content: TERMS_DESCRIPTION },
       { property: "og:title", content: "Terms of service | MTDGC" },
-      { property: "og:description", content: "The terms that apply when you order game top-ups and gift cards from MTDGC, including NPR pricing, payment checks, delivery and your responsibilities." },
+      { property: "og:description", content: TERMS_DESCRIPTION },
       { name: "twitter:title", content: "Terms of service | MTDGC"  },
-      { name: "twitter:description", content: "The terms that apply when you order game top-ups and gift cards from MTDGC, including NPR pricing, payment checks, delivery and your responsibilities."  },
+      { name: "twitter:description", content: TERMS_DESCRIPTION  },
       { property: "og:url", content: `${SITE_URL}/policies/terms` },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
