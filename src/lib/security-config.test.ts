@@ -272,3 +272,35 @@ describe("MT-0165 secret and payment configuration safeguards", () => {
     assert.match(paymentSettings, /fonepay_enabled/);
   });
 });
+
+describe("vercel.json security headers and CSP guardrails", () => {
+  test("global route sets core security headers, tightened CSP, and never adds HSTS includeSubDomains", () => {
+    const raw = readProjectFile("vercel.json");
+    assert.doesNotMatch(raw, /includeSubDomains/i);
+
+    const parsed = JSON.parse(raw) as {
+      headers?: Array<{ source: string; headers: Array<{ key: string; value: string }> }>;
+    };
+    const globalRule = parsed.headers?.find((entry) => entry.source === "/(.*)");
+    assert.ok(globalRule, "Missing global /(.*) header rule in vercel.json");
+
+    const byKey = new Map(globalRule.headers.map((h) => [h.key.toLowerCase(), h.value]));
+    assert.equal(byKey.get("x-content-type-options"), "nosniff");
+    assert.equal(byKey.get("x-frame-options"), "DENY");
+    assert.equal(byKey.get("referrer-policy"), "strict-origin-when-cross-origin");
+    assert.equal(byKey.get("permissions-policy"), "camera=(), microphone=(), geolocation=(), payment=()");
+
+    const csp = byKey.get("content-security-policy") ?? "";
+    for (const directive of [
+      "frame-ancestors 'none'",
+      "base-uri 'self'",
+      "object-src 'none'",
+      "form-action 'self'",
+      "font-src 'self' data:",
+      "img-src 'self' data: blob: https:",
+      "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.sentry.io",
+    ]) {
+      assert.ok(csp.includes(directive), `Missing CSP directive: ${directive}`);
+    }
+  });
+});

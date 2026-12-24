@@ -1,6 +1,54 @@
-import * as Sentry from "@sentry/react";
-
 import { reportIfUnexpected, type OrderFlowSource } from "./unexpected-errors";
+
+type SentryModule = typeof import("@sentry/react");
+
+let sentryPromise: Promise<SentryModule | null> | null = null;
+
+function loadSentry(): Promise<SentryModule | null> {
+  if (typeof window === "undefined") return Promise.resolve(null);
+  const dsn = import.meta.env["VITE_SENTRY_DSN"];
+  if (!dsn) return Promise.resolve(null);
+
+  if (!sentryPromise) {
+    sentryPromise = Promise.all([
+      import("@sentry/react"),
+      import("./sentry-scrub"),
+    ])
+      .then(([Sentry, { scrubBreadcrumb, scrubEvent }]) => {
+        Sentry.init({
+          dsn,
+          environment: import.meta.env.MODE,
+          integrations: [Sentry.browserTracingIntegration()],
+          tracesSampleRate: 0.1,
+          // Sentry v11 collects user info (including an inferred IP address), cookies, headers, query strings and
+          // request bodies by default. Turn all of that off, then scrub personal details from what is still sent.
+          dataCollection: {
+            userInfo: false,
+            cookies: false,
+            httpHeaders: false,
+            httpBodies: [],
+            urlQueryParams: false,
+            stackFrameVariables: false,
+          },
+          beforeSend: (event) => scrubEvent(event),
+          beforeSendTransaction: (event) => scrubEvent(event),
+          beforeBreadcrumb: (breadcrumb) => scrubBreadcrumb(breadcrumb),
+        });
+        return Sentry;
+      })
+      .catch(() => null);
+  }
+
+  return sentryPromise;
+}
+
+/**
+ * Lazily initialize Sentry in the browser only when VITE_SENTRY_DSN is configured.
+ * Keeps @sentry/react out of the initial root storefront bundle.
+ */
+export function initErrorReporting(): void {
+  void loadSentry();
+}
 
 /**
  * Report an error caught by a React error boundary.
@@ -9,9 +57,12 @@ import { reportIfUnexpected, type OrderFlowSource } from "./unexpected-errors";
  */
 export function reportAppError(error: unknown, context: Record<string, unknown> = {}) {
   if (typeof window === "undefined") return;
-  Sentry.captureException(error, {
-    tags: { source: "react_error_boundary" },
-    extra: { route: window.location.pathname, ...context },
+  const route = window.location.pathname;
+  void loadSentry().then((Sentry) => {
+    Sentry?.captureException(error, {
+      tags: { source: "react_error_boundary" },
+      extra: { route, ...context },
+    });
   });
 }
 
@@ -23,6 +74,8 @@ export function reportAppError(error: unknown, context: Record<string, unknown> 
 export function reportOrderFlowError(source: OrderFlowSource, error: unknown): void {
   if (typeof window === "undefined") return;
   reportIfUnexpected(source, error, (err, tag) => {
-    Sentry.captureException(err, { tags: { source: tag } });
+    void loadSentry().then((Sentry) => {
+      Sentry?.captureException(err, { tags: { source: tag } });
+    });
   });
 }

@@ -19,12 +19,22 @@ export default defineConfig(({ command, mode }) => {
 
   return {
     define: envDefine,
-    ...(isDevBuild
-      ? {
-          environments: { client: { define: { "process.env.NODE_ENV": JSON.stringify("development") } } },
-          esbuild: { keepNames: true },
-        }
-      : {}),
+    environments: {
+      client: {
+        ...(isDevBuild ? { define: { "process.env.NODE_ENV": JSON.stringify("development") } } : {}),
+        build: {
+          rollupOptions: {
+            output: {
+              manualChunks(id: string) {
+                if (id.includes("/node_modules/@supabase/") || id.includes("/src/integrations/supabase/client")) return "supabase";
+                return undefined;
+              },
+            },
+          },
+        },
+      },
+    },
+    ...(isDevBuild ? { esbuild: { keepNames: true } } : {}),
     css: { transformer: "lightningcss" },
     resolve: {
       alias: { "@": `${process.cwd()}/src` },

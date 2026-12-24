@@ -7,12 +7,30 @@ import {
   HeadContent,
   Scripts,
 } from "@tanstack/react-router";
-import { useEffect, type ReactNode } from "react";
+import { Suspense, lazy, useEffect, useState, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import displayFont from "@fontsource/space-grotesk/files/space-grotesk-latin-400-normal.woff2?url";
 import { CartProvider } from "../components/cart-provider";
-import { CartDrawer } from "../components/cart-drawer";
+import { useCart } from "../lib/cart";
+
+const LazyCartDrawer = lazy(() => import("../components/cart-drawer").then((m) => ({ default: m.CartDrawer })));
+
+function DeferredCartDrawer() {
+  const { drawerOpen } = useCart();
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    if (drawerOpen) setMounted(true);
+  }, [drawerOpen]);
+
+  if (!drawerOpen && !mounted) return null;
+  return (
+    <Suspense fallback={null}>
+      <LazyCartDrawer />
+    </Suspense>
+  );
+}
 import { BottomNav } from "../components/bottom-nav";
 import { ScrollReveals } from "../components/scroll-reveals";
 import { WhatsAppFab } from "../components/whatsapp-fab";
@@ -193,7 +211,7 @@ function RootComponent() {
       <CartProvider>
         {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
         <Outlet />
-        <CartDrawer />
+        <DeferredCartDrawer />
         <BottomNav />
         <WhatsAppFab />
         <ScrollReveals />

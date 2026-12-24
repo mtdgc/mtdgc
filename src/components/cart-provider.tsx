@@ -1,19 +1,17 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { CartContext, type CartContextValue } from "@/lib/cart";
-import { MAX_QTY, parseStoredCart, type CartLine } from "@/lib/cart-storage";
+import {
+  addCartLine,
+  calculateCartTotals,
+  CartContext,
+  clearCartLines,
+  isCartableLine,
+  removeCartLine,
+  setCartLineQuantity,
+  type CartContextValue,
+} from "@/lib/cart";
+import { parseStoredCart, type CartLine } from "@/lib/cart-storage";
 
 const STORAGE_KEY = "mtdgc.cart.v1";
-
-/** Sample and coming-soon items have no public price and can never sit in the cart. */
-function cartable(line: Pick<CartLine, "productSlug" | "priceMinor">): boolean {
-  return (
-    typeof line.productSlug === "string" &&
-    line.productSlug.trim().length > 0 &&
-    !line.productSlug.startsWith("sample-") &&
-    Number.isSafeInteger(line.priceMinor) &&
-    line.priceMinor > 0
-  );
-}
 
 export function CartProvider({ children }: { children: ReactNode }) {
   const [lines, setLines] = useState<CartLine[]>([]);
@@ -49,34 +47,20 @@ export function CartProvider({ children }: { children: ReactNode }) {
   }, [lines, hydrated]);
 
   const add = useCallback((line: Omit<CartLine, "quantity">, quantity = 1) => {
-    if (!cartable(line)) return;
-    setLines((current) => {
-      const existing = current.find((item) => item.sku === line.sku);
-      if (existing) {
-        return current.map((item) =>
-          item.sku === line.sku
-            ? { ...item, ...line, quantity: Math.min(MAX_QTY, item.quantity + quantity) }
-            : item,
-        );
-      }
-      return [...current, { ...line, quantity: Math.min(MAX_QTY, quantity) }];
-    });
+    if (!isCartableLine(line) || !Number.isFinite(quantity) || quantity <= 0) return;
+    setLines((current) => addCartLine(current, line, quantity));
     setAnnouncement(`${line.productName} added to your cart.`);
   }, []);
 
   const setQuantity = useCallback((sku: string, quantity: number) => {
-    setLines((current) =>
-      quantity <= 0
-        ? current.filter((item) => item.sku !== sku)
-        : current.map((item) => (item.sku === sku ? { ...item, quantity: Math.min(MAX_QTY, quantity) } : item)),
-    );
+    setLines((current) => setCartLineQuantity(current, sku, quantity));
   }, []);
 
   const remove = useCallback((sku: string) => {
     setLines((current) => {
       const removed = current.find((item) => item.sku === sku);
       if (removed) setAnnouncement(`${removed.productName} removed from your cart.`);
-      return current.filter((item) => item.sku !== sku);
+      return removeCartLine(current, sku);
     });
   }, []);
 
@@ -94,11 +78,10 @@ export function CartProvider({ children }: { children: ReactNode }) {
     [],
   );
 
-  const clear = useCallback(() => setLines([]), []);
+  const clear = useCallback(() => setLines(clearCartLines()), []);
 
   const value = useMemo<CartContextValue>(() => {
-    const count = lines.reduce((sum, line) => sum + line.quantity, 0);
-    const subtotalMinor = lines.reduce((sum, line) => sum + line.priceMinor * line.quantity, 0);
+    const { count, subtotalMinor } = calculateCartTotals(lines);
     return {
       lines,
       count,

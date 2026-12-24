@@ -1,5 +1,5 @@
 import { createContext, useContext } from "react";
-import type { CartLine } from "./cart-storage";
+import { MAX_QTY, type CartLine } from "./cart-storage";
 
 export { MAX_QTY } from "./cart-storage";
 export type { CartLine } from "./cart-storage";
@@ -18,6 +18,59 @@ export type CartContextValue = {
   setDrawerOpen: (open: boolean) => void;
   hydrated: boolean;
 };
+
+/** Sample and coming-soon items have no public price and can never sit in the cart. */
+export function isCartableLine(line: Pick<CartLine, "productSlug" | "priceMinor">): boolean {
+  return (
+    typeof line.productSlug === "string" &&
+    line.productSlug.trim().length > 0 &&
+    !line.productSlug.startsWith("sample-") &&
+    Number.isSafeInteger(line.priceMinor) &&
+    line.priceMinor > 0
+  );
+}
+
+export function addCartLine(
+  current: CartLine[],
+  line: Omit<CartLine, "quantity">,
+  quantity = 1,
+): CartLine[] {
+  if (!isCartableLine(line) || !Number.isFinite(quantity) || quantity <= 0) return current;
+  const safeQty = Math.min(MAX_QTY, Math.floor(quantity));
+  if (safeQty <= 0) return current;
+  const existing = current.find((item) => item.sku === line.sku);
+  if (existing) {
+    return current.map((item) =>
+      item.sku === line.sku
+        ? { ...item, ...line, quantity: Math.min(MAX_QTY, item.quantity + safeQty) }
+        : item,
+    );
+  }
+  return [...current, { ...line, quantity: safeQty }];
+}
+
+export function setCartLineQuantity(current: CartLine[], sku: string, quantity: number): CartLine[] {
+  if (!Number.isFinite(quantity) || quantity <= 0) {
+    return current.filter((item) => item.sku !== sku);
+  }
+  const safeQty = Math.min(MAX_QTY, Math.floor(quantity));
+  if (safeQty <= 0) return current.filter((item) => item.sku !== sku);
+  return current.map((item) => (item.sku === sku ? { ...item, quantity: safeQty } : item));
+}
+
+export function removeCartLine(current: CartLine[], sku: string): CartLine[] {
+  return current.filter((item) => item.sku !== sku);
+}
+
+export function clearCartLines(): CartLine[] {
+  return [];
+}
+
+export function calculateCartTotals(lines: CartLine[]): { count: number; subtotalMinor: number } {
+  const count = lines.reduce((sum, line) => sum + line.quantity, 0);
+  const subtotalMinor = lines.reduce((sum, line) => sum + line.priceMinor * line.quantity, 0);
+  return { count, subtotalMinor };
+}
 
 export const CartContext = createContext<CartContextValue | null>(null);
 

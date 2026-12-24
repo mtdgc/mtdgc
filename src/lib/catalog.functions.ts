@@ -113,28 +113,48 @@ function shape(row: RawProduct): CatalogProduct {
 }
 
 // Published catalog reads only. Never cache admin, cart, order or user data here.
-const CACHE_TTL_MS = 60_000;
-const MAX_CACHE_ENTRIES = 200;
-const publicCache = new Map<string, { at: number; value: unknown }>();
-async function cached<T>(key: string, load: () => Promise<T>): Promise<T> {
-  const now = Date.now();
-  const hit = publicCache.get(key);
-  if (hit && now - hit.at < CACHE_TTL_MS) return hit.value as T;
-  const value = await load();
-  if (publicCache.size >= MAX_CACHE_ENTRIES) {
-    for (const [k, entry] of publicCache) {
-      if (now - entry.at >= CACHE_TTL_MS) publicCache.delete(k);
+export const CACHE_TTL_MS = 60_000;
+export const MAX_CACHE_ENTRIES = 200;
+
+export function createTtlCache(options?: { ttlMs?: number; maxEntries?: number; now?: () => number }) {
+  const ttlMs = options?.ttlMs ?? CACHE_TTL_MS;
+  const maxEntries = options?.maxEntries ?? MAX_CACHE_ENTRIES;
+  const getNow = options?.now ?? (() => Date.now());
+  const entries = new Map<string, { at: number; value: unknown }>();
+
+  async function getOrLoad<T>(key: string, load: () => Promise<T>): Promise<T> {
+    const now = getNow();
+    const hit = entries.get(key);
+    if (hit && now - hit.at < ttlMs) return hit.value as T;
+    const value = await load();
+    const writeNow = getNow();
+    if (entries.size >= maxEntries && !entries.has(key)) {
+      for (const [k, entry] of entries) {
+        if (writeNow - entry.at >= ttlMs) entries.delete(k);
+      }
+      if (entries.size >= maxEntries) {
+        const oldestKey = entries.keys().next().value;
+        if (oldestKey !== undefined) entries.delete(oldestKey);
+      }
     }
-    if (publicCache.size >= MAX_CACHE_ENTRIES) {
-      const oldestKey = publicCache.keys().next().value;
-      if (oldestKey !== undefined) publicCache.delete(oldestKey);
-    }
+    entries.set(key, { at: writeNow, value });
+    return value;
   }
-  publicCache.set(key, { at: now, value });
-  return value;
+
+  return {
+    getOrLoad,
+    size: () => entries.size,
+    has: (key: string) => entries.has(key),
+    clear: () => entries.clear(),
+  };
 }
 
-function parseSlugInput(data: { slug: string }): { slug: string } {
+const publicCache = createTtlCache({ ttlMs: CACHE_TTL_MS, maxEntries: MAX_CACHE_ENTRIES });
+function cached<T>(key: string, load: () => Promise<T>): Promise<T> {
+  return publicCache.getOrLoad(key, load);
+}
+
+export function parseSlugInput(data: { slug: string }): { slug: string } {
   const slug = typeof data?.slug === "string" ? data.slug.trim() : "";
   if (!slug || slug.length > 160) {
     throw new Error("Invalid catalog address.");
