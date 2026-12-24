@@ -11,6 +11,7 @@ import { DUPLICATE_REFERENCE_ERROR } from "@/lib/payment-verification";
 import { SafeImage } from "@/components/safe-image";
 import { createSubmissionGuard } from "@/lib/submission-guard";
 import { paymentRejectConfirmMessage } from "@/lib/admin-action-confirm";
+import { formatDateTimeOrFallback } from "@/lib/datetime";
 
 type Row = {
   id: string;
@@ -112,7 +113,7 @@ export function VerifyPanel() {
                 <>
                   {row.proof.duplicateReference && <p role="alert" className="mt-2 break-words text-sm text-destructive">{DUPLICATE_REFERENCE_ERROR}</p>}
                   <p className="mt-1 break-words text-xs text-muted-foreground">
-                    Reference {row.proof.transaction_ref} · Submitted {new Date(row.proof.created_at).toLocaleString()}
+                    Reference {row.proof.transaction_ref} · Submitted {formatDateTimeOrFallback(row.proof.created_at)}
                   </p>
                   {urls[row.proof.id] ? (
                     <a href={urls[row.proof.id]} target="_blank" rel="noopener noreferrer" className="mt-2 block">

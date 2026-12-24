@@ -30,6 +30,7 @@ import {
   type DisputeStatus,
   type DisputeType,
 } from "@/lib/order-tracking";
+import { formatDateTimeOrFallback } from "@/lib/datetime";
 
 type StatusFilter = "all" | DisputeStatus;
 
@@ -502,7 +503,7 @@ export function DisputesPanel({ initialData }: { initialData?: DisputesPanelInit
                           </span>
                         )}
                         {row.refund_reference && <span className="font-mono">Ref: {row.refund_reference}</span>}
-                        <span>Opened: {new Date(row.created_at).toLocaleString("en-NP")}</span>
+                        <span>Opened: {formatDateTimeOrFallback(row.created_at)}</span>
                       </div>
                     </div>
 

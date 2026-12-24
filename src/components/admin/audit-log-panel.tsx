@@ -18,6 +18,7 @@ import {
   prepareAuditLogQuery,
 } from "@/lib/admin-list-filters";
 import { listAdminAuditLogs } from "@/lib/admin.functions";
+import { formatDateTime } from "@/lib/datetime";
 
 const PAGE_SIZE = 25;
 
@@ -36,15 +37,7 @@ const ENTITY_LABELS: Record<AdminAuditEntityType, string> = {
 };
 
 function formatAuditTimestamp(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso;
-  return date.toLocaleString(undefined, {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  return formatDateTime(iso) ?? iso;
 }
 
 function actionBadgeClass(action: string): string {

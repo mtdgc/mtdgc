@@ -26,6 +26,7 @@ import { MAX_PROFILE_DISPLAY_NAME_LENGTH, MAX_PROFILE_EMAIL_LENGTH, MAX_PROFILE_
 import { isMissingJourneyColumnError, orderGiftBadge } from "@/lib/market-journeys";
 import { withUiTimeout } from "@/lib/ui-timeout";
 import { Gift } from "lucide-react";
+import { formatDateOrFallback } from "@/lib/datetime";
 
 export const Route = createFileRoute("/_authenticated/account")({
   head: () => ({
@@ -314,7 +315,7 @@ function AccountPage() {
                     <div className="min-w-0 flex-1">
                       <p className="break-words font-display text-sm font-medium underline-offset-2 hover:underline">{order.order_number}</p>
                       <p className="text-xs text-muted-foreground">
-                        {new Date(order.created_at).toLocaleDateString("en-GB")} · <span data-order-status-badge data-status-tone={orderStatusTone(order.status)} className={"inline-block rounded-full border px-2 py-0.5 font-display text-[10px] " + orderStatusToneClass(order.status)}>{orderStatusLabel(order.status)}</span>
+                        {formatDateOrFallback(order.created_at)} · <span data-order-status-badge data-status-tone={orderStatusTone(order.status)} className={"inline-block rounded-full border px-2 py-0.5 font-display text-[10px] " + orderStatusToneClass(order.status)}>{orderStatusLabel(order.status)}</span>
                       </p>
                       {gift && (
                         <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs" data-gift-badge>

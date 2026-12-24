@@ -7,6 +7,7 @@ import { BRAND_DESCRIPTION } from "@/lib/brand";
 import { SUPPORT_MESSAGE, WHATSAPP_DISPLAY, whatsappLink } from "@/lib/format";
 import { useLinkableGuides } from "@/lib/linkable-guides";
 import { dealsListed } from "@/lib/pricing";
+import { copyrightYear } from "@/lib/datetime";
 
 const GROUPS: { title: string; links: { to: string; label: string }[] }[] = [
   {
@@ -86,7 +87,7 @@ export function SiteFooter() {
         <PaymentsRow className="mt-8" />
 
         <div className="mt-6 flex flex-col gap-2 border-t border-border pt-5 text-xs text-muted-foreground md:flex-row md:items-center md:justify-between">
-          <p>© {new Date().getFullYear()} MTDGC, Matrix Digital Goods &amp; Commerce.</p>
+          <p>© {copyrightYear()} MTDGC, Matrix Digital Goods &amp; Commerce.</p>
           {whatsappLink() && (
             <a href={whatsappLink(SUPPORT_MESSAGE)!} target="_blank" rel="noopener noreferrer" aria-label={`WhatsApp support ${WHATSAPP_DISPLAY} (opens in a new tab)`} className="inline-flex min-h-11 items-center font-display font-medium text-foreground">
               WhatsApp support: {WHATSAPP_DISPLAY}

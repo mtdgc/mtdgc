@@ -14,6 +14,7 @@ import {
   validateQrImageFile,
 } from "@/lib/server-input-validation";
 import { isAdminRoleConfirmed } from "@/lib/admin-access";
+import { earliestTimestamp } from "@/lib/datetime";
 import { checkQrImageMagicBytes } from "@/lib/payment-proof-policy";
 import { customerText, nullableCustomerText } from "@/lib/customer-text";
 import { buildImportPlan, CSV_COLUMNS, MAX_IMPORT_BATCH_ROWS, type CsvColumn, type CurrentCatalog, type CurrentProduct, type ParsedRow } from "@/lib/catalog-csv";
@@ -154,7 +155,7 @@ export const getAdminOrderDashboard = createServerFn({ method: "POST" })
       rows.push(...page.map((order) => ({
         id: order.id, order_number: order.order_number, status: order.status, total_minor: order.total_minor, created_at: order.created_at,
         events: order.order_status_events ?? [],
-        verifiedAt: (order.payment_proofs ?? []).filter((proof) => proof.status === "verified" && proof.reviewed_at).map((proof) => proof.reviewed_at).filter((at): at is string => at !== null).sort()[0] ?? null,
+        verifiedAt: earliestTimestamp((order.payment_proofs ?? []).filter((proof) => proof.status === "verified" && proof.reviewed_at).map((proof) => proof.reviewed_at).filter((at): at is string => at !== null)),
         // Flag only actual saved player/zone/server fields, never infer risk from a product name.
         topUp: (order.order_items ?? []).some((item) => item.fields && typeof item.fields === "object" && !Array.isArray(item.fields) && Object.keys(item.fields).some((key) => /player|user.?id|zone|server|tag/i.test(key) && !key.startsWith("_"))),
       })));

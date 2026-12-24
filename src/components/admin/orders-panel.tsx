@@ -5,6 +5,7 @@ import { formatMoney } from "@/lib/format";
 import { getMarketJourneyMeta, inferOrderMarketJourney, MARKET_JOURNEY_LIST, type MarketJourney } from "@/lib/market-journeys";
 import { matchesOrderReferenceSearch } from "@/lib/admin-list-filters";
 import type { OrderRow } from "./panel-types";
+import { formatDateOrFallback } from "@/lib/datetime";
 
 type Props = {
   orders: OrderRow[];
@@ -90,7 +91,7 @@ export function OrdersPanel({ orders, orderQuery, setOrderQuery, onSelectOrder, 
                   className="min-h-11 rounded-md border border-input bg-card px-2 text-base"
                 />
                 <span>{formatMoney(o.total_minor, o.currency)}</span>
-                <span className="text-xs text-muted-foreground">{new Date(o.created_at).toLocaleDateString()}</span>
+                <span className="text-xs text-muted-foreground">{formatDateOrFallback(o.created_at)}</span>
               </li>
             );
           })}

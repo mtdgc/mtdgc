@@ -20,6 +20,7 @@ import {
 import { OrderNextStep } from "@/components/order-next-step";
 import { Gift, Package } from "lucide-react";
 import { orderGiftBadge } from "@/lib/market-journeys";
+import { formatDateOrFallback } from "@/lib/datetime";
 
 type Order = Awaited<ReturnType<typeof listMyOrders>>[number];
 
@@ -138,7 +139,7 @@ function OrdersPage() {
                     <div className="min-w-0 flex-1">
                       <p className="font-display font-medium">{order.orderNumber}</p>
                       <p className="text-xs text-muted-foreground">
-                        {new Date(order.createdAt).toLocaleDateString("en-GB")} · {formatMoney(order.totalMinor, order.currency)}
+                        {formatDateOrFallback(order.createdAt)} · {formatMoney(order.totalMinor, order.currency)}
                       </p>
                     </div>
                     <span data-order-status-badge data-status-tone={orderStatusTone(order.status)} className={"rounded border px-2 py-0.5 font-display text-[10px] uppercase tracking-[0.1em] " + orderStatusToneClass(order.status)}>

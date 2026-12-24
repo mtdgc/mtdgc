@@ -23,6 +23,7 @@ import { customerFailureMessage } from "@/lib/offline-errors";
 import { breadcrumbLd, pageLd, canonicalLinks } from "@/lib/seo";
 import { inferOrderMarketJourney, type MarketJourney } from "@/lib/market-journeys";
 import { ORDER_RECEIPT_SUMMARY, ORDER_TRACKING_TIMELINE, REFUND_NO_CREDENTIALS } from "@/lib/trust-copy";
+import { formatDateOrFallback } from "@/lib/datetime";
 
 export const Route = createFileRoute("/track-order")({
   validateSearch: (search: Record<string, unknown>): { order?: string } =>
@@ -252,7 +253,7 @@ function TrackOrderPage() {
           <section role="status" className="mt-8 rounded-lg border border-input bg-card p-4 md:max-w-xl">
             <h2 className="font-display text-lg font-medium">Order {found.orderNumber}</h2>
             <p className="text-xs text-muted-foreground">
-              Placed {new Date(found.createdAt).toLocaleDateString("en-GB")} · {formatMoney(found.totalMinor, found.currency)} · Status: <span data-order-status-badge data-status-tone={orderStatusTone(found.status)} className={"inline-block rounded-full border px-2 py-0.5 font-display text-[11px] " + orderStatusToneClass(found.status)}>{orderStatusLabel(found.status)}</span>
+              Placed {formatDateOrFallback(found.createdAt)} · {formatMoney(found.totalMinor, found.currency)} · Status: <span data-order-status-badge data-status-tone={orderStatusTone(found.status)} className={"inline-block rounded-full border px-2 py-0.5 font-display text-[11px] " + orderStatusToneClass(found.status)}>{orderStatusLabel(found.status)}</span>
             </p>
             <OrderNextStep status={found.status} currency={found.currency} />
             {(found.marketJourney ?? inferOrderMarketJourney({ currency: found.currency })) === "au_to_np_gift" && found.recipientName && (

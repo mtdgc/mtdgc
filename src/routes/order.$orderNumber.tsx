@@ -30,6 +30,7 @@ import {
   validateOrderUnlockContact,
   type OrderPageState,
 } from "@/lib/order-unlock-form";
+import { formatDateTimeOrFallback } from "@/lib/datetime";
 
 export const Route = createFileRoute("/order/$orderNumber")({
   head: ({ params }) => ({
@@ -296,7 +297,7 @@ function OrderPage() {
               </span>
             </div>
             <OrderNextStep status={order.status} currency={order.currency} />
-            <p className="mt-1 text-muted-foreground">Placed {new Date(order.createdAt).toLocaleString("en-NP")}</p>
+            <p className="mt-1 text-muted-foreground">Placed {formatDateTimeOrFallback(order.createdAt)}</p>
             {(order.marketJourney ?? inferOrderMarketJourney({ currency: order.currency })) === "au_to_np_gift" && (order.recipientName || order.recipientContact) && (
               <div className="mt-3 rounded-lg border border-border bg-background/60 p-3 text-xs">
                 <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground">Nepal gift recipient</p>

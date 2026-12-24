@@ -4,6 +4,7 @@ import { getMarketJourneyMeta, inferOrderMarketJourney, type MarketJourney } fro
 import { findUnsafeCustomerRequirement, UNSAFE_CUSTOMER_REQUIREMENT_MESSAGE } from "@/lib/supplier-safety";
 import { RAW_TEXT_SLACK, sanitizeCustomerText } from "@/lib/customer-text";
 import { MAX_DISPUTE_REFUND_AMOUNT } from "@/lib/server-input-validation";
+import { DATE_UNAVAILABLE, latestTimestamp, parseTimestampMs } from "@/lib/datetime";
 
 export const DISPUTE_TYPES = [
   "refund_request",
@@ -73,9 +74,9 @@ function findEventTime(
   const set = new Set(statuses);
   const matching = events
     .filter((event) => set.has(event.status) && typeof event.at === "string" && event.at.trim().length > 0)
-    .map((event) => event.at)
-    .sort();
-  return matching[matching.length - 1] ?? null;
+    .map((event) => event.at);
+  // Chronological, not lexicographic: offsets such as "+05:45" and "Z" do not sort as text.
+  return latestTimestamp(matching);
 }
 
 /**
@@ -429,11 +430,11 @@ function resolveReceiptPaymentMethod(currency?: string | null, explicit?: string
 }
 
 function formatReceiptDate(createdAt: string): string {
-  const parsed = new Date(createdAt);
-  if (Number.isNaN(parsed.getTime())) {
-    return sanitizeReceiptLine(createdAt);
+  const ms = parseTimestampMs(createdAt);
+  if (ms === null) {
+    return DATE_UNAVAILABLE;
   }
-  return parsed.toISOString().replace("T", " ").slice(0, 16) + " UTC";
+  return new Date(ms).toISOString().replace("T", " ").slice(0, 16) + " UTC";
 }
 
 /**

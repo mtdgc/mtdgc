@@ -1,4 +1,5 @@
 import { isSupportedOrderReference, normalizeOrderReference } from "@/lib/order-reference";
+import { formatDateTime, latestTimestamp } from "@/lib/datetime";
 export function formatNpr(minor: number): string {
   return `Rs ${(minor / 100).toLocaleString("en-NP", { maximumFractionDigits: 0 })}`;
 }
@@ -265,7 +266,7 @@ export function orderStatusToneClass(status: string): string {
 export function stepTime(stepIndex: number, events: Array<{ status: string; at: string }>): string | null {
   const step = ORDER_STEPS[stepIndex];
   if (!step) return null;
-  const times = events.filter((e) => step.statuses.includes(e.status)).map((e) => e.at).sort();
-  const last = times[times.length - 1];
-  return last ? new Date(last).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" }) : null;
+  const times = events.filter((e) => step.statuses.includes(e.status)).map((e) => e.at);
+  const last = latestTimestamp(times);
+  return last ? formatDateTime(last) : null;
 }

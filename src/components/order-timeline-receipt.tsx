@@ -11,6 +11,7 @@ import {
 } from "@/lib/order-tracking";
 import type { MarketJourney } from "@/lib/market-journeys";
 import { COPY_FAILURE_MESSAGE, COPY_SUCCESS_MESSAGE, copyTextSafely } from "@/lib/safe-clipboard";
+import { formatDateTime } from "@/lib/datetime";
 
 export interface OrderTimelineReceiptOrder {
   orderNumber: string;
@@ -41,9 +42,7 @@ function stepBadgeClass(state: TimelineStepState): string {
 
 function formatStepTimestamp(at: string | null): string | null {
   if (!at) return null;
-  const parsed = new Date(at);
-  if (Number.isNaN(parsed.getTime())) return null;
-  return parsed.toLocaleString("en-NP", { dateStyle: "medium", timeStyle: "short" });
+  return formatDateTime(at);
 }
 
 export function OrderTimelineReceipt({ order }: { order: OrderTimelineReceiptOrder }) {

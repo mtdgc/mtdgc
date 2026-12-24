@@ -1,3 +1,4 @@
+import { earliestTimestamp } from "@/lib/datetime";
 export type DashboardOrder = {
   id: string;
   order_number: string;
@@ -49,7 +50,7 @@ export function dashboardMetrics(orders: DashboardOrder[]) {
   const failedAfterVerification = verifiedOrders.filter((order) => order.status === "failed" && order.events.some((event) => event.status === "failed" && Date.parse(event.created_at) >= Date.parse(order.verifiedAt ?? "")));
   const verificationDurations = verifiedOrders.map((order) => Date.parse(order.verifiedAt ?? "") - Date.parse(order.created_at));
   const deliveryDurations = verifiedOrders.flatMap((order) => {
-    const at = order.events.filter((event) => delivered.has(event.status) && Date.parse(event.created_at) >= Date.parse(order.verifiedAt ?? "")).map((event) => event.created_at).sort()[0];
+    const at = earliestTimestamp(order.events.filter((event) => delivered.has(event.status) && Date.parse(event.created_at) >= Date.parse(order.verifiedAt ?? "")).map((event) => event.created_at));
     return at ? [Date.parse(at) - Date.parse(order.verifiedAt ?? "")] : [];
   });
   return {
