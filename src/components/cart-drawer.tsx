@@ -11,6 +11,10 @@ import { MixedCartRecovery } from "@/components/mixed-cart-recovery";
 import { GIFT_CARD_PRICE_DISCLOSURE, isGiftCardCategory } from "@/lib/gift-card-pricing";
 import { cartRemoveFocusTarget, focusAfterCartRemove } from "@/lib/cart-remove-focus";
 
+/** Tab stops inside the cart drawer (links, enabled buttons and fields, and explicit tabindex targets). */
+const DRAWER_FOCUSABLE =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
 export function CartDrawer() {
   const { lines, count, subtotalMinor, drawerOpen, setDrawerOpen, setQuantity, remove } = useCart();
   if (!drawerOpen) return null;
@@ -33,18 +37,33 @@ function OpenCartDrawer() {
   useEffect(() => {
     returnFocusRef.current = document.activeElement as HTMLElement | null;
     const dialog = dialogRef.current;
-    dialog?.focus();
+    // Focus the first control (Close cart) rather than the dialog container, so the first Shift+Tab
+    // starts from a known point inside the trap instead of stepping backwards out of the drawer.
+    const firstControl = dialog?.querySelector<HTMLElement>(DRAWER_FOCUSABLE);
+    (firstControl ?? dialog)?.focus();
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") setDrawerOpen(false);
       if (event.key !== "Tab" || !dialog) return;
-      const focusable = Array.from(dialog.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), input:not([disabled])'));
+      const focusable = Array.from(dialog.querySelectorAll<HTMLElement>(DRAWER_FOCUSABLE));
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
-      if (!first || !last) return;
-      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
-      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+      if (!first || !last) { event.preventDefault(); dialog.focus(); return; }
+      const active = document.activeElement;
+      // Focus on the dialog container itself, or anywhere outside the drawer, is pulled back inside.
+      if (active === dialog || !active || !dialog.contains(active)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+        return;
+      }
+      if (event.shiftKey && active === first) { event.preventDefault(); last.focus(); }
+      else if (!event.shiftKey && active === last) { event.preventDefault(); first.focus(); }
     };
     document.addEventListener("keydown", onKey);
+    // Keep keyboard and screen-reader focus inside the modal drawer: make the rest of the page inert while it is open.
+    const background = Array.from(document.body.children).filter(
+      (child): child is HTMLElement => child instanceof HTMLElement && !child.contains(dialog) && !child.hasAttribute("inert"),
+    );
+    for (const child of background) child.setAttribute("inert", "");
     // Lock background scrolling while the cart is open (wheel, touch and keyboard), then restore it on close
     // or when a link inside the drawer navigates away and the drawer unmounts.
     const body = document.body;
@@ -60,6 +79,7 @@ function OpenCartDrawer() {
       document.removeEventListener("keydown", onKey);
       body.style.overflow = previousOverflow;
       body.style.paddingRight = previousPaddingRight;
+      for (const child of background) child.removeAttribute("inert");
       returnFocusRef.current?.focus();
     };
   }, [setDrawerOpen]);

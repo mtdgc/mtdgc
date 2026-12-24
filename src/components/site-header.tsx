@@ -28,6 +28,10 @@ const NAV = [
 
 const NOTICES = headerNotices(isPayIdEnabled());
 
+// The router treats a link with no search as active on every /catalog?... view, which marked "Full catalog"
+// as the current page alongside the selected category. Match the search exactly for this link.
+const FULL_CATALOG_ACTIVE = { exact: true } as const;
+
 // WCAG 2.2.2: the rotating notice can be paused, pauses on hover or focus, and never rotates with reduced motion.
 function Notices() {
   const [index, setIndex] = useState(0);
@@ -207,7 +211,7 @@ export function SiteHeader() {
                 {label}
               </Link>
             ))}
-            <Link to="/catalog" className="ml-auto inline-flex items-center gap-1.5 font-mono text-xs uppercase tracking-[0.12em] text-primary hover:underline">
+            <Link to="/catalog" activeOptions={FULL_CATALOG_ACTIVE} className="ml-auto inline-flex items-center gap-1.5 font-mono text-xs uppercase tracking-[0.12em] text-primary hover:underline">
               <LayoutGrid className="size-3.5" aria-hidden="true" /> Full catalog
             </Link>
           </div>
@@ -241,7 +245,7 @@ export function SiteHeader() {
                 </li>
               ))}
               <li>
-                <Link to="/catalog" onClick={() => setMenuOpen(false)} className="flex min-h-11 items-center gap-3 rounded-lg px-2 font-display text-[15px] hover:bg-secondary">
+                <Link to="/catalog" activeOptions={FULL_CATALOG_ACTIVE} onClick={() => setMenuOpen(false)} className="flex min-h-11 items-center gap-3 rounded-lg px-2 font-display text-[15px] hover:bg-secondary">
                   <span className="grid size-8 place-items-center rounded-lg border border-border bg-card text-primary"><LayoutGrid className="size-4" /></span>
                   Full catalog
                 </Link>
