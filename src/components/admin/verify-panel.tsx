@@ -1,9 +1,12 @@
 import { useServerFn } from "@tanstack/react-start";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
+import { AdminLoadError } from "@/components/admin/admin-load-error";
+import { useAdminRetry, useFocusHeadingAfterRetry } from "@/components/admin/admin-retry";
 import { Button } from "@/components/ui/button";
 import { getPaymentProofUrl, listPaymentsToVerify, reviewPayment } from "@/lib/admin.functions";
 import { formatMoney } from "@/lib/format";
+import { adminSafeErrorMessage } from "@/lib/admin-safe-errors";
 import { DUPLICATE_REFERENCE_ERROR } from "@/lib/payment-verification";
 
 type Row = {
@@ -25,13 +28,23 @@ export function VerifyPanel() {
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [askNew, setAskNew] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const retry = useAdminRetry();
+  useFocusHeadingAfterRetry(retry.outcome, headingRef);
 
-  const load = useCallback(async () => {
-    setError("");
+  // Returns true when the list loaded. A previous load error stays visible until a load succeeds, so the
+  // error banner and its Retry button stay mounted while retrying.
+  const load = useCallback(async (): Promise<boolean> => {
     try {
       setRows((await listFn()) as Row[]);
+      setError("");
+      setLoadFailed(false);
+      return true;
     } catch {
-      setError("Could not load payments to verify.");
+      setError("Could not load payments to verify. Please try again.");
+      setLoadFailed(true);
+      return false;
     }
   }, [listFn]);
 
@@ -56,11 +69,12 @@ export function VerifyPanel() {
     }
     setBusy(proofId);
     setError("");
+    setLoadFailed(false);
     try {
       await reviewFn({ data: { proofId, decision, note: note || undefined, askNewProof: !!askNew[proofId] } });
       await load();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not save the decision.");
+      setError(adminSafeErrorMessage(e, "Could not save the decision. Please try again."));
     } finally {
       setBusy(null);
     }
@@ -68,10 +82,12 @@ export function VerifyPanel() {
 
   return (
     <section aria-labelledby="verify-title">
-      <h2 id="verify-title" className="font-display text-lg font-medium">Payments to verify</h2>
-      {error && <p role="alert" className="mt-2 text-sm text-destructive">{error}</p>}
+      <h2 ref={headingRef} tabIndex={-1} id="verify-title" className="font-display text-lg font-medium focus:outline-none">Payments to verify</h2>
+      {error && (loadFailed ? (
+        <AdminLoadError message={error} retrying={retry.retrying} retryStatus={retry.status} onRetry={() => void retry.run(load)} statusId="admin-verify-retry-status" className="mt-2" />
+      ) : <p role="alert" className="mt-2 text-sm text-destructive">{error}</p>)}
       {rows === null ? (
-        <p className="mt-3 text-sm text-muted-foreground">Loading payments.</p>
+        !loadFailed && <p role="status" className="mt-3 text-sm text-muted-foreground">Loading payments.</p>
       ) : rows.length === 0 ? (
         <p className="mt-3 text-sm text-muted-foreground">No payments are waiting for verification.</p>
       ) : (

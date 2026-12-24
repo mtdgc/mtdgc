@@ -1,6 +1,8 @@
 import { useServerFn } from "@tanstack/react-start";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { AdminLoadError } from "@/components/admin/admin-load-error";
+import { useAdminRetry, useFocusHeadingAfterRetry } from "@/components/admin/admin-retry";
 import { Button } from "@/components/ui/button";
 import {
   ADMIN_AUDIT_ENTITY_TYPES,
@@ -76,18 +78,20 @@ export function AuditLogPanel() {
   const [searchInput, setSearchInput] = useState("");
   const [appliedQuery, setAppliedQuery] = useState("");
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const retry = useAdminRetry();
+  useFocusHeadingAfterRetry(retry.outcome, headingRef);
   // Ignore responses from requests that a newer filter, search, or refresh has replaced.
   const requestSeq = useRef(0);
 
   const fetchLogs = useCallback(
-    async (offset: number, append: boolean) => {
+    async (offset: number, append: boolean): Promise<boolean> => {
       const seq = ++requestSeq.current;
       if (append) setLoadingMore(true);
       else {
         setLoading(true);
         setLoadingMore(false);
       }
-      setError("");
       try {
         const res = await listLogsFn({
           data: {
@@ -97,13 +101,16 @@ export function AuditLogPanel() {
             query: appliedQuery || undefined,
           },
         });
-        if (seq !== requestSeq.current) return;
+        if (seq !== requestSeq.current) return false;
         setTableReady(res.tableReady);
         setTotal(res.total);
         setEntries((prev) => (append ? mergeAuditLogPages(prev, res.entries) : res.entries));
+        setError("");
+        return true;
       } catch {
-        if (seq !== requestSeq.current) return;
-        setError("Could not load admin audit logs. Refresh to try again.");
+        if (seq !== requestSeq.current) return false;
+        setError("Could not load admin audit logs. Please try again.");
+        return false;
       } finally {
         if (seq === requestSeq.current) {
           setLoading(false);
@@ -141,7 +148,7 @@ export function AuditLogPanel() {
     <section aria-labelledby="audit-log-heading" className="min-w-0">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
-          <h2 id="audit-log-heading" className="font-display text-lg font-medium">
+          <h2 ref={headingRef} tabIndex={-1} id="audit-log-heading" className="font-display text-lg font-medium focus:outline-none">
             Audit log
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -224,9 +231,7 @@ export function AuditLogPanel() {
       )}
 
       {error && (
-        <p role="alert" className="mt-4 text-sm text-destructive">
-          {error}
-        </p>
+        <AdminLoadError message={error} retrying={retry.retrying} retryStatus={retry.status} onRetry={() => void retry.run(() => fetchLogs(0, false))} statusId="admin-audit-retry-status" />
       )}
 
       {!loading && !tableReady && (
@@ -240,7 +245,7 @@ export function AuditLogPanel() {
       )}
 
       {loading && (
-        <p className="mt-4 text-sm text-muted-foreground">Loading audit log entries.</p>
+        <p role="status" className="mt-4 text-sm text-muted-foreground">Loading audit log entries.</p>
       )}
 
       {!loading && tableReady && !error && entries.length === 0 && (
@@ -305,7 +310,7 @@ export function AuditLogPanel() {
                         type="button"
                         variant="outline"
                         size="sm"
-                        className="min-h-9 text-xs"
+                        className="min-h-11 text-xs"
                         aria-expanded={expanded}
                         onClick={() => toggleExpanded(entry.id)}
                       >

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { saveProduct } from "@/lib/admin.functions";
+import { adminSafeErrorMessage } from "@/lib/admin-safe-errors";
 import { publicDeliveryMethod, publicDeliveryTime } from "@/lib/format";
 import { MAIN_STATUSES, OTHER_STATUSES, STATUS_HELP, isProductStatus, slugify, splitList, statusLabel, validateProductFields as validate, withProductDefaults as withDefaults, productPayload, type ProductFields } from "@/lib/product-admin-form";
 import { publicationBlockReason } from "@/lib/publication-check";
@@ -103,7 +104,7 @@ export function ProductForm({ productId, onSaved, onCancel }: { productId?: stri
       setMessage(productId ? "Product saved." : "Product created. You can now add its options and prices.");
       onSaved(result?.id);
     } catch (err) {
-      setMessage(err instanceof Error ? err.message : "Could not save the product.");
+      setMessage(adminSafeErrorMessage(err, "Could not save the product. Please try again."));
     } finally {
       setSaving(false);
     }

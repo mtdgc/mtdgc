@@ -1,14 +1,18 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { AdminLoadError } from "@/components/admin/admin-load-error";
+import { useFocusHeadingAfterRetry, type AdminRetryOutcome } from "@/components/admin/admin-retry";
 import { Button } from "@/components/ui/button";
 import { orderStatusLabel } from "@/lib/format";
 import { matchesOrderReferenceSearch } from "@/lib/admin-list-filters";
 import { DASHBOARD_FILTERS, dashboardMetrics, matchesDashboardFilter, sortFulfilmentQueue, type DashboardFilter, type DashboardOrder } from "@/lib/order-dashboard";
 
-type Props = { orders: DashboardOrder[] | null; error: string; days: 0 | 7 | 30 | 90; onPeriodChange: (days: 0 | 7 | 30 | 90) => void; onSelectOrder: (id: string) => void };
+type Props = { orders: DashboardOrder[] | null; error: string; days: 0 | 7 | 30 | 90; onPeriodChange: (days: 0 | 7 | 30 | 90) => void; onSelectOrder: (id: string) => void; onRetry: () => void; retrying: boolean; retryStatus: string; retryOutcome: AdminRetryOutcome };
 const rate = (value: number | null) => value === null ? "Not enough data" : `${value.toFixed(1)}%`;
 const duration = (value: number | null) => value === null ? "Not enough data" : `${Math.round(value / 60000)} minutes`;
 
-export function OrderDashboardPanel({ orders, error, days, onPeriodChange, onSelectOrder }: Props) {
+export function OrderDashboardPanel({ orders, error, days, onPeriodChange, onSelectOrder, onRetry, retrying, retryStatus, retryOutcome }: Props) {
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  useFocusHeadingAfterRetry(retryOutcome, headingRef);
   const [filter, setFilter] = useState<DashboardFilter>("All");
   const [query, setQuery] = useState("");
   const [queue, setQueue] = useState(false);
@@ -17,14 +21,14 @@ export function OrderDashboardPanel({ orders, error, days, onPeriodChange, onSel
   const visible = candidates.filter((order) => matchesDashboardFilter(order, filter) && matchesOrderReferenceSearch(order.order_number, query));
   return <section className="mt-6 min-w-0" aria-labelledby="order-dashboard-title">
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <h2 id="order-dashboard-title" className="font-display text-lg font-medium">Order dashboard</h2>
+      <h2 ref={headingRef} tabIndex={-1} id="order-dashboard-title" className="font-display text-lg font-medium focus:outline-none">Order dashboard</h2>
       <label className="flex min-h-11 items-center gap-2 text-sm">Created in
         <select aria-label="Order reporting period" value={days} onChange={(event) => { const value = Number(event.target.value); if (value === 0 || value === 7 || value === 30 || value === 90) onPeriodChange(value); }} className="min-h-11 rounded-md border border-input bg-card px-3 text-base">
           <option value={7}>Last 7 days</option><option value={30}>Last 30 days</option><option value={90}>Last 90 days</option><option value={0}>All time</option>
         </select>
       </label>
     </div>
-    {error ? <p role="alert" className="mt-3 text-sm text-destructive">{error}</p> : orders === null ? <p role="status" className="mt-3 text-sm text-muted-foreground">Loading order dashboard.</p> : <>
+    {error ? <AdminLoadError message={error} retrying={retrying} retryStatus={retryStatus} onRetry={onRetry} statusId="admin-dashboard-retry-status" className="mt-3" /> : orders === null ? <p role="status" className="mt-3 text-sm text-muted-foreground">Loading order dashboard.</p> : <>
       <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
         {DASHBOARD_FILTERS.filter((item) => item !== "All").map((item) => <Button key={item} variant={filter === item ? "primary" : "outline"} disabled={item === "Overdue"} aria-pressed={filter === item} onClick={() => setFilter(item)} className="h-auto min-h-16 min-w-0 flex-col whitespace-normal py-3 text-center"><span>{item}</span><span className="font-display text-xl">{item === "Overdue" ? "Not set" : orders.filter((order) => matchesDashboardFilter(order, item)).length}</span></Button>)}
       </div>
@@ -43,7 +47,7 @@ export function OrderDashboardPanel({ orders, error, days, onPeriodChange, onSel
       <p role="status" className="mt-2 text-sm text-muted-foreground">{visible.length} matching orders</p>
       {visible.length === 0 ? <p className="mt-3 text-sm text-muted-foreground">No orders match this period and filter.</p> : <>
         <ul className="mt-3 divide-y divide-border md:hidden">{visible.map((order) => <li key={order.id} className="py-3"><Button variant="ghost" className="min-h-11 max-w-full break-all whitespace-normal text-left" onClick={() => onSelectOrder(order.id)}>{order.order_number}</Button><p className="text-sm">{orderStatusLabel(order.status)}</p><time className="text-xs text-muted-foreground" dateTime={order.created_at}>{new Date(order.created_at).toLocaleString()}</time>{order.topUp && <p className="mt-1 text-sm text-warn">Player details: check before irreversible fulfilment.</p>}</li>)}</ul>
-        <table className="mt-3 hidden w-full table-fixed text-left text-sm md:table"><thead><tr className="border-b border-border"><th className="py-3">Order</th><th>Status</th><th>Created</th><th>Risk check</th></tr></thead><tbody>{visible.map((order) => <tr key={order.id} className="border-b border-border"><td className="py-2"><Button variant="ghost" className="min-h-11 max-w-full break-all whitespace-normal text-left" onClick={() => onSelectOrder(order.id)}>{order.order_number}</Button></td><td>{orderStatusLabel(order.status)}</td><td>{new Date(order.created_at).toLocaleString()}</td><td>{order.topUp ? <span className="text-warn">Check player details</span> : "Not stated"}</td></tr>)}</tbody></table>
+        <div className="max-w-full overflow-x-auto"><table className="mt-3 hidden w-full table-fixed text-left text-sm md:table"><thead><tr className="border-b border-border"><th className="py-3">Order</th><th>Status</th><th>Created</th><th>Risk check</th></tr></thead><tbody>{visible.map((order) => <tr key={order.id} className="border-b border-border"><td className="py-2"><Button variant="ghost" className="min-h-11 max-w-full break-all whitespace-normal text-left" onClick={() => onSelectOrder(order.id)}>{order.order_number}</Button></td><td>{orderStatusLabel(order.status)}</td><td>{new Date(order.created_at).toLocaleString()}</td><td>{order.topUp ? <span className="text-warn">Check player details</span> : "Not stated"}</td></tr>)}</tbody></table></div>
       </>}
     </>}
   </section>;

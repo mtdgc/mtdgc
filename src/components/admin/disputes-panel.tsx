@@ -1,7 +1,9 @@
 import { useServerFn } from "@tanstack/react-start";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
+import { AdminLoadError } from "@/components/admin/admin-load-error";
+import { useAdminRetry, useFocusHeadingAfterRetry } from "@/components/admin/admin-retry";
 import { Button } from "@/components/ui/button";
 import {
   createOrderDispute as createOrderDisputeServer,
@@ -11,6 +13,7 @@ import {
   type OrderDisputeRow,
 } from "@/lib/admin.functions";
 import { filterDisputesByStatus } from "@/lib/admin-list-filters";
+import { adminSafeErrorMessage } from "@/lib/admin-safe-errors";
 import { formatMoney } from "@/lib/format";
 import {
   DISPUTE_CURRENCIES,
@@ -88,6 +91,9 @@ export function DisputesPanel({ initialData }: { initialData?: DisputesPanelInit
   const [loading, setLoading] = useState(!initialData);
   const [error, setError] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const retry = useAdminRetry();
+  useFocusHeadingAfterRetry(retry.outcome, headingRef);
 
   const [newForm, setNewForm] = useState<NewDisputeFormState>(EMPTY_NEW_FORM);
   const [newFormError, setNewFormError] = useState("");
@@ -97,16 +103,20 @@ export function DisputesPanel({ initialData }: { initialData?: DisputesPanelInit
   const [editError, setEditError] = useState("");
   const [savingEdit, setSavingEdit] = useState(false);
 
-  const loadDisputes = useCallback(async () => {
+  // Returns true when the disputes loaded. A previous load error stays visible until a load succeeds,
+  // so the error banner and its Retry button stay mounted while retrying.
+  const loadDisputes = useCallback(async (): Promise<boolean> => {
     setLoading(true);
-    setError("");
     try {
       const res = await listDisputesFn({ data: {} });
       setTableReady(res.tableReady);
       setDisputes(res.disputes);
       setOrders(res.orders);
+      setError("");
+      return true;
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load disputes.");
+      setError(adminSafeErrorMessage(err, "Could not load disputes. Please try again."));
+      return false;
     } finally {
       setLoading(false);
     }
@@ -162,7 +172,7 @@ export function DisputesPanel({ initialData }: { initialData?: DisputesPanelInit
       setNewForm(EMPTY_NEW_FORM);
       toast.success("Dispute recorded.");
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "Could not record dispute.";
+      const msg = adminSafeErrorMessage(err, "Could not record dispute. Please try again.");
       setNewFormError(msg);
       toast.error(msg);
     } finally {
@@ -229,7 +239,7 @@ export function DisputesPanel({ initialData }: { initialData?: DisputesPanelInit
       setEditing(null);
       toast.success("Dispute updated.");
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "Could not update dispute.";
+      const msg = adminSafeErrorMessage(err, "Could not update dispute. Please try again.");
       setEditError(msg);
       toast.error(msg);
     } finally {
@@ -241,7 +251,7 @@ export function DisputesPanel({ initialData }: { initialData?: DisputesPanelInit
     <section aria-labelledby="disputes-heading" className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h2 id="disputes-heading" className="font-display text-xl font-medium">
+          <h2 ref={headingRef} tabIndex={-1} id="disputes-heading" className="font-display text-xl font-medium focus:outline-none">
             Disputes &amp; refunds
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -270,9 +280,7 @@ export function DisputesPanel({ initialData }: { initialData?: DisputesPanelInit
       )}
 
       {error && (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
-        </p>
+        <AdminLoadError message={error} retrying={retry.retrying} retryStatus={retry.status} onRetry={() => void retry.run(loadDisputes)} statusId="admin-disputes-retry-status" className="" />
       )}
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -426,7 +434,7 @@ export function DisputesPanel({ initialData }: { initialData?: DisputesPanelInit
               type="button"
               size="sm"
               variant={statusFilter === status ? "primary" : "outline"}
-              className="min-h-10 text-xs"
+              className="min-h-11 text-xs"
               onClick={() => setStatusFilter(status)}
             >
               {status === "all" ? "All" : DISPUTE_STATUS_LABELS[status]}
@@ -435,7 +443,7 @@ export function DisputesPanel({ initialData }: { initialData?: DisputesPanelInit
         </div>
 
         {loading ? (
-          <p className="text-sm text-muted-foreground">Loading disputes...</p>
+          <p role="status" className="text-sm text-muted-foreground">Loading disputes...</p>
         ) : filteredDisputes.length === 0 ? (
           <p className="rounded-xl border border-border bg-card p-4 text-sm text-muted-foreground">
             {disputes.length === 0 && statusFilter === "all"

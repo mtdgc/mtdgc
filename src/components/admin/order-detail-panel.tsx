@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
+import { FocusSafeRetryButton, RetryStatus } from "@/components/focus-safe-retry";
+import { adminSafeErrorMessage } from "@/lib/admin-safe-errors";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
@@ -27,15 +29,25 @@ export function OrderDetailPanel({ orderId, onClose, onUpdated }: { orderId: str
   const [order, setOrder] = useState<Detail | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [retrying, setRetrying] = useState(false);
+  const [retryStatus, setRetryStatus] = useState("");
+  const titleWrapRef = useRef<HTMLDivElement>(null);
+  const retryingRef = useRef(false);
   const [proofUrl, setProofUrl] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const saveStatus = useServerFn(updateOrderStatus);
   const saveNote = useServerFn(addOrderNote);
   const getProof = useServerFn(getPaymentProofUrl);
-  const load = useCallback(async () => {
-    if (!orderId) return;
-    setLoading(true); setError(""); setProofUrl(""); setOrder(null);
+  // Returns true when the order loaded. During a retry the load error stays mounted so keyboard focus
+  // stays on Retry if the retry fails again.
+  const load = useCallback(async (options?: { retry?: boolean }): Promise<boolean> => {
+    if (!orderId) return false;
+    const retry = Boolean(options?.retry);
+    if (retry) setRetrying(true);
+    else { setLoading(true); setError(""); setLoadFailed(false); }
+    setProofUrl(""); setOrder(null);
     try {
       const baseSelect = "id, order_number, status, currency, total_minor, guest_email, guest_phone, customer_details, order_items(id, product_name, variant_name, quantity, line_total_minor, fields), order_status_events(id, status, note, created_at)";
       let result = await supabase.from("orders").select(`market_journey, recipient_name, recipient_contact, gift_note, ${baseSelect}`).eq("id", orderId).maybeSingle();
@@ -47,16 +59,30 @@ export function OrderDetailPanel({ orderId, onClose, onUpdated }: { orderId: str
       const proof = await supabase.from("payment_proofs").select("id").eq("order_id", orderId).order("created_at", { ascending: false }).limit(1).maybeSingle();
       if (proof.error) throw proof.error;
       if (proof.data) setProofUrl((await getProof({ data: { proofId: proof.data.id } })).url);
-    } catch { setError("Could not load this order. Please try again."); }
-    finally { setLoading(false); }
+      setError(""); setLoadFailed(false);
+      return true;
+    } catch {
+      setError("Could not load this order. Please try again."); setLoadFailed(true);
+      return false;
+    }
+    finally { setLoading(false); setRetrying(false); }
   }, [orderId, getProof]);
+  const retryLoad = async () => {
+    if (retryingRef.current) return;
+    retryingRef.current = true;
+    setRetryStatus("Retrying.");
+    const ok = await load({ retry: true });
+    retryingRef.current = false;
+    setRetryStatus(ok ? "" : "This order still could not be loaded. Please try again.");
+    if (ok) requestAnimationFrame(() => titleWrapRef.current?.querySelector<HTMLElement>("h2")?.focus());
+  };
   useEffect(() => { setNote(""); void load(); }, [load]);
 
   return <Sheet open={Boolean(orderId)} onOpenChange={(open) => { if (!open) onClose(); }}>
     <SheetContent className="w-full overflow-y-auto pb-28 font-body sm:w-full sm:max-w-xl [&>button]:min-h-11 [&>button]:min-w-11">
-      <SheetTitle className="pr-12 font-display">{order?.order_number ?? "Order details"}</SheetTitle>
+      <div ref={titleWrapRef}><SheetTitle tabIndex={-1} className="pr-12 font-display focus:outline-none">{order?.order_number ?? "Order details"}</SheetTitle></div>
       <SheetDescription>Contact, delivery details and payment history.</SheetDescription>
-      {loading ? <div aria-label="Loading order" className="mt-6 space-y-4"><Skeleton className="h-24 w-full" /><Skeleton className="h-48 w-full" /><Skeleton className="h-32 w-full" /></div> : error ? <div className="mt-6"><p role="alert" className="text-destructive">{error}</p><Button className="mt-3 min-h-11" onClick={() => void load()}>Retry</Button></div> : !order ? <p className="mt-6">This order is not available.</p> : <div className="mt-6 space-y-6 text-sm">
+      {loading ? <div role="status" aria-label="Loading order" className="mt-6 space-y-4"><Skeleton className="h-24 w-full" /><Skeleton className="h-48 w-full" /><Skeleton className="h-32 w-full" /></div> : error ? <div className="mt-6"><p role="alert" className="text-destructive">{error}</p>{loadFailed && <><FocusSafeRetryButton retrying={retrying} onRetry={() => void retryLoad()} statusId="admin-order-detail-retry-status" className="mt-3" /><RetryStatus id="admin-order-detail-retry-status" message={retryStatus} /></>}</div> : !order ? <p className="mt-6">This order is not available.</p> : <div className="mt-6 space-y-6 text-sm">
         <section>
           <h2 className="font-display font-medium">Market journey</h2>
           <p className="mt-2"><span className="inline-block rounded-full border border-border bg-secondary/70 px-2.5 py-0.5 font-mono text-[11px] uppercase tracking-[0.06em]">{getMarketJourneyMeta(inferOrderMarketJourney(order)).shortBadge}</span></p>
@@ -178,7 +204,7 @@ export function OrderDetailPanel({ orderId, onClose, onUpdated }: { orderId: str
           if (!status) return;
           setBusy(true); setError("");
           try { await saveStatus({ data: { id: order.id, status } }); onUpdated(order.id, status); await load(); }
-          catch (error) { setError(error instanceof Error ? error.message : "Could not save the status. Please try again."); } finally { setBusy(false); }
+          catch (error) { setError(adminSafeErrorMessage(error, "Could not save the status. Please try again.")); setLoadFailed(false); } finally { setBusy(false); }
         }} /></div>{getAllowedNextOrderStatuses(order.status).length > 0 && <p className="mt-2 text-xs text-muted-foreground">Only statuses this order can move to next are listed. Payment verification is done in Payments.</p>}</section>
         <section><h2 className="font-display font-medium">History and notes</h2>{order.order_status_events.length ? <ol className="mt-2 space-y-3">{[...order.order_status_events].sort((a, b) => a.created_at.localeCompare(b.created_at)).map((event) => <li key={event.id}><p className="capitalize">{event.status.replaceAll("_", " ")}</p><time className="text-muted-foreground" dateTime={event.created_at}>{new Date(event.created_at).toLocaleString()}</time>{event.note && <p className="mt-1 break-words">{event.note}</p>}</li>)}</ol> : <p className="mt-2 text-muted-foreground">No history is recorded.</p>}
           <form className="mt-4" onSubmit={async (event) => { event.preventDefault(); if (!note.trim() || busy) return; setBusy(true); try { await saveNote({ data: { id: order.id, status: order.status, note: note.trim() } }); setNote(""); await load(); } catch { setError("Could not save the note. Please try again."); } finally { setBusy(false); } }}><label htmlFor="admin-order-note">Add a note</label><textarea id="admin-order-note" maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} className="mt-2 min-h-24 w-full rounded-md border border-input bg-card p-3 text-base" /><Button type="submit" disabled={busy || !note.trim()} className="mt-2 min-h-11">{busy ? "Saving" : "Save note"}</Button></form>

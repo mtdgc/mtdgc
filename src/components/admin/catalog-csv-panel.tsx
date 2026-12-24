@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { applyCatalogImport, getCatalogExport, type ImportRowResult } from "@/lib/admin.functions";
+import { adminSafeErrorMessage } from "@/lib/admin-safe-errors";
 import {
   CLEAR_WORD, MAX_IMPORT_BYTES, batchRowsByProduct, buildImportPlan, catalogToRows, parseCatalogCsv, rowProductKey, rowsToCsv,
   type ImportPlan, type ParsedCsv, type ProductPlan,
@@ -78,7 +79,7 @@ export function CatalogCsvPanel({ onImported }: { onImported: () => void }) {
       const catalog = await loadCatalog();
       downloadText(`mtdgc-products-${new Date().toISOString().slice(0, 10)}.csv`, rowsToCsv(catalogToRows(catalog)));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not export the products.");
+      setError(adminSafeErrorMessage(err, "Could not export the products. Please try again."));
     } finally { setBusy(null); }
   };
 
@@ -95,7 +96,7 @@ export function CatalogCsvPanel({ onImported }: { onImported: () => void }) {
       const catalog = await loadCatalog();
       setPlan(buildImportPlan(p, catalog));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not read that file. Save it as CSV (UTF-8) and try again.");
+      setError(adminSafeErrorMessage(err, "Could not read that file. Save it as CSV (UTF-8) and try again."));
     } finally { setBusy(null); }
   };
 
@@ -131,7 +132,7 @@ export function CatalogCsvPanel({ onImported }: { onImported: () => void }) {
         try {
           all.push(...(await applyImport({ data: { headers: parsed.headers, rows: batches[i]!.map((r) => ({ rowNumber: r.rowNumber, values: r.values as Record<string, string> })) } })));
         } catch (err) {
-          const message = err instanceof Error ? err.message : "Could not save this batch.";
+          const message = adminSafeErrorMessage(err, "Could not save this batch. Please try again.");
           all.push(...batches[i]!.map((r) => ({ rowNumber: r.rowNumber, product: rowProductKey(r), outcome: "failed" as const, message })));
         }
       }

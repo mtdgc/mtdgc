@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { canonicalLinks } from "@/lib/seo";
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 
@@ -9,6 +9,9 @@ import type { DashboardOrder } from "@/lib/order-dashboard";
 
 import { isMissingJourneyColumnError } from "@/lib/market-journeys";
 import type { ProductRow, OrderRow, TicketRow, ReviewRow } from "@/components/admin/panel-types";
+import { AdminLoadError } from "@/components/admin/admin-load-error";
+import { useAdminRetry, useFocusHeadingAfterRetry } from "@/components/admin/admin-retry";
+import { ADMIN_DASHBOARD_LOAD_FAILED_MESSAGE, ADMIN_DATA_LOAD_FAILED_MESSAGE, adminSafeErrorMessage } from "@/lib/admin-safe-errors";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { Button } from "@/components/ui/button";
@@ -35,7 +38,7 @@ const DisputesPanel = lazy(() => import("@/components/admin/disputes-panel").the
 const OrderDetailPanel = lazy(() => import("@/components/admin/order-detail-panel").then((m) => ({ default: m.OrderDetailPanel })));
 
 function AdminPanelFallback() {
-  return <p className="mt-6 text-sm text-muted-foreground">Loading section...</p>;
+  return <p role="status" className="mt-6 text-sm text-muted-foreground">Loading section...</p>;
 }
 
 export const Route = createFileRoute("/_authenticated/admin")({
@@ -118,6 +121,11 @@ function AdminPage() {
   const [orderQuery, setOrderQuery] = useState("");
   const [editing, setEditing] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const [dashboardRetryKey, setDashboardRetryKey] = useState(0);
+  const adminHeadingRef = useRef<HTMLHeadingElement>(null);
+  const dataRetry = useAdminRetry();
+  const dashboardRetry = useAdminRetry();
+  useFocusHeadingAfterRetry(dataRetry.outcome, adminHeadingRef);
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   const [dashboardOrders, setDashboardOrders] = useState<DashboardOrder[] | null>(null);
   const [dashboardError, setDashboardError] = useState("");
@@ -129,9 +137,21 @@ function AdminPage() {
     setDashboardOrders(null); setDashboardError("");
     loadDashboard({ data: { days: dashboardDays } }).then((rows) => {
       if (active) setDashboardOrders(rows);
-    }).catch(() => { if (active) setDashboardError("Could not load order metrics. Refresh to try again."); });
+    }).catch((failure: unknown) => { if (active) setDashboardError(adminSafeErrorMessage(failure, ADMIN_DASHBOARD_LOAD_FAILED_MESSAGE)); });
     return () => { active = false; };
-  }, [allowed, dashboardDays, reloadKey, loadDashboard]);
+  }, [allowed, dashboardDays, reloadKey, dashboardRetryKey, loadDashboard]);
+  // Dashboard retry keeps the current period and the error banner mounted, so focus stays on Retry if it fails again.
+  const retryDashboard = useCallback(async (): Promise<boolean> => {
+    try {
+      const rows = await loadDashboard({ data: { days: dashboardDays } });
+      setDashboardOrders(rows);
+      setDashboardError("");
+      return true;
+    } catch (failure) {
+      setDashboardError(adminSafeErrorMessage(failure, ADMIN_DASHBOARD_LOAD_FAILED_MESSAGE));
+      return false;
+    }
+  }, [dashboardDays, loadDashboard]);
   const updateOrderStatusFn = useServerFn(updateOrderStatusServer);
   const archiveProductFn = useServerFn(archiveProductServer);
   const approveReviewFn = useServerFn(approveReviewServer);
@@ -140,7 +160,7 @@ function AdminPage() {
     try {
       await updateOrderStatusFn({ data: { id, status: status as never } });
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Could not update that order status. Please try again.";
+      const message = adminSafeErrorMessage(error, "Could not update that order status. Please try again.");
       setLoadError(message);
       toast.error(message);
       return;
@@ -160,16 +180,9 @@ function AdminPage() {
     setReviewCount((count) => Math.max(0, count - 1));
   };
 
-  useEffect(() => {
-    let active = true;
-    (async () => {
-      const { data: userData } = await supabase.auth.getUser();
-      const user = userData.user;
-      if (!user) return;
-      const { data: isAdmin } = await supabase.rpc("has_role", { _user_id: user.id, _role: "admin" });
-      if (!active) return;
-      setAllowed(Boolean(isAdmin));
-      if (!isAdmin) return;
+  // Loads the overview, catalog, orders, support and review data. Returns false when any part failed.
+  // It never clears an existing load error until the reload finishes, so a retry keeps the error banner mounted.
+  const loadAdminData = useCallback(async (isActive: () => boolean = () => true): Promise<boolean> => {
       setSupportMetrics({ status: "loading" });
 
       const supportIssueTypesPromise = loadSupportIssueTypes()
@@ -205,15 +218,18 @@ function AdminPage() {
           .limit(10),
         supportIssueTypesPromise,
       ]);
-      if (!active) return;
-      if (
+      if (!isActive()) return false;
+      const failed = Boolean(
         productRows.error ||
         orderRows.error ||
         ticketRows.error ||
         reviewRows.error ||
-        supportIssueTypes.failed
-      ) {
-        setLoadError("Some admin data could not be loaded. Refresh to try again.");
+        supportIssueTypes.failed,
+      );
+      if (failed) {
+        setLoadError(ADMIN_DATA_LOAD_FAILED_MESSAGE);
+      } else {
+        setLoadError(null);
       }
       setProducts((productRows.data ?? []) as ProductRow[]);
       setOrders((orderRows.data ?? []) as OrderRow[]);
@@ -239,11 +255,25 @@ function AdminPage() {
           categories: countSupportCategories(supportIssueTypes.data),
         });
       }
+      return !failed;
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      const { data: userData } = await supabase.auth.getUser();
+      const user = userData.user;
+      if (!user) return;
+      const { data: isAdmin } = await supabase.rpc("has_role", { _user_id: user.id, _role: "admin" });
+      if (!active) return;
+      setAllowed(Boolean(isAdmin));
+      if (!isAdmin) return;
+      await loadAdminData(() => active);
     })();
     return () => {
       active = false;
     };
-  }, [reloadKey]);
+  }, [reloadKey, loadAdminData]);
 
   const archiveProduct = async (id: string) => {
     try {
@@ -255,6 +285,14 @@ function AdminPage() {
     }
   };
 
+  const retryAdminData = () => {
+    void dataRetry.run(async () => {
+      const ok = await loadAdminData();
+      if (ok) setDashboardRetryKey((k) => k + 1);
+      return ok;
+    });
+  };
+
   const supportRate =
     supportMetrics.status === "ready"
       ? supportTicketsPer100Orders(ticketCount, orderCount)
@@ -264,9 +302,9 @@ function AdminPage() {
     <div className="min-h-screen bg-background font-body text-foreground antialiased">
       <SiteHeader />
       <main id="main-content" tabIndex={-1} className="focus:outline-none mx-auto max-w-5xl px-4 pb-28 pt-6">
-        <h1 className="font-display text-[26px] font-medium md:text-4xl">Admin</h1>
+        <h1 ref={adminHeadingRef} tabIndex={-1} className="font-display text-[26px] font-medium focus:outline-none md:text-4xl">Admin</h1>
 
-        {allowed === null && <p className="mt-4 text-sm text-muted-foreground">Checking your access.</p>}
+        {allowed === null && <p role="status" className="mt-4 text-sm text-muted-foreground">Checking your access.</p>}
 
         {allowed === false && (
           <p className="mt-4 text-sm text-muted-foreground">
@@ -291,7 +329,7 @@ function AdminPage() {
             {tab === "audit" && <div role="tabpanel" id="admin-audit" aria-labelledby="admin-tab-audit" className="mt-6"><AuditLogPanel /></div>}
             {tab === "overview" && (
             <div role="tabpanel" id="admin-overview" aria-labelledby="admin-tab-overview">
-            <OrderDashboardPanel orders={dashboardOrders} error={dashboardError} days={dashboardDays} onPeriodChange={setDashboardDays} onSelectOrder={setSelectedOrderId} />
+            <OrderDashboardPanel orders={dashboardOrders} error={dashboardError} days={dashboardDays} onPeriodChange={setDashboardDays} onSelectOrder={setSelectedOrderId} onRetry={() => void dashboardRetry.run(retryDashboard)} retrying={dashboardRetry.retrying} retryStatus={dashboardRetry.status} retryOutcome={dashboardRetry.outcome} />
             <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-4">
               {[
                 ["Products", String(products.length)],
@@ -330,7 +368,7 @@ function AdminPage() {
                     <p className="mt-1 text-sm text-muted-foreground">Loading support metrics.</p>
                   ) : (
                     <p className="mt-1 text-sm text-muted-foreground">
-                      Support metrics could not be loaded. Refresh to try again.
+                      Support metrics could not be loaded. Use Try again below to reload.
                     </p>
                   )}
                 </div>
@@ -387,7 +425,9 @@ function AdminPage() {
             {tab === "support" && <div role="tabpanel" id="admin-support" aria-labelledby="admin-tab-support"><SupportPanel tickets={tickets} /></div>}
             {tab === "reviews" && <div role="tabpanel" id="admin-reviews" aria-labelledby="admin-tab-reviews"><ReviewsPanel pendingReviews={pendingReviews} approveReview={approveReview} /></div>}
             </Suspense>
-            {loadError && <p role="alert" className="mt-6 text-sm text-destructive">{loadError}</p>}
+            {loadError && (
+              <AdminLoadError message={loadError} retrying={dataRetry.retrying} retryStatus={dataRetry.status} onRetry={retryAdminData} statusId="admin-data-retry-status" className="mt-6" />
+            )}
           </>
         )}
       </main>

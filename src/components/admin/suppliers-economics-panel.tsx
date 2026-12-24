@@ -1,7 +1,9 @@
 import { useServerFn } from "@tanstack/react-start";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
+import { AdminLoadError } from "@/components/admin/admin-load-error";
+import { useAdminRetry, useFocusHeadingAfterRetry } from "@/components/admin/admin-retry";
 import { Button } from "@/components/ui/button";
 import {
   archiveSupplier as archiveSupplierServer,
@@ -12,6 +14,7 @@ import {
   type SupplierRow,
   type VariantUnitEconomicsRow,
 } from "@/lib/admin.functions";
+import { adminSafeErrorMessage } from "@/lib/admin-safe-errors";
 import { formatAudGuide, formatNpr, NPR_PER_AUD_GUIDE } from "@/lib/format";
 import {
   calculateVariantEconomics,
@@ -136,6 +139,9 @@ export function SuppliersEconomicsPanel({
   const [tableReady, setTableReady] = useState<boolean>(initialData?.tableReady ?? true);
   const [loading, setLoading] = useState<boolean>(!initialData);
   const [error, setError] = useState<string>("");
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const retry = useAdminRetry();
+  useFocusHeadingAfterRetry(retry.outcome, headingRef);
 
   const [showSupplierForm, setShowSupplierForm] = useState(false);
   const [supplierForm, setSupplierForm] = useState<SupplierFormState>(EMPTY_SUPPLIER_FORM);
@@ -150,17 +156,21 @@ export function SuppliersEconomicsPanel({
   const [searchQuery, setSearchQuery] = useState("");
   const [filter, setFilter] = useState<EconomicsFilter>("all");
 
-  const refresh = useCallback(async () => {
+  // A previous load error stays visible until a refresh succeeds, so the error banner and its Retry button
+  // stay mounted while retrying.
+  const refresh = useCallback(async (): Promise<boolean> => {
     setLoading(true);
-    setError("");
     try {
       const result = await loadAll();
       setSuppliers(result.suppliers);
       setEconomics(result.economics);
       setVariants(result.variants);
       setTableReady(result.tableReady);
+      setError("");
+      return true;
     } catch {
       setError("Could not load supplier register and unit economics. Please try again.");
+      return false;
     } finally {
       setLoading(false);
     }
@@ -300,7 +310,7 @@ export function SuppliersEconomicsPanel({
       setSupplierForm(EMPTY_SUPPLIER_FORM);
       toast.success(supplierForm.id ? "Supplier updated." : "Supplier added.");
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "Could not save supplier.";
+      const msg = adminSafeErrorMessage(err, "Could not save supplier. Please try again.");
       setSupplierFormError(msg);
       toast.error(msg);
     } finally {
@@ -316,7 +326,7 @@ export function SuppliersEconomicsPanel({
       );
       toast.success("Supplier archived.");
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "Could not archive supplier.";
+      const msg = adminSafeErrorMessage(err, "Could not archive supplier. Please try again.");
       toast.error(msg);
     }
   };
@@ -419,7 +429,7 @@ export function SuppliersEconomicsPanel({
       setEconomicsForm(null);
       toast.success("Unit economics saved.");
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "Could not save unit economics.";
+      const msg = adminSafeErrorMessage(err, "Could not save unit economics. Please try again.");
       setEconomicsFormError(msg);
       toast.error(msg);
     } finally {
@@ -432,7 +442,7 @@ export function SuppliersEconomicsPanel({
       <section className="rounded-xl border border-glass-border bg-glass-bg p-4 sm:p-5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0">
-            <h2 className="font-display text-lg font-medium text-foreground">
+            <h2 ref={headingRef} tabIndex={-1} className="font-display text-lg font-medium text-foreground focus:outline-none">
               Supplier register & unit economics
             </h2>
             <p className="mt-1 text-xs text-muted-foreground">
@@ -469,9 +479,10 @@ export function SuppliersEconomicsPanel({
         </div>
 
         {error && (
-          <p role="alert" className="mt-4 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
-            {error}
-          </p>
+          <AdminLoadError message={error} retrying={retry.retrying} retryStatus={retry.status} onRetry={() => void retry.run(refresh)} statusId="admin-suppliers-retry-status" />
+        )}
+        {loading && !error && (
+          <p role="status" className="mt-4 text-sm text-muted-foreground">Loading supplier register and unit economics.</p>
         )}
 
         {!loading && !tableReady && (
@@ -493,7 +504,7 @@ export function SuppliersEconomicsPanel({
                 type="button"
                 variant="outline"
                 size="sm"
-                className="min-h-9"
+                className="min-h-11"
                 onClick={() => setShowSupplierForm(false)}
               >
                 Cancel
@@ -675,7 +686,7 @@ export function SuppliersEconomicsPanel({
                         type="button"
                         variant="outline"
                         size="sm"
-                        className="min-h-9 text-xs"
+                        className="min-h-11 text-xs"
                         onClick={() => openEditSupplierForm(supplier)}
                       >
                         Edit
@@ -685,7 +696,7 @@ export function SuppliersEconomicsPanel({
                           type="button"
                           variant="outline"
                           size="sm"
-                          className="min-h-9 text-xs"
+                          className="min-h-11 text-xs"
                           onClick={() => void handleArchiveSupplier(supplier)}
                         >
                           Archive
@@ -749,7 +760,7 @@ export function SuppliersEconomicsPanel({
                   type="button"
                   variant={filter === key ? "primary" : "outline"}
                   size="sm"
-                  className="min-h-10 text-xs"
+                  className="min-h-11 text-xs"
                   onClick={() => setFilter(key)}
                 >
                   {label}
@@ -812,7 +823,7 @@ export function SuppliersEconomicsPanel({
                         type="button"
                         variant="outline"
                         size="sm"
-                        className="min-h-10 shrink-0 text-xs"
+                        className="min-h-11 shrink-0 text-xs"
                         onClick={() =>
                           isEditing
                             ? (setEditingVariantId(null), setEconomicsForm(null))

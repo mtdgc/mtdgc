@@ -4,6 +4,7 @@ import { useEffect, useState, type KeyboardEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { archiveVariant, saveVariant } from "@/lib/admin.functions";
+import { adminSafeErrorMessage } from "@/lib/admin-safe-errors";
 import { MAIN_STATUSES, OTHER_STATUSES, isProductStatus, parseVariantDraft, statusLabel, suggestSku, type ProductStatus } from "@/lib/product-admin-form";
 
 type Row = {
@@ -87,7 +88,7 @@ export function VariantsEditor({ productId, productSlug = "", isGiftCard = false
       }
       if (done === targets.length) setMessage(done === 1 ? "Option saved." : `${done} options saved.`);
     } catch (err) {
-      setMessage(err instanceof Error ? err.message : "Could not save the option.");
+      setMessage(adminSafeErrorMessage(err, "Could not save the option. Please try again."));
     } finally {
       setBusy(false);
       if (done) setReload((k) => k + 1);

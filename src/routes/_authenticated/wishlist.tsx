@@ -16,6 +16,7 @@ import {
   WISHLIST_RETRY_FAILED_STATUS,
   customerSafeErrorMessage,
 } from "@/lib/customer-safe-errors";
+import { wishlistFocusAfterRemove, wishlistRemovedMessage, type WishlistFocusTarget } from "@/lib/wishlist-focus";
 import { Heart } from "lucide-react";
 
 type Row = { product_id: string; products: { slug: string; name: string; summary: string; image_url: string | null; status: string; tags: string[]; currency: string; product_variants: { sku: string; name: string; status: string; price_minor: number; currency: string }[] } | null };
@@ -48,6 +49,8 @@ function WishlistPage() {
   const [retryStatus, setRetryStatus] = useState("");
   const headingRef = useRef<HTMLHeadingElement>(null);
   const focusHeadingAfterRetry = useRef(false);
+  const [removeStatus, setRemoveStatus] = useState("");
+  const pendingRemoveFocus = useRef<WishlistFocusTarget | null>(null);
 
   const fetchRows = async () => {
     const { data, error: loadError } = await supabase
@@ -100,13 +103,32 @@ function WishlistPage() {
     headingRef.current?.focus();
   }, [rows]);
 
+  // After a successful removal the clicked Remove button is gone, so move focus to the next item's
+  // Remove button, the previous one, or the page heading when the list is now empty.
+  useEffect(() => {
+    const target = pendingRemoveFocus.current;
+    if (!target || rows === null) return;
+    pendingRemoveFocus.current = null;
+    const frame = requestAnimationFrame(() => {
+      const button = target.kind === "remove"
+        ? document.querySelector<HTMLElement>('[data-wishlist-remove="' + CSS.escape(target.productId) + '"]')
+        : null;
+      (button ?? headingRef.current)?.focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [rows]);
+
   async function remove(productId: string) {
     if (removing) return;
     setRemoving(productId);
     setError(null);
+    const before = rows ?? [];
+    const removedName = before.find((row) => row.product_id === productId)?.products?.name ?? null;
     try {
       const { error: removeError } = await supabase.from("wishlist_items").delete().eq("product_id", productId);
       if (removeError) throw removeError;
+      pendingRemoveFocus.current = wishlistFocusAfterRemove(before.map((row) => row.product_id), productId);
+      setRemoveStatus(wishlistRemovedMessage(removedName));
       setRows((current) => current?.filter((row) => row.product_id !== productId) ?? null);
     } catch (failure) {
       setError(customerSafeErrorMessage(failure, "wishlist-remove"));
@@ -121,6 +143,7 @@ function WishlistPage() {
       <main id="main-content" tabIndex={-1} className="focus:outline-none mx-auto max-w-4xl px-4 pb-28 pt-6">
         <Breadcrumbs items={[{ label: "Home", to: "/" }, { label: "Account", to: "/account" }, { label: "Wishlist" }]} />
         <h1 ref={headingRef} tabIndex={-1} className="font-display text-[26px] font-medium focus:outline-none md:text-4xl">Your wishlist</h1>
+        <p role="status" aria-live="polite" className={removeStatus ? "mt-3 text-sm text-muted-foreground" : "sr-only"} data-wishlist-remove-status>{removeStatus}</p>
         {error && (
           <div role="alert" className="mt-6 text-sm text-destructive" data-wishlist-error>
             <p>{error}</p>
@@ -154,9 +177,9 @@ function WishlistPage() {
                     <p className="mt-1 text-xs text-muted-foreground">{availabilityLabel({ ...row.products, variants: row.products.product_variants ?? [] })}</p>
                     <Button asChild variant="outline" className="mt-2 min-h-11"><Link to="/products/$slug" params={{ slug: row.products.slug }}>{isPurchasable({ ...row.products, variants: row.products.product_variants ?? [] }) ? "Choose option and order details" : "View product details"}</Link></Button>
                   </div>
-                  <Button variant="ghost" size="sm" aria-disabled={removing !== null || undefined} aria-busy={removing === row.product_id || undefined} className={removing !== null ? "min-h-11 shrink-0 cursor-not-allowed opacity-60" : "min-h-11 shrink-0"} onClick={() => { if (removing !== null) return; void remove(row.product_id); }}>{removing === row.product_id ? "Removing" : "Remove"}</Button>
+                  <Button variant="ghost" size="sm" data-wishlist-remove={row.product_id} aria-label={row.products ? "Remove " + row.products.name + " from your wishlist" : undefined} aria-disabled={removing !== null || undefined} aria-busy={removing === row.product_id || undefined} className={removing !== null ? "min-h-11 shrink-0 cursor-not-allowed opacity-60" : "min-h-11 shrink-0"} onClick={() => { if (removing !== null) return; void remove(row.product_id); }}>{removing === row.product_id ? "Removing" : "Remove"}</Button>
                 </li>
-              ) : <li key={row.product_id} className="border-b border-border py-3 text-sm"><p className="text-muted-foreground">This saved product is no longer available.</p><Button variant="ghost" aria-disabled={removing !== null || undefined} aria-busy={removing === row.product_id || undefined} className={removing !== null ? "mt-2 min-h-11 cursor-not-allowed opacity-60" : "mt-2 min-h-11"} onClick={() => { if (removing !== null) return; void remove(row.product_id); }}>{removing === row.product_id ? "Removing" : "Remove"}</Button></li>,
+              ) : <li key={row.product_id} className="border-b border-border py-3 text-sm"><p className="text-muted-foreground">This saved product is no longer available.</p><Button variant="ghost" data-wishlist-remove={row.product_id} aria-disabled={removing !== null || undefined} aria-busy={removing === row.product_id || undefined} className={removing !== null ? "mt-2 min-h-11 cursor-not-allowed opacity-60" : "mt-2 min-h-11"} onClick={() => { if (removing !== null) return; void remove(row.product_id); }}>{removing === row.product_id ? "Removing" : "Remove"}</Button></li>,
             )}
           </ul>
         )}

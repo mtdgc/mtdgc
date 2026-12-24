@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { bulkSetProductStatus, duplicateProducts } from "@/lib/admin.functions";
+import { adminSafeErrorMessage } from "@/lib/admin-safe-errors";
 import { formatNpr } from "@/lib/format";
 import { MAIN_STATUSES, OTHER_STATUSES, STATUS_HELP, statusLabel, type ProductStatus } from "@/lib/product-admin-form";
 import type { ProductRow } from "./panel-types";
@@ -58,7 +59,7 @@ export function ProductBulkList({ products, onEdit, onArchive, onReload }: Props
         updated += r.updated;
         if (r.updated !== chunk.length) failed.push(...chunk);
       } catch (err) {
-        failure = err instanceof Error ? err.message : "Could not change the status.";
+        failure = adminSafeErrorMessage(err, "Could not change the status. Please try again.");
         failed.push(...targets.slice(i));
         break;
       }
@@ -87,7 +88,7 @@ export function ProductBulkList({ products, onEdit, onArchive, onReload }: Props
       try {
         all.push(...(await duplicateFn({ data: { ids: chunk.map((p) => p.id) } })));
       } catch (err) {
-        const message = err instanceof Error ? err.message : "Could not duplicate.";
+        const message = adminSafeErrorMessage(err, "Could not duplicate. Please try again.");
         all.push(...chunk.map((p) => ({ id: p.id, name: p.name, ok: false, message })));
       }
     }
@@ -97,7 +98,7 @@ export function ProductBulkList({ products, onEdit, onArchive, onReload }: Props
       tone: ok.length === all.length ? "ok" : "error",
       lines: [
         `${ok.length} of ${all.length} copied as drafts.${failedIds.size ? " Failed products stay selected so you can try again." : ""}`,
-        ...all.map((x) => (x.ok ? `${x.name} → ${x.slug} (${x.options} option${x.options === 1 ? "" : "s"})` : `${x.name}: ${x.message}`)),
+        ...all.map((x) => (x.ok ? `${x.name} → ${x.slug} (${x.options} option${x.options === 1 ? "" : "s"})` : `${x.name}: ${adminSafeErrorMessage(x.message ? new Error(x.message) : null, "Could not duplicate. Please try again.")}`)),
       ],
     });
     setSelected(failedIds);

@@ -1,9 +1,12 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 
+import { AdminLoadError } from "@/components/admin/admin-load-error";
+import { useAdminRetry, useFocusHeadingAfterRetry } from "@/components/admin/admin-retry";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { saveCategory as saveCategoryServer } from "@/lib/admin.functions";
+import { ADMIN_CATEGORIES_LOAD_FAILED_MESSAGE, adminSafeErrorMessage } from "@/lib/admin-safe-errors";
 
 type CategoryRow = {
   id: string;
@@ -53,15 +56,41 @@ export function CategoriesPanel() {
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
   const saveCategory = useServerFn(saveCategoryServer);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const retry = useAdminRetry();
+  useFocusHeadingAfterRetry(retry.outcome, headingRef);
+
+  // Returns true when the categories loaded. A failed load is shown as an error with Retry instead of an empty list.
+  const loadCategories = useCallback(async (): Promise<boolean> => {
+    const { data, error: readError } = await supabase
+      .from("categories")
+      .select("id, name, slug, description, sort_order, is_published")
+      .order("sort_order");
+    if (readError) {
+      setLoadFailed(true);
+      setLoaded(true);
+      return false;
+    }
+    setRows((data ?? []) as CategoryRow[]);
+    setLoadFailed(false);
+    setLoaded(true);
+    return true;
+  }, []);
 
   useEffect(() => {
     let active = true;
     void (async () => {
-      const { data } = await supabase
+      const { data, error: readError } = await supabase
         .from("categories")
         .select("id, name, slug, description, sort_order, is_published")
         .order("sort_order");
       if (!active) return;
+      if (readError) {
+        setLoadFailed(true);
+        setLoaded(true);
+        return;
+      }
       setRows((data ?? []) as CategoryRow[]);
       setLoaded(true);
     })();
@@ -129,7 +158,7 @@ export function CategoriesPanel() {
       setEditingId(null);
       setSaved(true);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not save the category. Please try again.");
+      setError(adminSafeErrorMessage(cause, "Could not save the category. Please try again."));
     } finally {
       setSaving(false);
     }
@@ -202,9 +231,11 @@ export function CategoriesPanel() {
 
   return (
     <section className="mt-8">
-      <h3 className="font-display text-base font-medium">Categories</h3>
+      <h3 ref={headingRef} tabIndex={-1} className="font-display text-base font-medium focus:outline-none">Categories</h3>
       {!loaded ? (
-        <p className="mt-2 text-sm text-muted-foreground">Loading categories.</p>
+        <p role="status" className="mt-2 text-sm text-muted-foreground">Loading categories.</p>
+      ) : loadFailed ? (
+        <AdminLoadError message={ADMIN_CATEGORIES_LOAD_FAILED_MESSAGE} retrying={retry.retrying} retryStatus={retry.status} onRetry={() => void retry.run(loadCategories)} statusId="admin-categories-retry-status" />
       ) : (
         <>
           <ul className="mt-3 divide-y divide-border">
