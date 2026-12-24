@@ -75,7 +75,8 @@ describe("policy and customer copy stays true", () => {
     const terms = read("src/routes/policies/terms.tsx");
     assert.equal(/order software, subscriptions/i.test(terms), false);
     assert.match(terms, /cannot be\s+ordered yet/);
-    assert.match(terms, /A\$\) amount shown on a listing is a guide only/);
+    assert.match(terms, /A\$\) amount shown on a listing is an approximate conversion only/);
+    assert.doesNotMatch(terms, /guide/i);
   });
 
   test("privacy does not overstate who can open payment proofs or where pages are processed", () => {

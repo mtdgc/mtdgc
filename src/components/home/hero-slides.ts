@@ -27,7 +27,7 @@ export function buildSlides(products: CatalogProduct[], payIdEnabled = false): S
       id: "top-ups",
       eyebrow: "Game top-ups",
       title: "Game top-ups, credited to your ID",
-      body: `${topUps.slice(0, 3).map((p) => p.name.replace(/ (UC|Diamonds|Passes)$/, "")).join(", ")}${topUps.length > 3 ? " and more" : ""}. ${payIdEnabled ? "Nepal products in NPR, Australian products in AUD." : "Priced in NPR, with an A$ guide."}`,
+      body: `${topUps.slice(0, 3).map((p) => p.name.replace(/ (UC|Diamonds|Passes)$/, "")).join(", ")}${topUps.length > 3 ? " and more" : ""}. ${payIdEnabled ? "Nepal products in NPR, Australian products in AUD." : "Priced in NPR, with an approximate A$ conversion."}`,
       cta: "Shop top-ups",
       to: "/catalog",
       search: { category: "game-top-ups" },

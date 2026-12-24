@@ -193,7 +193,7 @@ function Index() {
 
         {catalogUnavailable && <CatalogUnavailableSection onRecovered={() => refetch()} />}
 
-        {/* Real trust, before the shelves: verified-then-delivered, NPR with an A$ guide, order tracking, WhatsApp help, how you pay. */}
+        {/* Real trust, before the shelves: verified-then-delivered, NPR with an approximate A$ conversion, order tracking, WhatsApp help, how you pay. */}
         <TrustBand className="pt-4 md:pt-6" />
 
         <div className="mx-auto max-w-6xl px-4">

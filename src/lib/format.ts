@@ -13,13 +13,13 @@ export function formatMoney(minor: number, currency?: string | null): string {
 }
 
 /**
- * Display-only Australian dollar guide. Checkout, carts and stored prices stay in NPR.
+ * Display-only approximate Australian dollar conversion. Checkout, carts and stored prices stay in NPR.
  * 1 AUD ≈ 90 NPR is a reading rate, not a settlement rate. Refresh NPR_PER_AUD_GUIDE when you want the guide updated.
  */
 export const NPR_PER_AUD_GUIDE = 90;
 
 /**
- * Rounds an AUD amount up to the next A$0.50 step, so a converted guide never sits below the raw conversion.
+ * Rounds an AUD amount up to the next A$0.50 step, so a converted amount never sits below the raw conversion.
  * Amounts already on a A$0.50 step stay as they are. Values a hair above a step (within 1e-9, floating-point
  * noise such as 0.1 + 0.2) are treated as being on that step.
  */

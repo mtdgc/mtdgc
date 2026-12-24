@@ -183,7 +183,7 @@ export const LANDING_PATHS = LANDINGS.map((landing) => landingPath(landing.slug)
 
 /**
  * PayID-aware view of a guide. While PayID is off, the saved guide copy is returned unchanged.
- * Once PayID is live, lines that call the Australian dollar figure only a reading guide, or say
+ * Once PayID is live, lines that call the Australian dollar figure only an approximate conversion, or say
  * checkout is NPR only, are replaced with the NPR plus AUD by PayID wording. The saved LANDINGS stay as they are.
  */
 export function landingForPayId(landing: Landing, payIdEnabled: boolean): Landing {
@@ -227,7 +227,7 @@ const PAYID_GUIDE_REPLACEMENTS: ReadonlyMap<string, string> = new Map([
     "You pay the NPR price. Listings show an approximate AUD conversion beside the NPR amount. Checkout does not charge a separate AUD total.",
     "It depends on the listing. Nepal products priced in NPR are paid in NPR by QR code or bank transfer. Australian products priced in AUD are paid in AUD by PayID from an Australian bank app.",
   ],
-  // Nepal guides: the A$ figure beside an NPR price is still a guide, but checkout is no longer NPR only.
+  // Nepal guides: the A$ figure beside an NPR price is still an approximate conversion, but checkout is no longer NPR only.
   [
     "Packs are priced in Nepalese rupees. Customers in Australia also see an approximate AUD conversion beside the NPR price. The amount you pay is the NPR total at checkout.",
     "Packs are priced in Nepalese rupees. Customers in Australia also see an approximate AUD conversion beside the NPR price. The amount you pay for these packs is the NPR total at checkout. Products priced in AUD are paid in AUD by PayID.",
@@ -236,7 +236,7 @@ const PAYID_GUIDE_REPLACEMENTS: ReadonlyMap<string, string> = new Map([
     "Every pack is priced in NPR. An approximate AUD conversion sits beside the price so customers in Australia can read it before they pay. Checkout stays in NPR.",
     "Every pack is priced in NPR. An approximate AUD conversion sits beside the price so customers in Australia can read it before they pay. These packs are paid in NPR. Products priced in AUD are paid in AUD by PayID.",
   ],
-  // Free Fire guide: the currency answer called the A$ figure a reading guide and left out AUD by PayID.
+  // Free Fire guide: the currency answer called the A$ figure an approximate conversion and left out AUD by PayID.
   [
     "You pay the NPR price shown at checkout. An Australian dollar figure beside a price is an approximate conversion for customers in Australia.",
     "These packs are paid in NPR by QR code or bank transfer. The A$ figure beside the NPR price is an approximate conversion for customers in Australia. Products priced in AUD are paid in AUD by PayID from an Australian bank app.",

@@ -21,7 +21,7 @@ export function ProductTile({ product, priority = false, className = "" }: { pro
   const lowestVariant = orderable ? lowestPurchasableVariant(product) : null;
   const candidateDeal = orderable ? bestDeal(product) : null;
   const deal = candidateDeal?.variant.sku === lowestVariant?.sku ? candidateDeal : null;
-  // Price in the item's own currency: an AUD-priced item shows A$, never Rs or an A$ guide.
+  // Price in the item's own currency: an AUD-priced item shows A$, never Rs or a converted A$ amount.
   const currency = (deal ? deal.variant.currency : lowestVariant?.currency) ?? product.currency;
   const displayMinor = deal ? deal.variant.price_minor : price;
   const audGuide = currency === "AUD" || displayMinor === null ? null : formatAudGuide(displayMinor);

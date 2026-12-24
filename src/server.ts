@@ -7,6 +7,7 @@ import { applyHtmlCache } from "./lib/html-cache";
 import { applyOutageStatus } from "./lib/outage-seo";
 import { pathRedirect } from "./lib/path-redirects";
 import { applyPrivateRobotsHeader } from "./lib/private-robots";
+import { applySecurityHeaders } from "./lib/security-headers";
 
 /**
  * Error responses (404 pages, 5xx error pages, missing /assets/* files that fall through to the SSR 404)
@@ -59,25 +60,29 @@ async function normalizeCatastrophicSsrResponse(response: Response): Promise<Res
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
     const redirect = pathRedirect(request);
-    if (redirect) return redirect;
+    if (redirect) return applySecurityHeaders(redirect);
     try {
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);
-      return applyErrorNoStore(
-        applyPrivateRobotsHeader(
-          request,
-          applyHtmlCache(request, applyOutageStatus(await normalizeCatastrophicSsrResponse(response))),
+      return applySecurityHeaders(
+        applyErrorNoStore(
+          applyPrivateRobotsHeader(
+            request,
+            applyHtmlCache(request, applyOutageStatus(await normalizeCatastrophicSsrResponse(response))),
+          ),
         ),
       );
     } catch (error) {
       console.error(error);
-      return applyErrorNoStore(
-        applyPrivateRobotsHeader(
-          request,
-          new Response(renderErrorPage(), {
-            status: 500,
-            headers: { "content-type": "text/html; charset=utf-8" },
-          }),
+      return applySecurityHeaders(
+        applyErrorNoStore(
+          applyPrivateRobotsHeader(
+            request,
+            new Response(renderErrorPage(), {
+              status: 500,
+              headers: { "content-type": "text/html; charset=utf-8" },
+            }),
+          ),
         ),
       );
     }

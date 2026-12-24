@@ -211,7 +211,8 @@ describe("Sprint 66: cache headers", () => {
     assert.match(server, /response\.status !== 404 && response\.status < 500/);
     assert.match(server, /headers\.set\("cache-control", "no-store"\)/);
     assert.match(server, /headers\.delete\("vercel-cdn-cache-control"\)/);
-    assert.equal((server.match(/return applyErrorNoStore\(/g) ?? []).length, 2, "both success path and catch path");
+    // Sprint 82 wraps both returns in applySecurityHeaders, so count the calls rather than "return applyErrorNoStore(".
+    assert.equal((server.match(/(?<!function )applyErrorNoStore\(/g) ?? []).length, 2, "both success path and catch path");
   });
 
   test("public and private HTML caching decisions are unchanged", async () => {

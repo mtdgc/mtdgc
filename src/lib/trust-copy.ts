@@ -35,11 +35,11 @@ export function marketJourneyCopy(payIdEnabled: boolean): MarketJourneyCopy[] {
   ];
 }
 
-/** Price line for pages that used to say the A$ figure is only a guide. */
+/** Price line for pages that used to call the A$ figure only an approximate conversion. */
 export function marketPricingLine(payIdEnabled: boolean): string {
   return payIdEnabled
     ? "Nepal products are priced in Nepalese rupees (NPR). Australian products are priced in Australian dollars (AUD). Each order is paid in one currency, the one shown at checkout."
-    : "Prices are in Nepalese rupees. Customers in Australia also see an Australian dollar guide beside the NPR price so the amount is easy to read. The guide is not a second price. The amount you pay is the NPR total at checkout.";
+    : "Prices are in Nepalese rupees. Customers in Australia also see an approximate AUD conversion beside the NPR price so the amount is easy to read. The conversion is not a second price. The amount you pay is the NPR total at checkout.";
 }
 
 /** Short payment line for the buyer protection block. */
@@ -53,14 +53,14 @@ export function buyerPaymentLine(payIdEnabled: boolean): string {
 export function currencyTrustPoint(payIdEnabled: boolean): { title: string; body: string } {
   return payIdEnabled
     ? { title: "Pay in NPR or AUD", body: "NPR orders by QR code or bank transfer. AUD orders by PayID." }
-    : { title: "NPR, with an A$ guide", body: "You pay in rupees. Australian customers can read the dollar guide." };
+    : { title: "NPR, with an approximate A$ conversion", body: "You pay in rupees. Australian customers can read the approximate AUD conversion." };
 }
 
 /** Home hero price line under the H1. */
 export function homePriceLine(payIdEnabled: boolean): string {
   return payIdEnabled
     ? "Nepal orders in NPR. Australian orders in AUD, paid by PayID."
-    : "Prices in NPR, with an Australian dollar guide.";
+    : "Prices in NPR, with an approximate AUD conversion.";
 }
 
 export const ORDER_TRACKING_TIMELINE =
@@ -81,7 +81,7 @@ export function headerNotices(payIdEnabled: boolean): string[] {
     "MTDGC · Matrix Digital Goods & Commerce",
     payIdEnabled
       ? "Nepal orders in NPR. Australian orders in AUD by PayID."
-      : "Prices in NPR, with an A$ guide. You pay in NPR.",
+      : "Prices in NPR, with an approximate A$ conversion. You pay in NPR.",
     payIdEnabled
       ? "Pay by QR code, bank transfer or PayID. Delivered after payment is verified."
       : "Pay by QR code or bank transfer. Delivered after payment is verified.",

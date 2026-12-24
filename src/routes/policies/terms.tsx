@@ -69,7 +69,7 @@ function TermsPage() {
             ) : (
               <>
                 Products you can order are priced in Nepalese rupees (NPR), and you pay the NPR total by QR code or bank
-                transfer. The Australian dollar (A$) amount shown on a listing is a guide only. PayID (AUD) is coming soon.
+                transfer. The Australian dollar (A$) amount shown on a listing is an approximate conversion only. PayID (AUD) is coming soon.
               </>
             )}
             Prices can change as supplier pricing changes. The price shown when you place your order is the price that
