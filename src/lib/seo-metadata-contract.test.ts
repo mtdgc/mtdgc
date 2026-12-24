@@ -25,7 +25,7 @@ const PRIVATE_ROUTES = ["/cart", "/checkout", "/auth", "/account", "/orders", "/
 const PUBLIC_ROUTES = [
   "/", "/catalog", "/categories", "/categories/$slug", "/products", "/products/$slug", "/deals", "/faq",
   "/about", "/how-it-works", "/support", "/policies", "/policies/privacy", "/policies/terms",
-  "/policies/refunds", "/policies/delivery", "/guides/$slug", "/track-order",
+  "/policies/refunds", "/policies/delivery", "/guides", "/guides/$slug", "/track-order",
 ];
 const REDIRECT_ROUTES = ["/delivery", "/privacy", "/terms", "/refund", "/refund-policy", "/track"];
 

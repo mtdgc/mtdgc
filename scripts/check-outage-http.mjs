@@ -42,6 +42,7 @@ export const UNVERIFIABLE_SLUG_PATHS = ["/categories/nope-unknown-category", "/p
 export const STATIC_PATHS = [
   "/deals",
   "/faq",
+  "/guides",
   "/policies",
   "/policies/privacy",
   "/policies/terms",

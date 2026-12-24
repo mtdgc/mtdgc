@@ -34,6 +34,7 @@ import { Route as AuthenticatedOrdersRouteImport } from './routes/_authenticated
 import { Route as AuthenticatedWishlistRouteImport } from './routes/_authenticated/wishlist'
 import { Route as CategoriesIndexRouteImport } from './routes/categories.index'
 import { Route as CategoriesSlugRouteImport } from './routes/categories.$slug'
+import { Route as GuidesIndexRouteImport } from './routes/guides.index'
 import { Route as GuidesSlugRouteImport } from './routes/guides.$slug'
 import { Route as OrderOrderNumberRouteImport } from './routes/order.$orderNumber'
 import { Route as PoliciesIndexRouteImport } from './routes/policies/index'
@@ -168,6 +169,11 @@ const CategoriesSlugRoute = CategoriesSlugRouteImport.update({
   path: '/categories/$slug',
   getParentRoute: () => rootRouteImport,
 } as any)
+const GuidesIndexRoute = GuidesIndexRouteImport.update({
+  id: '/guides/',
+  path: '/guides/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const GuidesSlugRoute = GuidesSlugRouteImport.update({
   id: '/guides/$slug',
   path: '/guides/$slug',
@@ -246,6 +252,7 @@ export interface FileRoutesByFullPath {
   '/policies/terms': typeof PoliciesTermsRoute
   '/products/$slug': typeof ProductsSlugRoute
   '/categories/': typeof CategoriesIndexRoute
+  '/guides/': typeof GuidesIndexRoute
   '/policies/': typeof PoliciesIndexRoute
   '/products/': typeof ProductsIndexRoute
 }
@@ -281,6 +288,7 @@ export interface FileRoutesByTo {
   '/policies/terms': typeof PoliciesTermsRoute
   '/products/$slug': typeof ProductsSlugRoute
   '/categories': typeof CategoriesIndexRoute
+  '/guides': typeof GuidesIndexRoute
   '/policies': typeof PoliciesIndexRoute
   '/products': typeof ProductsIndexRoute
 }
@@ -318,6 +326,7 @@ export interface FileRoutesById {
   '/policies/terms': typeof PoliciesTermsRoute
   '/products/$slug': typeof ProductsSlugRoute
   '/categories/': typeof CategoriesIndexRoute
+  '/guides/': typeof GuidesIndexRoute
   '/policies/': typeof PoliciesIndexRoute
   '/products/': typeof ProductsIndexRoute
 }
@@ -355,6 +364,7 @@ export interface FileRouteTypes {
     | '/policies/terms'
     | '/products/$slug'
     | '/categories/'
+    | '/guides/'
     | '/policies/'
     | '/products/'
   fileRoutesByTo: FileRoutesByTo
@@ -390,6 +400,7 @@ export interface FileRouteTypes {
     | '/policies/terms'
     | '/products/$slug'
     | '/categories'
+    | '/guides'
     | '/policies'
     | '/products'
   id:
@@ -426,6 +437,7 @@ export interface FileRouteTypes {
     | '/policies/terms'
     | '/products/$slug'
     | '/categories/'
+    | '/guides/'
     | '/policies/'
     | '/products/'
   fileRoutesById: FileRoutesById
@@ -459,6 +471,7 @@ export interface RootRouteChildren {
   PoliciesTermsRoute: typeof PoliciesTermsRoute
   ProductsSlugRoute: typeof ProductsSlugRoute
   CategoriesIndexRoute: typeof CategoriesIndexRoute
+  GuidesIndexRoute: typeof GuidesIndexRoute
   PoliciesIndexRoute: typeof PoliciesIndexRoute
   ProductsIndexRoute: typeof ProductsIndexRoute
 }
@@ -640,6 +653,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CategoriesSlugRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/guides/': {
+      id: '/guides/'
+      path: '/guides'
+      fullPath: '/guides/'
+      preLoaderRoute: typeof GuidesIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/guides/$slug': {
       id: '/guides/$slug'
       path: '/guides/$slug'
@@ -752,6 +772,7 @@ const rootRouteChildren: RootRouteChildren = {
   PoliciesTermsRoute: PoliciesTermsRoute,
   ProductsSlugRoute: ProductsSlugRoute,
   CategoriesIndexRoute: CategoriesIndexRoute,
+  GuidesIndexRoute: GuidesIndexRoute,
   PoliciesIndexRoute: PoliciesIndexRoute,
   ProductsIndexRoute: ProductsIndexRoute,
 }

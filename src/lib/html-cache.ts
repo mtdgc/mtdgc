@@ -11,6 +11,7 @@ const PUBLIC_EXACT = new Set([
   "/catalog",
   "/products",
   "/categories",
+  "/guides",
   "/faq",
   "/about",
   "/how-it-works",

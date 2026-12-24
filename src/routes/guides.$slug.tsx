@@ -92,6 +92,7 @@ export const Route = createFileRoute("/guides/$slug")({
         faqLd(landing.faqs),
         breadcrumbLd([
           { name: "Home", path: "/" },
+          { name: "Guides", path: "/guides" },
           { name: landing.h1, path },
         ]),
         ...(orderableOnly(products).length
@@ -123,7 +124,7 @@ function GuidePage() {
     <div className="min-h-screen bg-background font-body text-foreground antialiased">
       <SiteHeader />
       <main id="main-content" tabIndex={-1} className="focus:outline-none mx-auto max-w-3xl px-4 pb-16 pt-6">
-        <Breadcrumbs items={[{ label: "Home", to: "/" }, { label: landing.h1 }]} />
+        <Breadcrumbs items={[{ label: "Home", to: "/" }, { label: "Guides", to: "/guides" }, { label: landing.h1 }]} />
         <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-primary">{BRAND_NAME} · {BRAND_FULL_NAME}</p>
         <h1 className="mt-1 font-display text-[26px] font-semibold leading-tight md:text-4xl">{landing.h1}</h1>
         <div className="mt-4 space-y-3 text-sm leading-relaxed text-foreground/85">

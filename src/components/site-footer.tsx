@@ -29,6 +29,7 @@ const GROUPS: { title: string; links: { to: string; label: string }[] }[] = [
     links: [
       { to: "/about", label: "About MTDGC" },
       { to: "/how-it-works", label: "How delivery works" },
+      { to: "/guides", label: "Guides" },
       { to: "/faq", label: "FAQ" },
       { to: "/support", label: "Support" },
     ],

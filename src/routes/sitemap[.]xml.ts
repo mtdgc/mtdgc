@@ -14,6 +14,7 @@ const STATIC_PAGES: [string, string][] = [
   ["/catalog", "0.9"],
   ["/products", "0.8"],
   ["/categories", "0.8"],
+  ["/guides", "0.7"],
   ["/about", "0.6"],
   ["/how-it-works", "0.6"],
   ["/faq", "0.6"],

@@ -12,6 +12,7 @@ import { LANDINGS, landingPath } from "./landings";
  * Sprint 56: SSR head and JSON-LD fixes.
  * Evaluates the real route head() functions (imports stubbed) so the 404 head, guide breadcrumbs
  * and product share-image tags are checked by behaviour, not only by source text.
+ * Sprint 78: /guides is a real hub page, so guide breadcrumbs are Home > Guides (/guides) > guide.
  */
 
 const SRC = join(import.meta.dirname, "..");
@@ -97,7 +98,7 @@ describe("404 pages get their own title, description and noindex robots", () => 
   });
 });
 
-describe("guide JSON-LD breadcrumbs match the visible Home > guide trail", () => {
+describe("guide JSON-LD breadcrumbs match the visible Home > Guides > guide trail", () => {
   for (const landing of LANDINGS) {
     test(landingPath(landing.slug), () => {
       const head = guides.head!({
@@ -107,21 +108,19 @@ describe("guide JSON-LD breadcrumbs match the visible Home > guide trail", () =>
       const crumbs = ldBlocks(head).find((b) => b["@type"] === "BreadcrumbList");
       assert.ok(crumbs, "guide has a BreadcrumbList");
       const items = crumbs!["itemListElement"] as { position: number; name: string; item: string }[];
-      assert.equal(items.length, 2);
-      assert.deepEqual(items.map((i) => i.position), [1, 2]);
-      assert.deepEqual(items.map((i) => i.name), ["Home", landing.h1]);
-      assert.equal(items[0]!.item, "https://mtdgc.com/");
-      assert.equal(items[1]!.item, "https://mtdgc.com" + landingPath(landing.slug));
-      assert.equal(items.some((i) => i.name === "Guides"), false);
+      assert.equal(items.length, 3);
+      assert.deepEqual(items.map((i) => i.position), [1, 2, 3]);
+      assert.deepEqual(items.map((i) => i.name), ["Home", "Guides", landing.h1]);
+      assert.deepEqual(items.map((i) => i.item), ["https://mtdgc.com/", "https://mtdgc.com/guides", "https://mtdgc.com" + landingPath(landing.slug)]);
       if (landing.slug !== LANDINGS[0]!.slug) {
         assert.equal(items.some((i) => i.item === "https://mtdgc.com" + landingPath(LANDINGS[0]!.slug)), false);
       }
     });
   }
 
-  test("guide route source no longer emits the fake Guides crumb", () => {
+  test("the visible guide breadcrumb links Home and the /guides hub, with the guide as the current page", () => {
     const source = readFileSync(join(ROUTES, "guides.$slug.tsx"), "utf8");
-    assert.doesNotMatch(source, /name: "Guides"/);
+    assert.ok(source.includes('<Breadcrumbs items={[{ label: "Home", to: "/" }, { label: "Guides", to: "/guides" }, { label: landing.h1 }]} />'));
   });
 });
 
