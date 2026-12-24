@@ -79,8 +79,6 @@ export const Route = createFileRoute("/products/$slug")({
         ...(image ? [
           { property: "og:image", content: image },
           { property: "og:image:alt", content: `${product.name} from MTDGC` },
-          { property: "og:image:width", content: "640" },
-          { property: "og:image:height", content: "640" },
           { name: "twitter:image", content: image },
           { name: "twitter:image:alt", content: `${product.name} from MTDGC` },
         ] : []),

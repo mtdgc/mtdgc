@@ -201,6 +201,9 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       ...(!hasOgImage ? [
         { property: "og:image", content: `${SITE_URL}/og/mtdgc.png` },
         { property: "og:image:alt", content: `${BRAND_NAME}, ${BRAND_FULL_NAME}` },
+        { property: "og:image:type", content: "image/png" },
+        { property: "og:image:width", content: "1200" },
+        { property: "og:image:height", content: "630" },
       ] : []),
       ...(canonical?.href ? [{ property: "og:url", content: canonical.href }] : []),
       { name: "twitter:title", content: shareTitle },
