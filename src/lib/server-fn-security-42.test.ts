@@ -33,6 +33,7 @@ const MANIFEST: Record<string, Classification> = {
   "orders.functions.ts:submitPaymentProof": "public-limited-write",
   // Signed-in customer data, scoped to the caller's own user id.
   "orders.functions.ts:listMyOrders": "authenticated-user",
+  "support.functions.ts:submitSupportTicket": "authenticated-user",
   // Administrator only.
   "admin.functions.ts:updateOrderStatus": "admin-only",
   "admin.functions.ts:addOrderNote": "admin-only",
@@ -153,7 +154,7 @@ describe("server function security manifest", () => {
     const stale = listed.filter((key) => !actual.includes(key));
     assert.deepEqual(unclassified, [], "new server functions need a security classification in MANIFEST");
     assert.deepEqual(stale, [], "manifest lists server functions that no longer exist");
-    assert.equal(actual.length, 37);
+    assert.equal(actual.length, 38);
   });
 
   test("no createServerFn is declared outside src/lib/*.functions.ts", () => {
@@ -186,7 +187,13 @@ describe("server function security manifest", () => {
         if (firstAccess >= 0) assert.ok(guardAt < firstAccess, fn.key + " touches data before the admin check");
       } else if (kind === "authenticated-user") {
         assert.ok(fn.middleware.includes("requireSupabaseAuth"), fn.key + " must require sign-in");
-        assert.match(body, /\.eq\("user_id", context\.userId\)/, fn.key + " must scope reads to the signed-in user");
+        if (fn.name === "submitSupportTicket") {
+          // A signed-in insert is owned by writing the verified caller's id, never an id from the request.
+          assert.match(body, /\.insert\(\{ user_id: context\.userId,/, fn.key + " must write under the signed-in user");
+          assert.doesNotMatch(body, /supabaseAdmin/, fn.key + " must not bypass row level security");
+        } else {
+          assert.match(body, /\.eq\("user_id", context\.userId\)/, fn.key + " must scope reads to the signed-in user");
+        }
       } else if (kind === "public-limited-write") {
         assert.match(fn.text, /\.validator\(/, fn.key + " must validate input");
         assert.match(fn.text, /parsePublicInput\(/, fn.key + " must turn invalid input into a safe message");

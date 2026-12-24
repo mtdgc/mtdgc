@@ -127,7 +127,9 @@ function AccountPage() {
       ]));
       if (!active) return;
       if (!profile.error && !profile.data) {
-        await supabase.from("profiles").upsert({ id: user.id }, { onConflict: "id", ignoreDuplicates: true });
+        // Bounded too, so a hung profile insert cannot leave the account page loading forever.
+        // The insert itself is not aborted (writes are never aborted by a timeout).
+        await withUiTimeout(supabase.from("profiles").upsert({ id: user.id }, { onConflict: "id", ignoreDuplicates: true }));
       }
       setDisplayName(profile.data?.display_name ?? "");
       setPhone(profile.data?.phone ?? "");

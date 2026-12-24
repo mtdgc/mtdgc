@@ -8,6 +8,8 @@ import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { Button } from "@/components/ui/button";
 import { loadSupabaseClientIfSession } from "@/integrations/supabase/lazy-client";
+import { submitSupportTicket } from "@/lib/support.functions";
+import { readSupportSubmitResult, supportSubmitFailureMessage } from "@/lib/support-submit";
 import { SITE_URL, WHATSAPP_DISPLAY, whatsappLink } from "@/lib/format";
 import { paymentUploadAnswer } from "@/lib/customer-copy";
 import { isPayIdEnabled } from "@/lib/payments";
@@ -118,20 +120,37 @@ function SupportPage() {
     try {
     // The wait is bounded so a hung request cannot leave the button stuck on "Sending".
     // The request itself is not aborted; a late result is ignored and the typed request stays in the fields.
-    const outcome = await withUiTimeout((async (): Promise<"signin" | "error" | "sent"> => {
+    let failureMessage: string | null = null;
+    const outcome = await withUiTimeout((async (): Promise<"signin" | "invalid" | "error" | "sent"> => {
       // Signed-out visitors have no stored session, so they get the sign-in prompt without downloading Supabase JS.
       const supabase = await loadSupabaseClientIfSession();
       const user = supabase ? (await supabase.auth.getUser()).data.user : null;
       if (!supabase || !user) return "signin";
-      const { error } = await supabase.from("support_tickets").insert({
-        user_id: user.id,
-        ...validated.data,
-      });
-      return error ? "error" : "sent";
+      // The ticket is saved by a server function that re-checks the fields and writes with the caller's own session.
+      let result: unknown;
+      try {
+        result = await submitSupportTicket({
+          data: {
+            issueType: validated.data.issue_type,
+            orderNumber: validated.data.order_number ?? "",
+            description: validated.data.description,
+          },
+        });
+      } catch {
+        return "error";
+      }
+      const status = readSupportSubmitResult(result);
+      if (status === "invalid") {
+        failureMessage = supportSubmitFailureMessage(result, "We could not send your request right now. Please try again or message us on WhatsApp.");
+      }
+      return status;
     })());
     if (outcome === "signin") {
       safeStorageSet("session", DRAFT_KEY, JSON.stringify({ issueType, orderNumber, description }));
       setStatus("signin");
+    } else if (outcome === "invalid") {
+      setErrorMessage(failureMessage);
+      setStatus("error");
     } else if (outcome === "error") {
       setErrorMessage("We could not send your request right now. Please try again or message us on WhatsApp.");
       setStatus("error");

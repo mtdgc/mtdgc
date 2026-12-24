@@ -1,5 +1,6 @@
 import { SUPPORT_ISSUE_TYPES, type SupportIssueType } from "@/lib/support-issues";
 import { sanitizeCustomerText } from "@/lib/customer-text";
+import { hasValidPhoneDigits } from "@/lib/customer-contact";
 import { detectImageMagicType, IMAGE_MAGIC_MIME } from "@/lib/payment-proof-policy";
 
 export const MAX_CATALOG_SLUG_LENGTH = 160;
@@ -149,6 +150,9 @@ export function validateProfileInput(
   }
   if (phone.length > MAX_PROFILE_PHONE_LENGTH) {
     return { ok: false, error: `Mobile number must be ${MAX_PROFILE_PHONE_LENGTH} characters or fewer.` };
+  }
+  if (phone && !hasValidPhoneDigits(phone)) {
+    return { ok: false, error: "Mobile number must have 7 to 15 digits." };
   }
   if (deliveryEmail.length > MAX_PROFILE_EMAIL_LENGTH) {
     return { ok: false, error: `Contact email must be ${MAX_PROFILE_EMAIL_LENGTH} characters or fewer.` };

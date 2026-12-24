@@ -9,6 +9,7 @@ import { withDbTimeout } from "@/lib/db-timeout";
 import {
   WISHLIST_TOGGLE_FAILED_MESSAGE,
   isDuplicateWishlistError,
+  isWishlistProductId,
   wishlistToggleLabel,
   wishlistToggleStatus,
   wishlistToggleText,
@@ -78,6 +79,14 @@ export function WishlistButton({ productId, productName }: { productId: string; 
     if (busy || !userId || !toggleGuard.current.begin()) return;
     setBusy(true);
     setFailed(false);
+    if (!isWishlistProductId(productId)) {
+      // A malformed product id is never sent to the database; the customer sees the usual safe failure message.
+      setFailed(true);
+      setStatus(WISHLIST_TOGGLE_FAILED_MESSAGE);
+      toggleGuard.current.end();
+      setBusy(false);
+      return;
+    }
     try {
       const supabase = clientRef.current ?? (await loadSupabaseClient());
       clientRef.current = supabase;

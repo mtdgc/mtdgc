@@ -151,7 +151,17 @@ describe("every createServerFn has a safe error wrapper (static guardrail)", () 
   const ORDERS_SAFE = /\.middleware\(\[safeOrderListErrors, requireSupabaseAuth\]\)|\} catch(?: \(\w+\))? \{[\s\S]*?(?:return \{ (?:status: "unavailable"|configured: false as const, unavailable: true|ok: false)[^\n]*\}|return \{ status: "unavailable" as const, message: CHECKOUT_GENERIC_ERROR \};)/;
 
   test("the three server function modules are the only ones and each declares server functions", () => {
-    assert.deepEqual(files, ["admin.functions.ts", "catalog.functions.ts", "orders.functions.ts"]);
+    assert.deepEqual(files, ["admin.functions.ts", "catalog.functions.ts", "orders.functions.ts", "support.functions.ts"]);
+  });
+
+  test("every createServerFn in support.functions.ts requires sign-in and returns a safe status envelope", () => {
+    const source = readFileSync(new URL("support.functions.ts", dir), "utf8");
+    const parts = chunks(source);
+    assert.equal(parts.length, 1);
+    for (const part of parts) {
+      assert.match(part, /\.middleware\(\[requireSupabaseAuth\]\)/);
+      assert.match(part, /\} catch \{\s*console\.error\("\[support\] support request unavailable"\);\s*return \{ status: "error", message: SUPPORT_SUBMIT_FAILED_MESSAGE };/);
+    }
   });
 
   for (const file of ["admin.functions.ts", "catalog.functions.ts", "orders.functions.ts"]) {

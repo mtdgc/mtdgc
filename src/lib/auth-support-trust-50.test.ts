@@ -207,7 +207,7 @@ describe("profile save and support submit recover from a hung request", () => {
   test("/support submit is bounded and always releases its lock", () => {
     const submit = support.slice(support.indexOf("const submit = async"), support.indexOf("return ("));
     assert.match(submit, /await withUiTimeout\(/);
-    assert.match(submit, /support_tickets"\)\.insert/);
+    assert.match(submit, /await submitSupportTicket\(/);
     assert.doesNotMatch(submit, /abortSignal/);
     assert.match(submit, /finally \{\s*submitGuard\.current\.end\(\);/);
     assert.match(submit, /setStatus\("error"\)/);

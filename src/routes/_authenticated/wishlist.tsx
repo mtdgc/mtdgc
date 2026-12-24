@@ -18,7 +18,9 @@ import {
   customerSafeErrorMessage,
 } from "@/lib/customer-safe-errors";
 import { withDbTimeout } from "@/lib/db-timeout";
+import { withUiTimeout } from "@/lib/ui-timeout";
 import { wishlistFocusAfterRemove, wishlistRemovedMessage, type WishlistFocusTarget } from "@/lib/wishlist-focus";
+import { isWishlistProductId } from "@/lib/wishlist-toggle";
 import { Heart } from "lucide-react";
 
 type Row = { product_id: string; products: { slug: string; name: string; summary: string; image_url: string | null; status: string; tags: string[]; currency: string; product_variants: { sku: string; name: string; status: string; price_minor: number; currency: string }[] } | null };
@@ -131,7 +133,10 @@ function WishlistPage() {
     const before = rows ?? [];
     const removedName = before.find((row) => row.product_id === productId)?.products?.name ?? null;
     try {
-      const { error: removeError } = await supabase.from("wishlist_items").delete().eq("product_id", productId);
+      if (!isWishlistProductId(productId)) throw new Error("invalid-product-id");
+      // The wait is bounded so a hung request cannot leave every Remove button disabled.
+      // The removal itself is not aborted (writes are never aborted by a timeout); a late result is ignored.
+      const { error: removeError } = await withUiTimeout(supabase.from("wishlist_items").delete().eq("product_id", productId));
       if (removeError) throw removeError;
       pendingRemoveFocus.current = wishlistFocusAfterRemove(before.map((row) => row.product_id), productId);
       setRemoveStatus(wishlistRemovedMessage(removedName));

@@ -30,3 +30,11 @@ export const WISHLIST_TOGGLE_FAILED_MESSAGE = "Your wishlist could not be update
 export function isDuplicateWishlistError(error: unknown): boolean {
   return Boolean(error && typeof error === "object" && (error as { code?: unknown }).code === "23505");
 }
+
+/** A product id is a UUID, as stored in wishlist_items.product_id. */
+const PRODUCT_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** True only for a well-formed product UUID, so malformed ids never reach a wishlist write. */
+export function isWishlistProductId(value: unknown): value is string {
+  return typeof value === "string" && PRODUCT_ID_PATTERN.test(value);
+}
