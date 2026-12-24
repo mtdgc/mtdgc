@@ -70,7 +70,7 @@ function CartPage() {
           <>
             <ul ref={listRef} className="mt-6 divide-y divide-border">
               {lines.map((line) => (
-                <li key={line.sku} className="grid gap-3 py-4 sm:grid-cols-[auto_1fr_auto] sm:items-start">
+                <li key={line.sku} className="grid grid-cols-[auto_minmax(0,1fr)] gap-3 py-4 sm:grid-cols-[auto_1fr_auto] sm:items-start">
                   {line.image ? (
                     <Link to="/products/$slug" params={{ slug: line.productSlug }}>
                       <SafeImage src={line.image} alt={line.productName} width={64} height={64} loading="lazy" decoding="async" className="size-16 rounded-md object-cover" fallback={<span aria-hidden="true" className="block size-16 rounded-md bg-secondary" />} />
@@ -101,7 +101,7 @@ function CartPage() {
                       </details>
                     )}
                   </div>
-                  <div className="flex items-center gap-1">
+                  <div className="col-span-2 flex items-center gap-1 sm:col-span-1">
                     <Button type="button" variant="outline" size="icon" disabled={line.quantity <= 1} aria-label={`Reduce quantity of ${line.productName}`} onClick={() => setQuantity(line.sku, Math.max(1, line.quantity - 1))}>−</Button>
                     <span className="w-6 text-center font-display text-sm" aria-live="polite" aria-label={`Quantity of ${line.productName}: ${line.quantity}`}>{line.quantity}</span>
                     <Button type="button" variant="outline" size="icon" disabled={line.quantity >= MAX_QTY} aria-label={`Increase quantity of ${line.productName}`} onClick={() => setQuantity(line.sku, Math.min(MAX_QTY, line.quantity + 1))}>+</Button>

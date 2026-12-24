@@ -298,6 +298,26 @@ p a, li a {
   }
 }
 
+/* Phones: keyboard Tab (sequential focus) and scrollIntoView({ block: "nearest" }) align an off-screen
+   control with the bottom edge of the viewport, which sits under the pinned bars: the product buy bar
+   (~92px) with the floating support button above it (~152px from the bottom), the mobile bottom
+   navigation (~65px) with the support button above it (~132px), or the checkout action bar (~69px).
+   Reserve that band so a focused link, button, option card or field stops above them. */
+@media (max-width: 767px) {
+  html {
+    scroll-padding-bottom: calc(10.5rem + env(safe-area-inset-bottom));
+  }
+}
+
+/* Phones on product pages: the sticky buy bar already has a WhatsApp support button, and the floating
+   support button above the bar covered the bottom-right corner of the right-hand option card, so a tap
+   there opened WhatsApp instead of choosing the option. Keep only the buy bar's support button. */
+@media (max-width: 767px) {
+  body:has([data-buy-bar]) [data-whatsapp-fab] {
+    display: none;
+  }
+}
+
 /* Purchase-journey targets retain the existing Matrix surfaces and typography. */
 header .size-11 { flex-shrink: 0; }
 @media (max-width: 380px) {
