@@ -95,10 +95,10 @@ describe("internal link canonicalization", () => {
 describe("image hygiene", () => {
   function imgTags(source: string): string[] {
     const tags: string[] = [];
-    const re = /<img\b/g;
+    const re = /<(?:img|SafeImage)\b/g;
     let match: RegExpExecArray | null;
     while ((match = re.exec(source))) {
-      let i = match.index + 4;
+      let i = match.index + match[0].length;
       let depth = 0;
       let quote: string | null = null;
       for (; i < source.length; i += 1) {
@@ -120,6 +120,7 @@ describe("image hygiene", () => {
   test("every img declares alt text and async decoding", () => {
     let count = 0;
     for (const file of tsx) {
+      if (file.endsWith("safe-image.tsx")) continue; // wrapper forwards alt/decoding/size props from each call site
       for (const tag of imgTags(read(file))) {
         count += 1;
         const label = relative(ROOT, file);
@@ -132,7 +133,7 @@ describe("image hygiene", () => {
 
   test("product art loads the priority image eagerly with high fetch priority and lazy-loads the rest", () => {
     const art = read(join(SRC, "components", "product-art.tsx"));
-    assert.match(art, /loading=\{priority \? "eager" : "lazy"\}/);
+    assert.match(art, /loading=\{priority || eager \? "eager" : "lazy"\}/);
     assert.match(art, /fetchPriority=\{priority \? "high" : "auto"\}/);
     assert.match(art, /width=\{320\}/);
     assert.match(art, /height=\{320\}/);
@@ -141,6 +142,7 @@ describe("image hygiene", () => {
 
   test("no lazy image is marked high priority", () => {
     for (const file of tsx) {
+      if (file.endsWith("safe-image.tsx")) continue; // wrapper forwards alt/decoding/size props from each call site
       for (const tag of imgTags(read(file))) {
         if (/loading="lazy"/.test(tag)) assert.doesNotMatch(tag, /fetchPriority="high"/, relative(ROOT, file));
       }

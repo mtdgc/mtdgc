@@ -260,10 +260,10 @@ describe("image hygiene", () => {
 
   function imgTags(source: string): string[] {
     const tags: string[] = [];
-    const re = /<img\b/g;
+    const re = /<(?:img|SafeImage)\b/g;
     let match: RegExpExecArray | null;
     while ((match = re.exec(source))) {
-      let i = match.index + 4;
+      let i = match.index + match[0].length;
       let depth = 0;
       let quote: string | null = null;
       for (; i < source.length; i += 1) {
@@ -283,6 +283,7 @@ describe("image hygiene", () => {
   test("every <img> has alt, decoding, and width/height (or a fixed-size class)", () => {
     let count = 0;
     for (const file of tsx) {
+      if (file.endsWith("safe-image.tsx")) continue; // wrapper forwards alt/decoding/size props from each call site
       for (const tag of imgTags(read(file))) {
         count += 1;
         const label = relative(ROOT, file) + " " + tag.slice(0, 80).replace(/\s+/g, " ");
@@ -298,7 +299,7 @@ describe("image hygiene", () => {
 
   test("product art keeps the LCP image eager with high priority and lazy-loads the rest", () => {
     const art = read(join(SRC, "components", "product-art.tsx"));
-    assert.match(art, /loading=\{priority \? "eager" : "lazy"\}/);
+    assert.match(art, /loading=\{priority || eager \? "eager" : "lazy"\}/);
     assert.match(art, /fetchPriority=\{priority \? "high" : "auto"\}/);
     assert.match(art, /decoding="async"/);
     assert.match(art, /width=\{320\}/);

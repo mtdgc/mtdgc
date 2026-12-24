@@ -10,6 +10,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { SITE_URL } from "@/lib/format";
 import { availabilityLabel, isPurchasable } from "@/lib/product-availability";
 import { EmptyState } from "@/components/empty-state";
+import { SafeImage } from "@/components/safe-image";
 import { createSubmissionGuard } from "@/lib/submission-guard";
 import { customerFailureMessage } from "@/lib/offline-errors";
 import { FocusSafeRetryButton, RetryStatus } from "@/components/focus-safe-retry";
@@ -194,7 +195,7 @@ function WishlistPage() {
               row.products ? (
                 <li key={row.product_id} className="flex flex-col items-start gap-3 rounded-lg border border-glass-border bg-glass-bg p-3 sm:flex-row sm:items-center">
                   {row.products.image_url ? (
-                    <img src={row.products.image_url} alt="" width={56} height={56} loading="lazy" decoding="async" className="size-14 shrink-0 rounded-md object-cover" />
+                    <SafeImage src={row.products.image_url} alt="" width={56} height={56} loading="lazy" decoding="async" className="size-14 shrink-0 rounded-md object-cover" fallback={<span aria-hidden="true" className="size-14 shrink-0 rounded-md bg-secondary" />} />
                   ) : (
                     <span aria-hidden="true" className="size-14 rounded-md bg-secondary" />
                   )}

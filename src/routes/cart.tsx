@@ -5,6 +5,7 @@ import { canonicalLinks } from "@/lib/seo";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
+import { SafeImage } from "@/components/safe-image";
 import { Button } from "@/components/ui/button";
 import { MAX_QTY, useCart } from "@/lib/cart";
 import { requirementHelp } from "@/lib/product-help";
@@ -72,7 +73,7 @@ function CartPage() {
                 <li key={line.sku} className="grid gap-3 py-4 sm:grid-cols-[auto_1fr_auto] sm:items-start">
                   {line.image ? (
                     <Link to="/products/$slug" params={{ slug: line.productSlug }}>
-                      <img src={line.image} alt={line.productName} width={64} height={64} loading="lazy" decoding="async" className="size-16 rounded-md object-cover" />
+                      <SafeImage src={line.image} alt={line.productName} width={64} height={64} loading="lazy" decoding="async" className="size-16 rounded-md object-cover" fallback={<span aria-hidden="true" className="block size-16 rounded-md bg-secondary" />} />
                     </Link>
                   ) : (
                     <span aria-hidden="true" className="size-16 rounded-md bg-secondary" />

@@ -21,7 +21,7 @@ export function OrderableListing({ products, heading, scope }: { products: Catal
           <h2 className="sr-only">{heading}</h2>
           <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4">
             {orderable.map((product, index) => (
-              <ProductCard key={product.id} product={product} priority={index < 2} />
+              <ProductCard key={product.id} product={product} priority={index < 4} />
             ))}
           </div>
         </>

@@ -3,6 +3,7 @@ import { Check, Copy } from "lucide-react";
 
 import { accountNumberForCopy, copyFeedbackResetMs, type CopyButtonState } from "@/lib/copy-feedback";
 import { COPY_FAILURE_MESSAGE, COPY_SUCCESS_MESSAGE, copyTextSafely } from "@/lib/safe-clipboard";
+import { SafeImage } from "@/components/safe-image";
 
 /**
  * One-tap copy button shared by payment details. Uses the safe clipboard helper (Clipboard API, then the
@@ -76,7 +77,7 @@ export function NepalPaymentInstructions({ details, amountLabel }: { details: Ne
   return (
     <div className="mt-2 space-y-2">
       <p>Pay {amountLabel} using the details below, then keep your transaction reference.</p>
-      {details.qrUrl && <img src={details.qrUrl} alt="Payment QR code" width={220} height={220} decoding="async" className="size-[220px] max-w-full rounded-lg border border-border bg-white object-contain p-2" />}
+      {details.qrUrl && <SafeImage src={details.qrUrl} alt="Payment QR code" width={220} height={220} decoding="async" className="size-[220px] max-w-full rounded-lg border border-border bg-white object-contain p-2" fallback={<p role="status" className="text-sm text-muted-foreground">The QR code could not be loaded. Use the bank details below if they are shown, or contact support from this page.</p>} />}
       <div className="space-y-2">
         {details.bankName && <PaymentDetailRow label="Bank" value={details.bankName} />}
         {details.accountName && <PaymentDetailRow label="Account name" value={details.accountName} />}

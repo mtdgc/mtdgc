@@ -8,6 +8,7 @@ import { getAdminPaymentSettings, savePaymentSettings, uploadPaymentQr } from "@
 import { ADMIN_PAYMENT_SETTINGS_LOAD_FAILED_MESSAGE, adminSafeErrorMessage } from "@/lib/admin-safe-errors";
 import { needsPaymentDetailsNotice } from "@/lib/payment-notice";
 import { createPreviewUrlHolder } from "@/lib/object-url";
+import { SafeImage } from "@/components/safe-image";
 import { createSubmissionGuard } from "@/lib/submission-guard";
 
 export function PaymentsPanel() {
@@ -95,7 +96,7 @@ export function PaymentsPanel() {
       <label htmlFor="pay-qr" className="block font-display text-sm">QR image (PNG, JPG or WEBP, 2 MB max){hasQr && " · a QR is saved"}
         <input id="pay-qr" type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => { const f = e.target.files?.[0] ?? null; if (f && f.size > 2097152) { setMsg("The image must be 2 MB or smaller."); return; } setFile(f); setPreview(previewUrls.current.replace(f)); }} className="mt-1 block min-h-11 w-full text-sm" />
       </label>
-      {preview && <img src={preview} alt="QR preview" width={160} height={160} loading="lazy" decoding="async" className="size-40 rounded-md object-contain" />}
+      {preview && <SafeImage src={preview} alt="QR preview" width={160} height={160} loading="lazy" decoding="async" className="size-40 rounded-md object-contain" fallback={<p role="status" className="text-sm text-muted-foreground">This image could not be previewed.</p>} />}
       {field("bank_name", "Bank name")}
       {field("account_name", "Account name")}
       {field("account_number", "Account number")}

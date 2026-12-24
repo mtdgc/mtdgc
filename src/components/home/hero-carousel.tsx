@@ -30,7 +30,7 @@ function SlideArt({ art, priority = false }: { art: CatalogProduct[]; priority?:
           className={`absolute w-[78px] overflow-hidden rounded-xl border border-white/15 shadow-2xl shadow-black/60 md:w-[140px] ${rotations[i]}`}
           style={{ left: `${i * 18}%`, top: `${i * 8}%`, zIndex: 3 - i }}
         >
-          <ProductArt product={product} sizes="140px" priority={priority && i === 0} />
+          <ProductArt product={product} sizes="140px" priority={priority && i === 0} eager={priority} />
         </div>
       ))}
     </div>

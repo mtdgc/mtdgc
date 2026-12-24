@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { ShoppingBag, X } from "lucide-react";
 import { useEffect, useRef } from "react";
 
+import { SafeImage } from "@/components/safe-image";
 import { Button } from "@/components/ui/button";
 import { MAX_QTY, useCart } from "@/lib/cart";
 import { formatMoney } from "@/lib/format";
@@ -87,7 +88,7 @@ function OpenCartDrawer() {
               {lines.map((line) => (
                 <li key={line.sku} className="flex flex-wrap items-center gap-3 border-b border-border pb-3">
                   {line.image ? (
-                    <img src={line.image} alt={line.productName} width={48} height={48} loading="lazy" decoding="async" className="size-12 shrink-0 rounded-md object-cover" />
+                    <SafeImage src={line.image} alt={line.productName} width={48} height={48} loading="lazy" decoding="async" className="size-12 shrink-0 rounded-md object-cover" fallback={<span aria-hidden="true" className="size-12 shrink-0 rounded-md bg-secondary" />} />
                   ) : (
                     <span aria-hidden="true" className="size-12 rounded-md bg-secondary" />
                   )}

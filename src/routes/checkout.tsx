@@ -17,6 +17,7 @@ import { safeStorageGetJson, safeStorageRemove, safeStorageSet } from "@/lib/saf
 import { clearEditedCheckoutFieldError, revalidateCheckoutFieldOnBlur } from "@/lib/checkout-field-errors";
 import { reportOrderFlowError } from "@/lib/error-reporting";
 import { PaymentProofForm } from "@/components/payment-proof-form";
+import { SafeImage } from "@/components/safe-image";
 import { TopupWarning } from "@/components/topup-warning";
 import { isTopup, validateProductIdentifier } from "@/lib/topup-details";
 import { createSubmissionGuard } from "@/lib/submission-guard";
@@ -451,7 +452,7 @@ function CheckoutPage() {
       {shownLines.map((line) => (
         <li key={line.sku} className="flex gap-3">
           {line.image ? (
-            <img src={line.image} alt="" width={48} height={48} loading="lazy" decoding="async" className="size-12 shrink-0 rounded-lg border border-border object-cover" />
+            <SafeImage src={line.image} alt="" width={48} height={48} loading="lazy" decoding="async" className="size-12 shrink-0 rounded-lg border border-border object-cover" fallback={<span aria-hidden="true" className="size-12 shrink-0 rounded-lg border border-border bg-secondary" />} />
           ) : (
             <span className="size-12 shrink-0 rounded-lg border border-border bg-secondary" />
           )}

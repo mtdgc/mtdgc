@@ -7,6 +7,21 @@ import { applyOutageStatus } from "./lib/outage-seo";
 import { pathRedirect } from "./lib/path-redirects";
 import { applyPrivateRobotsHeader } from "./lib/private-robots";
 
+/**
+ * Error responses (404 pages, 5xx error pages, missing /assets/* files that fall through to the SSR 404)
+ * must never be stored by browsers or shared caches. On Vercel a missing /assets/* path otherwise inherits
+ * the immutable one-year header Nitro sets for /assets/(.*), so a transient miss could be cached for a year.
+ */
+function applyErrorNoStore(response: Response): Response {
+  if (response.status !== 404 && response.status < 500) return response;
+  const existing = (response.headers.get("cache-control") ?? "").toLowerCase();
+  if (existing.includes("no-store") && !response.headers.has("vercel-cdn-cache-control")) return response;
+  const headers = new Headers(response.headers);
+  headers.set("cache-control", "no-store");
+  headers.delete("vercel-cdn-cache-control");
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+}
+
 type ServerEntry = {
   fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;
 };
@@ -55,18 +70,22 @@ export default {
     try {
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);
-      return applyPrivateRobotsHeader(
-        request,
-        applyHtmlCache(request, applyOutageStatus(await normalizeCatastrophicSsrResponse(response))),
+      return applyErrorNoStore(
+        applyPrivateRobotsHeader(
+          request,
+          applyHtmlCache(request, applyOutageStatus(await normalizeCatastrophicSsrResponse(response))),
+        ),
       );
     } catch (error) {
       console.error(error);
-      return applyPrivateRobotsHeader(
-        request,
-        new Response(renderErrorPage(), {
-          status: 500,
-          headers: { "content-type": "text/html; charset=utf-8" },
-        }),
+      return applyErrorNoStore(
+        applyPrivateRobotsHeader(
+          request,
+          new Response(renderErrorPage(), {
+            status: 500,
+            headers: { "content-type": "text/html; charset=utf-8" },
+          }),
+        ),
       );
     }
   },

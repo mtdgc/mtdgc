@@ -320,7 +320,7 @@ function CatalogContent({ data }: { data: { products: CatalogProduct[]; categori
                 <h2 className="sr-only">All products</h2>
                 <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
                   {visible.slice(0, shown).map((product, index) => (
-                    <ProductCard key={product.id} product={product} priority={index < 2} />
+                    <ProductCard key={product.id} product={product} priority={index < 4} />
                   ))}
                 </div>
                 {visible.length > shown && (

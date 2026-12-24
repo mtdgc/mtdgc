@@ -8,6 +8,7 @@ import { getPaymentProofUrl, listPaymentsToVerify, reviewPayment } from "@/lib/a
 import { formatMoney } from "@/lib/format";
 import { adminSafeErrorMessage } from "@/lib/admin-safe-errors";
 import { DUPLICATE_REFERENCE_ERROR } from "@/lib/payment-verification";
+import { SafeImage } from "@/components/safe-image";
 import { createSubmissionGuard } from "@/lib/submission-guard";
 import { paymentRejectConfirmMessage } from "@/lib/admin-action-confirm";
 
@@ -115,7 +116,7 @@ export function VerifyPanel() {
                   </p>
                   {urls[row.proof.id] ? (
                     <a href={urls[row.proof.id]} target="_blank" rel="noopener noreferrer" className="mt-2 block">
-                      <img src={urls[row.proof.id]} alt={`Payment screenshot for ${row.order_number}`} loading="lazy" decoding="async" className="max-h-72 w-full rounded-md object-contain" />
+                      <SafeImage src={urls[row.proof.id] ?? ""} alt={`Payment screenshot for ${row.order_number}`} width={480} height={480} loading="lazy" decoding="async" className="max-h-72 w-full rounded-md object-contain" fallback={<span role="status" className="block rounded-md border border-border p-3 text-sm text-muted-foreground">The screenshot could not be displayed here. Open the link to view it.</span>} />
                     </a>
                   ) : (
                     <Button variant="outline" size="sm" className="mt-2 min-h-11" onClick={() => { if (row.proof) void open(row.proof.id); }}>View screenshot</Button>
