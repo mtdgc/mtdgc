@@ -355,3 +355,19 @@ footer li a {
     pointer-events: none;
   }
 }
+
+/* Keep the last footer links clear of pinned bars (product buy bar, checkout action bar) and the floating support button. */
+@media (max-width: 767px) {
+  body:has([data-buy-bar]) footer {
+    /* Buy bar (~72px) plus the floating support button that sits above it. */
+    padding-bottom: calc(148px + env(safe-area-inset-bottom));
+  }
+  body:has([data-checkout-bar]) footer {
+    padding-bottom: calc(128px + env(safe-area-inset-bottom));
+  }
+}
+@media (min-width: 768px) {
+  body:has([data-buy-bar]) footer {
+    padding-bottom: 48px;
+  }
+}

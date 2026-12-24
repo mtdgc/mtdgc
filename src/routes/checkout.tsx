@@ -526,22 +526,28 @@ function CheckoutPage() {
                   </fieldset>
                   <p className="text-xs text-muted-foreground">Add a mobile number, an email, or both, so we can reach you about this order. No account needed.</p>
                   <div className="mt-3 space-y-3">
-                    <label htmlFor="co-name" className="block">
-                      <span className="font-display text-xs text-muted-foreground">Full name</span>
-                      <input {...aria("co-name")} value={name} maxLength={80} autoComplete="name" onChange={(e) => setName(e.target.value)} />
+                    <div>
+                      <label htmlFor="co-name" className="block">
+                        <span className="font-display text-xs text-muted-foreground">Full name</span>
+                        <input {...aria("co-name")} value={name} maxLength={80} autoComplete="name" onChange={(e) => setName(e.target.value)} />
+                      </label>
                       {err("co-name")}
-                    </label>
+                    </div>
                     <div className="grid gap-3 sm:grid-cols-2">
-                      <label htmlFor="co-phone" className="block">
-                        <span className="font-display text-xs text-muted-foreground">Mobile number</span>
-                        <input {...aria("co-phone")} value={phone} maxLength={24} autoComplete="tel" inputMode="tel" placeholder="98XXXXXXXX" onChange={(e) => setPhone(e.target.value)} />
+                      <div>
+                        <label htmlFor="co-phone" className="block">
+                          <span className="font-display text-xs text-muted-foreground">Mobile number</span>
+                          <input {...aria("co-phone")} value={phone} maxLength={24} autoComplete="tel" inputMode="tel" placeholder="98XXXXXXXX" onChange={(e) => setPhone(e.target.value)} />
+                        </label>
                         {err("co-phone")}
-                      </label>
-                      <label htmlFor="co-email" className="block">
-                        <span className="font-display text-xs text-muted-foreground">Email</span>
-                        <input {...aria("co-email")} value={email} type="email" maxLength={120} autoComplete="email" placeholder="you@example.com" onChange={(e) => setEmail(e.target.value)} />
+                      </div>
+                      <div>
+                        <label htmlFor="co-email" className="block">
+                          <span className="font-display text-xs text-muted-foreground">Email</span>
+                          <input {...aria("co-email")} value={email} type="email" maxLength={120} autoComplete="email" placeholder="you@example.com" onChange={(e) => setEmail(e.target.value)} />
+                        </label>
                         {err("co-email")}
-                      </label>
+                      </div>
                     </div>
                   </div>
 
@@ -550,47 +556,53 @@ function CheckoutPage() {
                       <legend className="px-1 font-display text-sm font-semibold text-foreground">Nepal gift recipient</legend>
                       <p className="text-xs text-muted-foreground">{GIFT_RECIPIENT_SAFETY_NOTE}</p>
                       <div className="grid gap-3 sm:grid-cols-2">
-                        <label htmlFor="co-recipient-name" className="block">
-                          <span className="font-display text-xs text-muted-foreground">Recipient name</span>
-                          <input
-                            {...aria("co-recipient-name")}
-                            value={recipientName}
-                            maxLength={80}
-                            placeholder="e.g. Sita Sharma"
-                            onChange={(e) => setRecipientName(e.target.value)}
-                          />
+                        <div>
+                          <label htmlFor="co-recipient-name" className="block">
+                            <span className="font-display text-xs text-muted-foreground">Recipient name</span>
+                            <input
+                              {...aria("co-recipient-name")}
+                              value={recipientName}
+                              maxLength={80}
+                              placeholder="e.g. Sita Sharma"
+                              onChange={(e) => setRecipientName(e.target.value)}
+                            />
+                          </label>
                           {err("co-recipient-name")}
-                        </label>
-                        <label htmlFor="co-recipient-contact" className="block">
-                          <span className="font-display text-xs text-muted-foreground">Recipient WhatsApp / Nepal phone or email</span>
-                          <input
-                            {...aria("co-recipient-contact")}
-                            value={recipientContact}
-                            maxLength={120}
-                            placeholder="+977 98XXXXXXXX or email"
-                            onChange={(e) => setRecipientContact(e.target.value)}
-                          />
+                        </div>
+                        <div>
+                          <label htmlFor="co-recipient-contact" className="block">
+                            <span className="font-display text-xs text-muted-foreground">Recipient WhatsApp / Nepal phone or email</span>
+                            <input
+                              {...aria("co-recipient-contact")}
+                              value={recipientContact}
+                              maxLength={120}
+                              placeholder="+977 98XXXXXXXX or email"
+                              onChange={(e) => setRecipientContact(e.target.value)}
+                            />
+                          </label>
                           {err("co-recipient-contact")}
-                        </label>
+                        </div>
                       </div>
-                      <label htmlFor="co-gift-note" className="block">
-                        <span className="flex items-center justify-between font-display text-xs text-muted-foreground">
-                          <span>Short gift message (optional)</span>
-                          <span className="font-mono text-[10px]">{giftNote.length}/240</span>
-                        </span>
-                        <textarea
-                          id="co-gift-note"
-                          aria-invalid={errors["co-gift-note"] ? true : undefined}
-                          aria-describedby={errors["co-gift-note"] ? "co-gift-note-error" : undefined}
-                          value={giftNote}
-                          maxLength={240}
-                          rows={2}
-                          placeholder="Add a short message for the recipient in Nepal"
-                          onChange={(e) => setGiftNote(e.target.value)}
-                          className={`mt-1 w-full rounded-lg border bg-background/60 p-3 font-display text-[15px] outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 ${errors["co-gift-note"] ? "border-destructive" : "border-border"}`}
-                        />
+                      <div>
+                        <label htmlFor="co-gift-note" className="block">
+                          <span className="flex items-center justify-between font-display text-xs text-muted-foreground">
+                            <span>Short gift message (optional)</span>
+                            <span className="font-mono text-[10px]">{giftNote.length}/240</span>
+                          </span>
+                          <textarea
+                            id="co-gift-note"
+                            aria-invalid={errors["co-gift-note"] ? true : undefined}
+                            aria-describedby={errors["co-gift-note"] ? "co-gift-note-error" : undefined}
+                            value={giftNote}
+                            maxLength={240}
+                            rows={2}
+                            placeholder="Add a short message for the recipient in Nepal"
+                            onChange={(e) => setGiftNote(e.target.value)}
+                            className={`mt-1 w-full rounded-lg border bg-background/60 p-3 font-display text-[15px] outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 ${errors["co-gift-note"] ? "border-destructive" : "border-border"}`}
+                          />
+                        </label>
                         {err("co-gift-note")}
-                      </label>
+                      </div>
                     </fieldset>
                   )}
 
@@ -606,11 +618,13 @@ function CheckoutPage() {
                             {all.map(([key, value]) => {
                               const id = fieldId(line.sku, key);
                               return (
-                                <label key={key} htmlFor={id} className="mt-1 block first:mt-0">
-                                  <span className="font-display text-xs text-muted-foreground">{key}</span>
-                                  <input {...aria(id)} maxLength={120} value={value} onChange={(e) => updateFields(line.sku, { ...line.fields, [key]: e.target.value })} />
+                                <div key={key}>
+                                  <label htmlFor={id} className="mt-1 block first:mt-0">
+                                    <span className="font-display text-xs text-muted-foreground">{key}</span>
+                                    <input {...aria(id)} maxLength={120} value={value} onChange={(e) => updateFields(line.sku, { ...line.fields, [key]: e.target.value })} />
+                                  </label>
                                   {err(id)}
-                                </label>
+                                </div>
                               );
                             })}
                           </fieldset>
@@ -763,7 +777,7 @@ function CheckoutPage() {
 
       {/* Sticky action bar on phones */}
       {hydrated && !placed && lines.length > 0 && primaryAction && (
-        <div className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background/95 px-4 pb-[calc(env(safe-area-inset-bottom)+12px)] pt-3 backdrop-blur md:hidden">
+        <div data-checkout-bar className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background/95 px-4 pb-[calc(env(safe-area-inset-bottom)+12px)] pt-3 backdrop-blur md:hidden">
           {step === 2 && lines.some((line) => isTopup(line.categorySlug)) && <div className="mb-3"><TopupWarning fields={topupFields} /></div>}
           <div className="flex items-center gap-3">
             {step > 0 && (

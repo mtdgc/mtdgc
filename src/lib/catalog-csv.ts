@@ -64,12 +64,24 @@ const SLUG_SAFE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 export const CLEAR_WORD = "CLEAR";
 const isClear = (value: string) => value.trim().toUpperCase() === CLEAR_WORD;
 
-/** Spreadsheet apps run cells starting with = + - @ as formulas; a leading apostrophe keeps them as text. */
-function protectCell(value: string): string {
-  return /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+/** Columns whose exported values are plain numbers, so a leading minus stays a number in spreadsheets. */
+const NUMERIC_COLUMNS = new Set<CsvColumn>(["price_npr", "stock", "position"]);
+/** A plain number such as -5, 12.5 or +3 (never a formula like -2+3). */
+const PLAIN_NUMBER = /^[+-]?\d+(?:\.\d+)?$/;
+/**
+ * Spreadsheet apps run cells starting with = + - @ (or a tab / carriage return) as formulas.
+ * Leading spaces or line feeds, a byte-order mark, or full-width forms of those characters can hide
+ * the trigger, so they count too. A leading apostrophe keeps the cell as text. Plain numbers in
+ * numeric columns are left alone so spreadsheets still read them as numbers.
+ */
+const FORMULA_START = /^[\s\uFEFF]*[=+\-@\t\r\uFF1D\uFF0B\uFF0D\uFF20]/;
+export function protectCell(value: string, column?: CsvColumn): string {
+  if (!FORMULA_START.test(value)) return value;
+  if (column && NUMERIC_COLUMNS.has(column) && PLAIN_NUMBER.test(value.trim())) return value;
+  return "'" + value;
 }
-function unprotectCell(value: string): string {
-  return /^'[=+\-@\t\r]/.test(value) ? value.slice(1) : value;
+export function unprotectCell(value: string): string {
+  return value.startsWith("'") && FORMULA_START.test(value.slice(1)) ? value.slice(1) : value;
 }
 
 export function normalizeHeader(header: string): string {
@@ -145,7 +157,7 @@ export function catalogToRows(catalog: CurrentCatalog): Record<CsvColumn, string
 
 /** UTF-8 with a byte-order mark and CRLF line ends so Excel and Google Sheets both open it cleanly. */
 export function rowsToCsv(rows: Record<CsvColumn, string>[]): string {
-  const data = rows.map((row) => CSV_COLUMNS.map((c) => protectCell(row[c] ?? "")));
+  const data = rows.map((row) => CSV_COLUMNS.map((c) => protectCell(row[c] ?? "", c)));
   return `\uFEFF${Papa.unparse({ fields: [...CSV_COLUMNS], data }, { newline: "\r\n", quotes: true })}\r\n`;
 }
 

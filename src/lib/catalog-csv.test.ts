@@ -1,7 +1,7 @@
 import { describe, test } from "node:test";
 import { strict as assert } from "node:assert";
 
-import { batchRowsByProduct, buildImportPlan, catalogToRows, parseCatalogCsv, parseStatus, parseYesNo, rowsToCsv, type CurrentCatalog, type CurrentProduct } from "./catalog-csv";
+import { batchRowsByProduct, buildImportPlan, catalogToRows, parseCatalogCsv, parseStatus, parseYesNo, protectCell, rowsToCsv, unprotectCell, type CurrentCatalog, type CurrentProduct } from "./catalog-csv";
 
 const product = (over: Partial<CurrentProduct> = {}): CurrentProduct => ({
   id: "p1", slug: "pubg-mobile-uc", name: "PUBG Mobile UC", brand: "Krafton", summary: "UC top-up", description: "Top up UC fast.",
@@ -257,5 +257,53 @@ describe("catalog CSV: all-products safety", () => {
     assert.equal(rows.length, big.products.reduce((n, p) => n + Math.max(1, p.product_variants!.length), 0));
     const rt = buildImportPlan(parseCatalogCsv(rowsToCsv(rows)), big);
     assert.deepEqual(rt.counts, { productsCreate: 0, productsUpdate: 0, optionsCreate: 0, optionsUpdate: 0, unchanged: 1500, withErrors: 0 });
+  });
+});
+
+describe("catalog CSV formula-injection neutralization", () => {
+  const dangerous = [
+    "=CMD('calc')", "+1+1", "-2+3", "@SUM(A1:A2)", "\t=1+1", "\r=1+1",
+    "  =HYPERLINK(1)", "\n=1+1", "\uFEFF=1+1", "\uFF1D1+1",
+  ];
+  test("dangerous string cells get a leading apostrophe and round-trip exactly", () => {
+    for (const value of dangerous) {
+      assert.equal(protectCell(value), "'" + value, JSON.stringify(value));
+      assert.equal(unprotectCell(protectCell(value)), value, JSON.stringify(value));
+    }
+  });
+
+  test("safe normal values are exported unchanged", () => {
+    for (const value of ["PUBG Mobile UC", "60 UC", "", "Rs 150", "yes", "a=b", "Top-up fast", "Player ID, Server", "'quoted"]) {
+      assert.equal(protectCell(value), value, JSON.stringify(value));
+      assert.equal(unprotectCell(value), value, JSON.stringify(value));
+    }
+  });
+
+  test("plain numbers in numeric columns stay numeric, formulas in them are still neutralized", () => {
+    for (const column of ["price_npr", "stock", "position"] as const) {
+      for (const value of ["-5", "-12.5", "150", "0"]) assert.equal(protectCell(value, column), value);
+    }
+    assert.equal(protectCell("-5", "summary"), "'-5");
+    assert.equal(protectCell("-2+3", "price_npr"), "'-2+3");
+    assert.equal(protectCell("=1+1", "stock"), "'=1+1");
+  });
+
+  test("exported catalog neutralizes formula payloads in text columns and restores them on import", () => {
+    for (const value of dangerous) {
+      const c = catalog();
+      c.products[0]!.summary = value;
+      const csv = rowsToCsv(catalogToRows(c));
+      const escaped = ("'" + value).replace(/"/g, '""');
+      assert.ok(csv.includes('"' + escaped + '"'), "protected in export: " + JSON.stringify(value));
+      assert.ok(!csv.includes('"' + value.replace(/"/g, '""') + '"'), "raw payload not exported: " + JSON.stringify(value));
+      // The leading apostrophe shields leading whitespace from the import trim, so the value returns exactly.
+      assert.equal(parseCatalogCsv(csv).rows[0]!.values.summary, value);
+    }
+  });
+
+  test("a full export and re-import of normal data plans no changes", () => {
+    const plan = buildImportPlan(roundTrip(catalog()), catalog());
+    assert.equal(plan.counts.withErrors, 0);
+    assert.equal(plan.counts.productsUpdate + plan.counts.optionsUpdate + plan.counts.productsCreate + plan.counts.optionsCreate, 0);
   });
 });
