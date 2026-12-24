@@ -43,7 +43,7 @@ export const Route = createFileRoute("/_authenticated/admin")({
     meta: [
       { title: "Admin | MTDGC" },
       { name: "description", content: "MTDGC internal administration." },
-      { name: "robots", content: "noindex" },
+      { name: "robots", content: "noindex, nofollow" },
       { property: "og:title", content: "Admin | MTDGC" },
       { property: "og:description", content: "MTDGC internal administration." },
       { name: "twitter:title", content: "Admin | MTDGC"  },

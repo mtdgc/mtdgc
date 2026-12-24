@@ -19,7 +19,7 @@ export const Route = createFileRoute("/_authenticated/wishlist")({
     meta: [
       { title: "Your wishlist | MTDGC" },
       { name: "description", content: "Products you have saved on MTDGC." },
-      { name: "robots", content: "noindex" },
+      { name: "robots", content: "noindex, nofollow" },
       { property: "og:title", content: "Your wishlist | MTDGC" },
       { property: "og:description", content: "Products you have saved on MTDGC." },
       { name: "twitter:title", content: "Your wishlist | MTDGC"  },

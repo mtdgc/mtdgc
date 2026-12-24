@@ -18,3 +18,17 @@ const ORDER_REFERENCE_PATTERN = /^(?:MT[0-9A-F]{32}|MT\d{6}|(?:MTD|MTDGC)-[A-Z0-
 export function isSupportedOrderReference(value: string): boolean {
   return ORDER_REFERENCE_PATTERN.test(value.trim().toUpperCase());
 }
+
+/**
+ * Normalize what a customer types or pastes as an order number on /track-order: NFKC folds full-width
+ * characters, all whitespace (including non-breaking spaces copied from messages) is removed, leading
+ * "#" characters are stripped, and the result is uppercased. Matches the server, which uppercases.
+ */
+export function normalizeOrderReference(value: string): string {
+  return value
+    .normalize("NFKC")
+    .replace(/\s+/g, "")
+    .replace(/^#+/, "")
+    .trim()
+    .toUpperCase();
+}

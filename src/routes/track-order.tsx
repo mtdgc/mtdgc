@@ -1,7 +1,7 @@
 import { getGuestAccessToken, loadSupabaseClientIfSession } from "@/integrations/supabase/lazy-client";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { PageHero } from "@/components/sections/page-hero";
@@ -16,7 +16,7 @@ import { ORDER_NOTICE, ORDER_STEPS, orderStepIndex, orderStatusLabel, stepTime, 
 import { GIFT_CARD_PRICE_DISCLOSURE } from "@/lib/gift-card-pricing";
 import { lookupOrder } from "@/lib/orders.functions";
 import { reportOrderFlowError } from "@/lib/error-reporting";
-import { isSupportedOrderReference } from "@/lib/order-reference";
+import { isSupportedOrderReference, normalizeOrderReference } from "@/lib/order-reference";
 
 import { breadcrumbLd, pageLd, canonicalLinks } from "@/lib/seo";
 import { ORDER_RECEIPT_SUMMARY, ORDER_TRACKING_TIMELINE, REFUND_NO_CREDENTIALS } from "@/lib/trust-copy";
@@ -52,67 +52,77 @@ export const Route = createFileRoute("/track-order")({
 });
 
 
+type TrackField = "order" | "contact";
+type TrackErrors = Partial<Record<TrackField, string>>;
+
 type Found = { orderNumber: string; status: string; currency?: string | null; createdAt: string; totalMinor: number; items: { name: string; variantName: string; isGiftCard: boolean; quantity: number; unitPriceMinor: number; totalMinor: number }[]; events: { status: string; at: string }[] };
 
 function TrackOrderPage() {
   const { order: initialOrder } = Route.useSearch();
   const [orderNumber, setOrderNumber] = useState(initialOrder ?? "");
   const [contact, setContact] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [errors, setErrors] = useState<TrackErrors>({});
+  const [formError, setFormError] = useState<string | null>(null);
   const [found, setFound] = useState<Found | null>(null);
   const [loading, setLoading] = useState(false);
+  const orderRef = useRef<HTMLInputElement>(null);
+  const contactRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     setOrderNumber(initialOrder ?? "");
     setFound(null);
-    setError(null);
+    setErrors({});
+    setFormError(null);
   }, [initialOrder]);
-  useEffect(() => {
-    let active = true;
-    void (async () => {
-      // Signed-out visitors skip Supabase JS; signed-in visitors still get their contact prefilled.
-      const supabase = await loadSupabaseClientIfSession();
-      if (!supabase) return;
-      const { data } = await supabase.auth.getUser();
-      if (!data.user || !active) return;
-      const { data: p } = await supabase.from("profiles").select("phone, delivery_email").eq("id", data.user.id).maybeSingle();
-      const pre = p?.phone || p?.delivery_email || data.user.email || "";
-      if (active && pre) setContact((c) => c || pre);
-    })();
-    return () => { active = false; };
-  }, []);
   const lookup = useServerFn(lookupOrder);
+
+  // Editing a field clears its own inline error straight away; the other field keeps its error until edited.
+  const clearFieldError = (field: TrackField) => {
+    setFormError(null);
+    setErrors((current) => {
+      if (!current[field]) return current;
+      const next = { ...current };
+      delete next[field];
+      return next;
+    });
+  };
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (loading) return;
-    const order = orderNumber.trim().toUpperCase();
+    const order = normalizeOrderReference(orderNumber);
     const who = contact.trim();
     setFound(null);
-    if (!order || !who) {
-      setError("Please enter your order number and the email or phone number used on the order.");
+    setFormError(null);
+    const next: TrackErrors = {};
+    if (!order) next.order = "Please enter your order number.";
+    else if (!isSupportedOrderReference(order)) {
+      next.order = "That order number does not look right. New MTDGC references start with MT followed by 32 hexadecimal characters. Older references are still accepted.";
+    }
+    if (!who) next.contact = "Please enter the email or phone number used on the order.";
+    else {
+      const digits = who.replace(/\D/g, "");
+      const looksEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(who);
+      if (!looksEmail && (digits.length < 7 || digits.length > 15)) {
+        next.contact = "Please enter a valid email address or a phone number of 7 to 15 digits.";
+      }
+    }
+    setErrors(next);
+    if (next.order || next.contact) {
+      (next.order ? orderRef : contactRef).current?.focus();
       return;
     }
-    if (!isSupportedOrderReference(order)) {
-      setError("That order number does not look right. New MTDGC references start with MT followed by 32 hexadecimal characters. Older references are still accepted.");
-      return;
-    }
-    const digits = who.replace(/\D/g, "");
-    const looksEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(who);
-    if (!looksEmail && (digits.length < 7 || digits.length > 15)) {
-      setError("Please enter a valid email address or a phone number of 7 to 15 digits.");
-      return;
-    }
-    setError(null);
+    // Show the cleaned order number (no spaces or leading #) so the customer sees what was checked.
+    if (order !== orderNumber) setOrderNumber(order);
     setLoading(true);
     try {
       const bearer = await getGuestAccessToken();
       const result = await lookup({ data: { orderNumber: order, contact: who, bearer } });
       if (result.status === "found") setFound(result.order);
-      else if (result.status === "rate_limited") setError(result.message);
-      else setError("We could not find an order with that number and contact. Please confirm both and try again, or contact us through the support page.");
+      else if (result.status === "rate_limited") setFormError(result.message);
+      else setFormError("We could not find an order with that number and contact. Please confirm both and try again, or contact us through the support page.");
     } catch (caught) {
       reportOrderFlowError("order_lookup", caught);
-      setError("We could not check your order right now. Please try again shortly or contact us through the support page.");
+      setFormError("We could not check your order right now. Please try again shortly or contact us through the support page.");
     } finally {
       setLoading(false);
     }
@@ -141,32 +151,57 @@ function TrackOrderPage() {
         </p>
 
         <form onSubmit={submit} className="mt-6 grid gap-3 md:max-w-xl print:hidden" noValidate>
-          <label htmlFor="tracking-order-number" className="block">
-            <span className="font-display text-xs text-muted-foreground">Order number</span>
-            <input
-              id="tracking-order-number"
-              maxLength={40}
-              aria-describedby={error ? "tracking-error" : undefined}
-              value={orderNumber}
-              onChange={(event) => setOrderNumber(event.target.value)}
-              placeholder="MT + 32 hex characters"
-              autoComplete="off"
-              className="mt-1 min-h-11 w-full rounded-md border border-input bg-card px-3 font-display text-sm focus:border-primary"
-            />
-          </label>
-          <label htmlFor="tracking-contact" className="block">
-            <span className="font-display text-xs text-muted-foreground">Email or phone number used on the order</span>
-            <input
-              id="tracking-contact"
-              autoComplete="off"
-              aria-describedby={`tracking-contact-hint${error ? " tracking-error" : ""}`}
-              value={contact}
-              onChange={(event) => setContact(event.target.value)}
-              className="mt-1 min-h-11 w-full rounded-md border border-input bg-card px-3 font-display text-sm focus:border-primary"
-            />
-          </label>
+          <div>
+            <label htmlFor="tracking-order-number" className="block">
+              <span className="font-display text-xs text-muted-foreground">Order number</span>
+              <input
+                ref={orderRef}
+                id="tracking-order-number"
+                maxLength={48}
+                aria-invalid={errors.order ? true : undefined}
+                aria-describedby={errors.order ? "tracking-order-error" : formError ? "tracking-error" : undefined}
+                value={orderNumber}
+                onChange={(event) => {
+                  setOrderNumber(event.target.value);
+                  clearFieldError("order");
+                }}
+                onBlur={() => {
+                  const clean = normalizeOrderReference(orderNumber);
+                  if (clean && clean !== orderNumber) setOrderNumber(clean);
+                }}
+                placeholder="MT + 32 hex characters"
+                autoComplete="off"
+                autoCapitalize="characters"
+                spellCheck={false}
+                className="mt-1 min-h-11 w-full rounded-md border border-input bg-card px-3 font-display text-sm focus:border-primary aria-[invalid=true]:border-destructive"
+              />
+            </label>
+            {errors.order && <p id="tracking-order-error" className="mt-1 text-sm text-destructive">{errors.order}</p>}
+          </div>
+          <div>
+            <label htmlFor="tracking-contact" className="block">
+              <span className="font-display text-xs text-muted-foreground">Email or phone number used on the order</span>
+              <input
+                ref={contactRef}
+                id="tracking-contact"
+                autoComplete="off"
+                aria-invalid={errors.contact ? true : undefined}
+                aria-describedby={["tracking-contact-hint", errors.contact ? "tracking-contact-error" : "", formError ? "tracking-error" : ""].filter(Boolean).join(" ")}
+                value={contact}
+                onChange={(event) => {
+                  setContact(event.target.value);
+                  clearFieldError("contact");
+                }}
+                className="mt-1 min-h-11 w-full rounded-md border border-input bg-card px-3 font-display text-sm focus:border-primary aria-[invalid=true]:border-destructive"
+              />
+            </label>
+            {errors.contact && <p id="tracking-contact-error" className="mt-1 text-sm text-destructive">{errors.contact}</p>}
+          </div>
           <p id="tracking-contact-hint" className="text-sm text-muted-foreground">Enter the order number and either the email or the phone number you gave at checkout. Orders placed while signed in open from your account.</p>
-          {error && <p id="tracking-error" role="alert" className="text-sm text-destructive">{error}</p>}
+          {(errors.order || errors.contact) && (
+            <p role="alert" className="sr-only">Please check the highlighted fields.</p>
+          )}
+          {formError && <p id="tracking-error" role="alert" className="text-sm text-destructive">{formError}</p>}
           <div className="flex flex-wrap gap-2">
             <Button type="submit" disabled={loading}>{loading ? "Checking" : "Check my order"}</Button>
             <Button asChild variant="outline"><Link to="/support">Contact support</Link></Button>
@@ -175,7 +210,7 @@ function TrackOrderPage() {
             <p className="text-sm text-muted-foreground">
               Need help with this order?{" "}
               <a
-                href={whatsappLink(orderNumber.trim() ? `Hi MTDGC, I need help with order ${orderNumber.trim().toUpperCase()}` : "Hi MTDGC, I need help")!}
+                href={whatsappLink(normalizeOrderReference(orderNumber) ? `Hi MTDGC, I need help with order ${normalizeOrderReference(orderNumber)}` : "Hi MTDGC, I need help")!}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex min-h-11 items-center text-primary underline"

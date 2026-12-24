@@ -10,6 +10,7 @@ import { BRAND_FULL_NAME, BRAND_NAME } from "@/lib/brand";
 import { listCatalog } from "@/lib/catalog.functions";
 import type { CatalogProduct } from "@/lib/catalog.functions";
 import { SITE_URL } from "@/lib/format";
+import { guideListedInSitemap, guideRobotsMeta } from "@/lib/guide-seo";
 import { getLanding, landingForPayId, LANDINGS, landingPath, type Landing } from "@/lib/landings";
 import { isPayIdEnabled } from "@/lib/payments";
 import { breadcrumbLd, faqLd, pageLd, canonicalLinks, serializeJsonLd } from "@/lib/seo";
@@ -36,13 +37,16 @@ export const Route = createFileRoute("/guides/$slug")({
     if (!saved) throw notFound();
     const landing = landingForPayId(saved, isPayIdEnabled());
     let products: CatalogProduct[] = [];
+    // Full catalog availability decides sitemap listing; null means availability could not be loaded.
+    let availability: CatalogProduct[] | null = null;
     try {
       const catalog = await listCatalog();
       products = matchingProducts(landing, catalog.products);
+      availability = catalog.products;
     } catch {
       products = [];
     }
-    return { landing, products };
+    return { landing, products, guideListed: guideListedInSitemap(landing, availability) };
   },
   head: ({ params, loaderData }) => {
     const savedLanding = getLanding(params.slug);
@@ -66,6 +70,8 @@ export const Route = createFileRoute("/guides/$slug")({
         { name: "twitter:description", content: landing.description },
         { name: "twitter:image", content: `${SITE_URL}/og/mtdgc.png` },
         { name: "twitter:image:alt", content: `${BRAND_NAME}, ${BRAND_FULL_NAME}` },
+        // Same rule as /sitemap.xml: a guide kept out of the sitemap is noindex, follow until it is listed again.
+        ...guideRobotsMeta(loaderData?.guideListed ?? true),
       ],
       links: canonicalLinks(url ),
       scripts: [

@@ -33,14 +33,14 @@ export const Route = createFileRoute("/auth")({
     meta: [
       { title: "Sign in | MTDGC" },
       { name: "description", content: "Sign in to your MTDGC account to see your orders, wishlist and support requests." },
-      { property: "og:title", content: "Sign in to MTDGC" },
-      { property: "og:description", content: "Access your MTDGC orders, wishlist and support requests." },
-      { name: "twitter:title", content: "Sign in to MTDGC"  },
-      { name: "twitter:description", content: "Access your MTDGC orders, wishlist and support requests."  },
+      { property: "og:title", content: "Sign in | MTDGC" },
+      { property: "og:description", content: "Sign in to your MTDGC account to see your orders, wishlist and support requests." },
+      { name: "twitter:title", content: "Sign in | MTDGC"  },
+      { name: "twitter:description", content: "Sign in to your MTDGC account to see your orders, wishlist and support requests."  },
       { property: "og:url", content: `${SITE_URL}/auth` },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
-      { name: "robots", content: "noindex" },
+      { name: "robots", content: "noindex, nofollow" },
     ],
     links: canonicalLinks(`${SITE_URL}/auth`),
   }),
@@ -254,7 +254,7 @@ function AuthPage() {
                 required
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
-                className="mt-1 h-10 w-full rounded-md border border-border bg-card px-3 font-display text-sm focus:border-primary"
+                className="mt-1 min-h-11 w-full rounded-md border border-border bg-card px-3 font-display text-sm focus:border-primary"
               />
             </label>
           )}
@@ -269,7 +269,7 @@ function AuthPage() {
                 minLength={8}
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
-                className="mt-1 h-10 w-full rounded-md border border-border bg-card px-3 font-display text-sm focus:border-primary"
+                className="mt-1 min-h-11 w-full rounded-md border border-border bg-card px-3 font-display text-sm focus:border-primary"
               />
             </label>
           )}
@@ -284,7 +284,7 @@ function AuthPage() {
                 minLength={8}
                 value={confirm}
                 onChange={(event) => setConfirm(event.target.value)}
-                className="mt-1 h-10 w-full rounded-md border border-border bg-card px-3 font-display text-sm focus:border-primary"
+                className="mt-1 min-h-11 w-full rounded-md border border-border bg-card px-3 font-display text-sm focus:border-primary"
               />
             </label>
           )}

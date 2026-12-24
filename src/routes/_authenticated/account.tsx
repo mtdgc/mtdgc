@@ -14,7 +14,7 @@ export const Route = createFileRoute("/_authenticated/account")({
     meta: [
       { title: "Your account | MTDGC" },
       { name: "description", content: "Your MTDGC profile, order history, wishlist and support requests." },
-      { name: "robots", content: "noindex" },
+      { name: "robots", content: "noindex, nofollow" },
       { property: "og:title", content: "Your account | MTDGC" },
       { property: "og:description", content: "Your MTDGC profile, order history, wishlist and support requests." },
       { name: "twitter:title", content: "Your account | MTDGC"  },

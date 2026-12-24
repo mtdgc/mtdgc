@@ -5,7 +5,7 @@ import type { Database } from "@/integrations/supabase/types";
 import { SITE_URL } from "@/lib/format";
 import { LANDINGS, LANDING_PATHS, landingPath } from "@/lib/landings";
 import { dealsListed } from "@/lib/pricing";
-import { guidesWithOrderable } from "@/lib/storefront-lists";
+import { guidesListedInSitemap } from "@/lib/guide-seo";
 import { productListedInSitemap } from "@/lib/product-seo";
 
 // Static pages. No lastmod: we only publish dates we can stand behind.
@@ -61,7 +61,7 @@ async function buildSitemap() {
     ]);
     if (!products.error && products.data) {
       const availability = products.data.map((row) => ({ slug: row.slug, status: row.status, currency: row.currency, tags: row.tags, variants: row.product_variants ?? [] }));
-      guidePaths = guidesWithOrderable(LANDINGS, availability).map((guide) => landingPath(guide.slug));
+      guidePaths = guidesListedInSitemap(LANDINGS, availability).map((guide) => landingPath(guide.slug));
     }
     for (const c of categories.data ?? []) urls.push(entry(`/categories/${c.slug}`, "0.7"));
     // Product URLs: real listings that are open for orders. Samples, coming-soon and unavailable pages stay out.

@@ -16,13 +16,13 @@ export const Route = createFileRoute("/cart")({
     meta: [
       { title: "Your cart | MTDGC" },
       { name: "description", content: "Review the products in your MTDGC cart before sending your order for confirmation." },
-      { property: "og:title", content: "Your MTDGC cart" },
-      { property: "og:description", content: "Review your MTDGC order before confirmation." },
-      { name: "twitter:title", content: "Your MTDGC cart"  },
-      { name: "twitter:description", content: "Review your MTDGC order before confirmation."  },
+      { property: "og:title", content: "Your cart | MTDGC" },
+      { property: "og:description", content: "Review the products in your MTDGC cart before sending your order for confirmation." },
+      { name: "twitter:title", content: "Your cart | MTDGC"  },
+      { name: "twitter:description", content: "Review the products in your MTDGC cart before sending your order for confirmation."  },
       { property: "og:url", content: `${SITE_URL}/cart` },
       { property: "og:type", content: "website" },
-      { name: "robots", content: "noindex" },
+      { name: "robots", content: "noindex, nofollow" },
     ],
     links: canonicalLinks(`${SITE_URL}/cart`),
   }),
@@ -65,7 +65,7 @@ function CartPage() {
                     <span aria-hidden="true" className="size-16 rounded-md bg-secondary" />
                   )}
                   <div className="min-w-0 flex-1">
-                    <Link to="/products/$slug" params={{ slug: line.productSlug }} className="font-display text-sm font-medium hover:text-primary">
+                    <Link to="/products/$slug" params={{ slug: line.productSlug }} className="inline-flex min-h-11 items-center font-display text-sm font-medium hover:text-primary">
                       {line.productName}
                     </Link>
                     <p className="text-xs text-muted-foreground">{isGiftCardCategory(line.categorySlug) ? "Face value: " + line.variantName : line.variantName} · Region: {line.region ?? "See product"}</p>
@@ -73,13 +73,13 @@ function CartPage() {
                     <p className="mt-1 font-display text-sm">Line total: {formatMoney(line.priceMinor * line.quantity, lineCurrency(line))}</p>
                     {line.fields && Object.keys(line.fields).length > 0 && (
                       <details className="mt-3">
-                        <summary className="cursor-pointer font-display text-xs font-medium">Edit order details</summary>
+                        <summary className="inline-flex min-h-11 cursor-pointer items-center font-display text-xs font-medium">Edit order details</summary>
                         <div className="mt-2 grid gap-2 sm:grid-cols-2">
                           {Object.entries(line.fields).map(([key, value]) => {
                             const id = `cart-${line.sku}-${key.replace(/\W+/g, "-")}`;
                             return <label key={key} htmlFor={id} className="block font-display text-xs text-muted-foreground">
                               {key}
-                              <input id={id} value={value} aria-describedby={`${id}-help`} onChange={(event) => updateFields(line.sku, { ...line.fields, [key]: event.target.value })} className="mt-1 h-9 w-full rounded-md border border-border bg-card px-2 text-sm text-foreground focus:border-primary focus:outline-none" />
+                              <input id={id} value={value} aria-describedby={`${id}-help`} onChange={(event) => updateFields(line.sku, { ...line.fields, [key]: event.target.value })} className="mt-1 min-h-11 w-full rounded-md border border-border bg-card px-2 text-sm text-foreground focus:border-primary focus:outline-none" />
                               <span id={`${id}-help`} className="mt-1 block font-body text-xs">{requirementHelp(key)}</span>
                             </label>;
                           })}
@@ -88,10 +88,10 @@ function CartPage() {
                     )}
                   </div>
                   <div className="flex items-center gap-1">
-                    <Button type="button" variant="outline" size="icon" disabled={line.quantity <= 1} aria-label={`Reduce quantity of ${line.productName}`} onClick={() => setQuantity(line.sku, line.quantity - 1)}>−</Button>
-                    <span className="w-6 text-center font-display text-sm">{line.quantity}</span>
-                    <Button type="button" variant="outline" size="icon" disabled={line.quantity >= MAX_QTY} aria-label={`Increase quantity of ${line.productName}`} onClick={() => setQuantity(line.sku, line.quantity + 1)}>+</Button>
-                    <Button type="button" variant="ghost" size="sm" onClick={() => remove(line.sku)}>Remove</Button>
+                    <Button type="button" variant="outline" size="icon" disabled={line.quantity <= 1} aria-label={`Reduce quantity of ${line.productName}`} onClick={() => setQuantity(line.sku, Math.max(1, line.quantity - 1))}>−</Button>
+                    <span className="w-6 text-center font-display text-sm" aria-live="polite" aria-label={`Quantity of ${line.productName}: ${line.quantity}`}>{line.quantity}</span>
+                    <Button type="button" variant="outline" size="icon" disabled={line.quantity >= MAX_QTY} aria-label={`Increase quantity of ${line.productName}`} onClick={() => setQuantity(line.sku, Math.min(MAX_QTY, line.quantity + 1))}>+</Button>
+                    <Button type="button" variant="ghost" size="sm" aria-label={`Remove ${line.productName} from cart`} onClick={() => remove(line.sku)}>Remove</Button>
                   </div>
                 </li>
               ))}
