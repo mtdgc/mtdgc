@@ -40,10 +40,12 @@ export const Route = createFileRoute("/catalog")({
         content:
           "Browse the MTDGC catalog: game top-ups and gift cards you can order now for Nepal and Australia, with other listings labelled coming soon. Prices in NPR, with an Australian dollar guide.",
       },
-      { property: "og:title", content: "MTDGC catalog" },
-      { property: "og:description", content: "Game top-ups and gift cards for Nepal and Australia, priced in NPR." },
-      { name: "twitter:title", content: "MTDGC catalog"  },
-      { name: "twitter:description", content: "Game top-ups and gift cards for Nepal and Australia, priced in NPR."  },
+      { property: "og:title", content: "Catalog | MTDGC, Matrix Digital Goods & Commerce" },
+      { property: "og:description", content:
+          "Browse the MTDGC catalog: game top-ups and gift cards you can order now for Nepal and Australia, with other listings labelled coming soon. Prices in NPR, with an Australian dollar guide.",
+      },
+      { name: "twitter:title", content: "Catalog | MTDGC, Matrix Digital Goods & Commerce" },
+      { name: "twitter:description", content: "Browse the MTDGC catalog: game top-ups and gift cards you can order now for Nepal and Australia, with other listings labelled coming soon. Prices in NPR, with an Australian dollar guide." },
       { property: "og:url", content: `${SITE_URL}/catalog` },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

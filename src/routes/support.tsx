@@ -23,10 +23,12 @@ export const Route = createFileRoute("/support")({
         content:
           "Contact MTDGC, Matrix Digital Goods & Commerce, on WhatsApp or the support form. Order help, delivery questions and refunds for customers in Nepal and Australia.",
       },
-      { property: "og:title", content: "MTDGC support and order help" },
-      { property: "og:description", content: "Order help, delivery questions and refund requests for MTDGC customers." },
-      { name: "twitter:title", content: "MTDGC support and order help"  },
-      { name: "twitter:description", content: "Order help, delivery questions and refund requests for MTDGC customers."  },
+      { property: "og:title", content: "Contact MTDGC | Matrix Digital Goods & Commerce" },
+      { property: "og:description", content:
+          "Contact MTDGC, Matrix Digital Goods & Commerce, on WhatsApp or the support form. Order help, delivery questions and refunds for customers in Nepal and Australia.",
+      },
+      { name: "twitter:title", content: "Contact MTDGC | Matrix Digital Goods & Commerce" },
+      { name: "twitter:description", content: "Contact MTDGC, Matrix Digital Goods & Commerce, on WhatsApp or the support form. Order help, delivery questions and refunds for customers in Nepal and Australia." },
       { property: "og:url", content: `${SITE_URL}/support` },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

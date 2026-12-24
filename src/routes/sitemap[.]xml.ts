@@ -6,8 +6,7 @@ import { SITE_URL } from "@/lib/format";
 import { LANDINGS, LANDING_PATHS, landingPath } from "@/lib/landings";
 import { dealsListed } from "@/lib/pricing";
 import { guidesWithOrderable } from "@/lib/storefront-lists";
-import { isOrderable } from "@/lib/format";
-import { isSampleListing } from "@/lib/price-visibility";
+import { productListedInSitemap } from "@/lib/product-seo";
 
 // Static pages. No lastmod: we only publish dates we can stand behind.
 const STATIC_PAGES: [string, string][] = [
@@ -66,7 +65,9 @@ async function buildSitemap() {
     }
     for (const c of categories.data ?? []) urls.push(entry(`/categories/${c.slug}`, "0.7"));
     // Product URLs: real listings that are open for orders. Samples, coming-soon and unavailable pages stay out.
-    for (const p of (products.data ?? []).filter((row) => !isSampleListing(row) && isOrderable(row.status))) urls.push(entry(`/products/${p.slug}`, "0.8", p.updated_at));
+    for (const p of (products.data ?? []).filter((row) =>
+      productListedInSitemap({ slug: row.slug, status: row.status, currency: row.currency, tags: row.tags, variants: row.product_variants ?? [] }),
+    )) urls.push(entry(`/products/${p.slug}`, "0.8", p.updated_at));
   }
   urls.push(...guidePaths.map((path) => entry(path, "0.8")));
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join("\n")}\n</urlset>\n`;

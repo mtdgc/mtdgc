@@ -24,10 +24,12 @@ export const Route = createFileRoute("/categories/")({
         content:
           "Browse MTDGC categories: game top-ups, gift cards and subscriptions for Nepal and Australia. Each category shows what can be ordered now and what is still coming soon.",
       },
-      { property: "og:title", content: "Shop by category | MTDGC" },
-      { property: "og:description", content: "MTDGC categories: what can be ordered now and what is coming soon." },
-      { name: "twitter:title", content: "Shop by category: software, subscriptions and more | MTDGC"  },
-      { name: "twitter:description", content: "MTDGC categories: what can be ordered now and what is coming soon."  },
+      { property: "og:title", content: "Shop by category | MTDGC, Matrix Digital Goods & Commerce" },
+      { property: "og:description", content:
+          "Browse MTDGC categories: game top-ups, gift cards and subscriptions for Nepal and Australia. Each category shows what can be ordered now and what is still coming soon.",
+      },
+      { name: "twitter:title", content: "Shop by category | MTDGC, Matrix Digital Goods & Commerce" },
+      { name: "twitter:description", content: "Browse MTDGC categories: game top-ups, gift cards and subscriptions for Nepal and Australia. Each category shows what can be ordered now and what is still coming soon." },
       { property: "og:url", content: `${SITE_URL}/categories` },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

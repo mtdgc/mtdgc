@@ -20,10 +20,12 @@ export const Route = createFileRoute("/how-it-works")({
         content:
           "How an MTDGC order works: choose a product and denomination, give us the details we need, place the order at checkout, pay and upload your payment proof, then receive your digital item.",
       },
-      { property: "og:title", content: "How MTDGC orders and delivery work" },
-      { property: "og:description", content: "How ordering, NPR payment and digital delivery work at MTDGC." },
-      { name: "twitter:title", content: "How MTDGC orders and delivery work"  },
-      { name: "twitter:description", content: "How ordering, NPR payment and digital delivery work at MTDGC."  },
+      { property: "og:title", content: "How ordering and delivery works | MTDGC" },
+      { property: "og:description", content:
+          "How an MTDGC order works: choose a product and denomination, give us the details we need, place the order at checkout, pay and upload your payment proof, then receive your digital item.",
+      },
+      { name: "twitter:title", content: "How ordering and delivery works | MTDGC" },
+      { name: "twitter:description", content: "How an MTDGC order works: choose a product and denomination, give us the details we need, place the order at checkout, pay and upload your payment proof, then receive your digital item." },
       { property: "og:url", content: `${SITE_URL}/how-it-works` },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

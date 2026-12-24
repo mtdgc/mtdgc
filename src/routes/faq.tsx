@@ -72,10 +72,12 @@ export const Route = createFileRoute("/faq")({
         content:
           "Answers from MTDGC, Matrix Digital Goods & Commerce, on delivery times, NPR payment, player IDs, gift card regions, refunds and account security.",
       },
-      { property: "og:title", content: "MTDGC frequently asked questions" },
-      { property: "og:description", content: "Delivery, payment, regions, refunds and security questions answered." },
-      { name: "twitter:title", content: "MTDGC frequently asked questions"  },
-      { name: "twitter:description", content: "Delivery, payment, regions, refunds and security questions answered."  },
+      { property: "og:title", content: "Frequently asked questions | MTDGC" },
+      { property: "og:description", content:
+          "Answers from MTDGC, Matrix Digital Goods & Commerce, on delivery times, NPR payment, player IDs, gift card regions, refunds and account security.",
+      },
+      { name: "twitter:title", content: "Frequently asked questions | MTDGC" },
+      { name: "twitter:description", content: "Answers from MTDGC, Matrix Digital Goods & Commerce, on delivery times, NPR payment, player IDs, gift card regions, refunds and account security." },
       { property: "og:url", content: `${SITE_URL}/faq` },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

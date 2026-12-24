@@ -26,16 +26,18 @@ export const Route = createFileRoute("/track-order")({
     typeof search["order"] === "string" ? { order: search["order"] } : {},
   head: () => ({
     meta: [
-      { title: "Track your MTDGC order" },
+      { title: "Track your MTDGC order | MTDGC" },
       {
         name: "description",
         content:
           "Check where your MTDGC order is. Send your order number with the email or phone number used on the order and we confirm the status.",
       },
-      { property: "og:title", content: "Track your MTDGC order" },
-      { property: "og:description", content: "Check the status of an MTDGC order using your order number." },
-      { name: "twitter:title", content: "Track your MTDGC order"  },
-      { name: "twitter:description", content: "Check the status of an MTDGC order using your order number."  },
+      { property: "og:title", content: "Track your MTDGC order | MTDGC" },
+      { property: "og:description", content:
+          "Check where your MTDGC order is. Send your order number with the email or phone number used on the order and we confirm the status.",
+      },
+      { name: "twitter:title", content: "Track your MTDGC order | MTDGC" },
+      { name: "twitter:description", content: "Check where your MTDGC order is. Send your order number with the email or phone number used on the order and we confirm the status." },
       { property: "og:url", content: `${SITE_URL}/track-order` },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

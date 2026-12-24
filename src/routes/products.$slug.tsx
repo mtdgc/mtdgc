@@ -28,7 +28,7 @@ import { enabledProviders } from "@/lib/payments";
 import { compareAt } from "@/lib/pricing";
 import { GIFT_CARD_PRICE_DISCLOSURE, isGiftCardCategory } from "@/lib/gift-card-pricing";
 import { productFaqs, requirementHelp } from "@/lib/product-help";
-import { reviewStructuredData } from "@/lib/reviews";
+import { productJsonLd, productPriceMeta } from "@/lib/product-seo";
 import { ApprovedReviews } from "@/components/approved-reviews";
 import { ResellerNotice } from "@/components/reseller-notice";
 import {
@@ -56,9 +56,6 @@ export const Route = createFileRoute("/products/$slug")({
     const product = loaderData.product;
     const { url, title, description } = productListingSeo(product, isPurchasable(product));
     const image = product.image_url ? (product.image_url.startsWith("http") ? product.image_url : `${SITE_URL}${product.image_url}`) : undefined;
-    const orderableVariants = purchasableVariants(product);
-    const lowestPrice = lowestPurchasableVariant(product)?.price_minor ?? 0;
-    const reviewsLd = reviewStructuredData(loaderData.reviews);
     return {
       meta: [
         { title },
@@ -79,50 +76,14 @@ export const Route = createFileRoute("/products/$slug")({
           { name: "twitter:image", content: image },
           { name: "twitter:image:alt", content: `${product.name} from MTDGC` },
         ] : []),
-        ...(lowestPrice > 0 ? [
-          { property: "product:price:amount", content: (lowestPrice / 100).toFixed(2) },
-          { property: "product:price:currency", content: "NPR" },
-        ] : []),
+        ...productPriceMeta(product),
         { name: "twitter:card", content: "summary_large_image" },
       ],
       links: canonicalLinks(url ),
       scripts: [
         {
           type: "application/ld+json",
-          children: serializeJsonLd({
-            "@context": "https://schema.org",
-            "@type": "Product",
-            name: product.name,
-            description: product.summary,
-            image,
-            url,
-            sku: product.variants[0]?.sku ?? product.slug,
-            brand: { "@type": "Brand", name: product.brand },
-            category: product.category?.name,
-            ...(orderableVariants.length ? { offers: orderableVariants.map((variant) => ({
-                "@type": "Offer",
-                sku: variant.sku,
-                name: variant.name,
-                price: (variant.price_minor / 100).toFixed(2),
-                priceCurrency: variant.currency,
-                availability: isOrderable(variant.status)
-                  ? variant.status === "low_stock"
-                    ? "https://schema.org/LimitedAvailability"
-                    : "https://schema.org/InStock"
-                  : variant.status === "coming_soon"
-                    ? "https://schema.org/PreOrder"
-                    : "https://schema.org/OutOfStock",
-                url,
-              })) } : {}),
-            seller: { "@type": "Organization", name: "MTDGC", legalName: "Matrix Digital Goods & Commerce", url: `${SITE_URL}/` },
-            ...(reviewsLd ?? {}),
-            itemCondition: "https://schema.org/NewCondition",
-            hasMerchantReturnPolicy: {
-              "@type": "MerchantReturnPolicy",
-              applicableCountry: "NP",
-              merchantReturnLink: `${SITE_URL}/policies/refunds`,
-            },
-          }),
+          children: serializeJsonLd(productJsonLd(product, url, loaderData.reviews)),
         },
         {
           type: "application/ld+json",

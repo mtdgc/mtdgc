@@ -145,7 +145,8 @@ describe("sitemap.xml", () => {
   });
   test("uses https://mtdgc.com and never lists sample listings", () => {
     assert.match(read("src/lib/format.ts"), /return "https:\/\/mtdgc\.com";/);
-    assert.match(read("src/routes/sitemap[.]xml.ts"), /!isSampleListing\(row\)/);
+    assert.match(read("src/routes/sitemap[.]xml.ts"), /productListedInSitemap\(/);
+    assert.match(read("src/lib/product-seo.ts"), /!isSampleListing\(product\)/);
     assert.match(read("src/routes/sitemap[.]xml.ts"), /<urlset xmlns="http:\/\/www\.sitemaps\.org\/schemas\/sitemap\/0\.9">/);
   });
 });

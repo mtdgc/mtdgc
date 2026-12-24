@@ -109,7 +109,7 @@ describe("public route metadata stays accurate", () => {
   });
 
   test("product offers keep the variant currency, which is NPR for Nepal listings", () => {
-    const product = read("routes/products.$slug.tsx");
+    const product = read("lib/product-seo.ts");
     assert.match(product, /priceCurrency: variant\.currency/);
     assert.match(product, /"product:price:currency", content: "NPR"/);
   });
