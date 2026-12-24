@@ -1,4 +1,4 @@
-import { createServerFn } from "@tanstack/react-start";
+import { createMiddleware, createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
@@ -7,7 +7,8 @@ import { findUnsafeCustomerRequirement, isSafeCustomerRequirements, UNSAFE_CUSTO
 import { generateOrderReference, normalizeOrderReference } from "@/lib/order-reference";
 import { assertOrderDetailsConfirmed } from "@/lib/order-confirmation";
 import { assertRequiredOrderDetails } from "@/lib/order-required-details";
-import { AUD_CHECKOUT_CLOSED_MESSAGE, MIXED_CURRENCY_MESSAGE } from "@/lib/checkout-error";
+import { AUD_CHECKOUT_CLOSED_MESSAGE, CHECKOUT_GENERIC_ERROR, MIXED_CURRENCY_MESSAGE } from "@/lib/checkout-error";
+import { isExpectedPlaceOrderError } from "@/lib/unexpected-errors";
 import { isUnpaidOrderExpired, UNPAID_ORDER_EXPIRY_HOURS } from "@/lib/checkout-region";
 import {
   defaultJourneyForCurrency,
@@ -101,6 +102,19 @@ function summariseOrderItem(item: OrderItemSummarySource) {
 export const placeOrder = createServerFn({ method: "POST" })
   .validator((data: unknown) => orderSchema.parse(data))
   .handler(async ({ data }) => {
+    try {
+      return await saveOrder(data);
+    } catch (caught) {
+      // Customer-facing outcomes (stock, currency, throttle, detail checks, the confirmation prompt) keep
+      // their known messages. Anything else, such as missing server configuration or a database or network
+      // failure, becomes a safe structured result so raw exception text never reaches the browser.
+      if (isExpectedPlaceOrderError(caught)) throw caught;
+      console.error("[orders] order placement unavailable");
+      return { status: "unavailable" as const, message: CHECKOUT_GENERIC_ERROR };
+    }
+  });
+
+async function saveOrder(data: z.infer<typeof orderSchema>) {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     {
       // Best-effort per-IP throttle against order spam; fails open so checkout never blocks on it.
@@ -277,7 +291,7 @@ export const placeOrder = createServerFn({ method: "POST" })
       giftNote: giftRecipient.giftNote,
       lines: checkoutLines,
     };
-  });
+  }
 
 export const lookupOrder = createServerFn({ method: "POST" })
   .validator((data: unknown) =>
@@ -288,6 +302,20 @@ export const lookupOrder = createServerFn({ method: "POST" })
     }).parse(data),
   )
   .handler(async ({ data }) => {
+    try {
+      return await findOrderForLookup(data);
+    } catch {
+      // Missing server configuration or a database/network failure returns a safe status instead of raw error text.
+      console.error("[orders] order lookup unavailable");
+      return { status: "unavailable" as const, message: ORDER_LOOKUP_UNAVAILABLE_MESSAGE };
+    }
+  });
+
+/** Safe customer-facing message when order tracking cannot reach its data right now. */
+export const ORDER_LOOKUP_UNAVAILABLE_MESSAGE =
+  "We could not check your order right now. Please try again shortly or contact us through the support page.";
+
+async function findOrderForLookup(data: { orderNumber: string; contact: string; bearer?: string | undefined }) {
     const { getRequestHeader } = await import("@tanstack/react-start/server");
     const ip = resolveClientIp((name) => getRequestHeader(name));
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -313,11 +341,13 @@ export const lookupOrder = createServerFn({ method: "POST" })
 
     const orderNumber = normalizeOrderReference(data.orderNumber);
     if (!isPlausibleOrderNumber(orderNumber)) return { status: "not_found" as const };
-    const { data: order } = await supabaseAdmin
+    const { data: order, error: orderError } = await supabaseAdmin
       .from("orders")
       .select("id, user_id, status, currency, created_at, total_minor, verification_hash, guest_email, order_items(product_name, variant_name, quantity, unit_price_minor, line_total_minor, products(categories(slug))), order_status_events(status, created_at)")
       .eq("order_number", orderNumber)
       .maybeSingle();
+    // A failed query is not "not found": tell the customer tracking is unavailable instead of denying the order.
+    if (orderError) throw new Error("order lookup query failed");
     if (!order) return { status: "not_found" as const };
 
     let allowed = false;
@@ -340,10 +370,20 @@ export const lookupOrder = createServerFn({ method: "POST" })
         events: (order.order_status_events ?? []).map((e) => ({ status: e.status, at: e.created_at })),
       },
     };
-  });
+  }
+
+const safeOrderListErrors = createMiddleware({ type: "function" }).server(async ({ next }) => {
+  try {
+    return await next();
+  } catch (caught) {
+    if (caught instanceof Response) throw caught;
+    console.error("[orders] order list unavailable");
+    throw new Error("We could not load your orders.");
+  }
+});
 
 export const listMyOrders = createServerFn({ method: "GET" })
-  .middleware([requireSupabaseAuth])
+  .middleware([safeOrderListErrors, requireSupabaseAuth])
   .handler(async ({ context }) => {
     const { data, error } = await context.supabase
       .from("orders")
@@ -421,6 +461,10 @@ async function loadOrderForViewer(
         .eq("order_number", orderNumber)
         .maybeSingle();
       order = fallback.data;
+      if (fallback.error) throw new Error("order view query failed");
+    } else if (viewerResult.error) {
+      // A failed query is not a locked order: surface the support fallback instead of the unlock form.
+      throw new Error("order view query failed");
     }
     let allowed = order ? await hasOrderAccessToken(order, data.accessToken) : false;
     if (order && !allowed && data.bearer && order.user_id) {
@@ -465,8 +509,19 @@ async function loadOrderForViewer(
 }
 
 export const getPaymentSettings = createServerFn({ method: "GET" }).handler(async () => {
+  try {
+    return await loadPaymentSettings();
+  } catch {
+    // Missing server configuration or a storage/network failure shows checkout without payment details.
+    console.error("[orders] payment settings unavailable");
+    return { configured: false as const };
+  }
+});
+
+async function loadPaymentSettings() {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-  const { data } = await supabaseAdmin.from("payment_settings").select("qr_image_path, bank_name, account_name, account_number, instructions, fonepay_enabled").maybeSingle();
+  const { data, error } = await supabaseAdmin.from("payment_settings").select("qr_image_path, bank_name, account_name, account_number, instructions, fonepay_enabled").maybeSingle();
+  if (error) throw new Error("payment settings query failed");
   if (!data) return { configured: false as const };
   let qrUrl: string | null = null;
   if (data.qr_image_path) {
@@ -475,7 +530,7 @@ export const getPaymentSettings = createServerFn({ method: "GET" }).handler(asyn
   }
   const out = { qrUrl, bankName: data.bank_name, accountName: data.account_name, accountNumber: data.account_number, instructions: data.instructions, fonepay: data.fonepay_enabled };
   return { configured: Boolean(qrUrl || (data.bank_name && data.account_number)), ...out };
-});
+}
 
 export const submitPaymentProof = createServerFn({ method: "POST" })
   .validator((data: unknown) => {
@@ -502,12 +557,30 @@ export const submitPaymentProof = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const orderNumber = normalizeOrderReference(data.orderNumber);
     if (!isPlausibleOrderNumber(orderNumber)) return { ok: false as const, error: "We could not open this order." };
+    try {
+      return await savePaymentProof(data, orderNumber);
+    } catch {
+      // Missing server configuration or a database/storage/network failure returns a safe message, never raw error text.
+      console.error("[orders] payment proof submission unavailable");
+      return { ok: false as const, error: PAYMENT_PROOF_UNAVAILABLE_MESSAGE };
+    }
+  });
+
+/** Safe customer-facing message when a payment proof cannot be processed right now. */
+export const PAYMENT_PROOF_UNAVAILABLE_MESSAGE =
+  "We could not send your payment proof right now. Please try again shortly or contact support with your order number.";
+
+async function savePaymentProof(
+  data: { transactionRef: string; accessToken?: string | undefined; contact?: string | undefined; bearer?: string | undefined; file: File },
+  orderNumber: string,
+) {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data: order } = await supabaseAdmin
+    const { data: order, error: orderError } = await supabaseAdmin
       .from("orders")
       .select("id, user_id, status, total_minor, updated_at, verification_hash, access_token_hash, guest_email")
       .eq("order_number", orderNumber)
       .maybeSingle();
+    if (orderError) throw new Error("payment proof order query failed");
     let allowed = order ? await hasOrderAccessToken(order, data.accessToken) : false;
     if (order && !allowed && data.bearer && order.user_id) {
       const { data: u } = await supabaseAdmin.auth.getUser(data.bearer);
@@ -570,4 +643,4 @@ export const submitPaymentProof = createServerFn({ method: "POST" })
     }
     await supabaseAdmin.from("order_status_events").insert({ order_id: order.id, status: "payment_submitted", note: "Payment proof submitted by customer" });
     return { ok: true as const };
-  });
+  }

@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { canonicalLinks } from "@/lib/seo";
 import { useServerFn } from "@tanstack/react-start";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
@@ -18,6 +18,12 @@ import { PayIdInstructions } from "@/components/payid-instructions";
 import { payIdConfig } from "@/lib/payments";
 import { getMarketJourneyMeta, inferOrderMarketJourney, type MarketJourney } from "@/lib/market-journeys";
 import { normalizeOrderReference } from "@/lib/order-reference";
+import {
+  ORDER_UNLOCK_NOT_VERIFIED_MESSAGE,
+  orderPageStatusAnnouncement,
+  validateOrderUnlockContact,
+  type OrderPageState,
+} from "@/lib/order-unlock-form";
 
 export const Route = createFileRoute("/order/$orderNumber")({
   head: ({ params }) => ({
@@ -57,9 +63,15 @@ function OrderPage() {
   const orderNumber = normalizeOrderReference(params.orderNumber);
   const fetchOrder = useServerFn(getOrderForViewer);
   const [order, setOrder] = useState<Found | null>(null);
-  const [state, setState] = useState<"loading" | "locked" | "found" | "limited" | "unavailable">("loading");
+  const [state, setState] = useState<OrderPageState>("loading");
   const [contact, setContact] = useState("");
+  const [contactError, setContactError] = useState("");
   const [busy, setBusy] = useState(false);
+  const contactInput = useRef<HTMLInputElement>(null);
+  const unavailableHeading = useRef<HTMLHeadingElement>(null);
+  // True once the customer has submitted the unlock form or pressed Try again; only then may the
+  // unavailable fallback take focus, so the initial page load never steals focus.
+  const userActed = useRef(false);
 
   async function load(withContact?: string) {
     try {
@@ -71,7 +83,11 @@ function OrderPage() {
       if (res.status === "found") { setOrder(res.order); setState("found"); }
       else if (res.status === "rate_limited") setState("limited");
       else if (res.status === "unavailable") setState("unavailable");
-      else setState("locked");
+      else {
+        // After a submitted contact that did not unlock the order, explain why the form is still shown.
+        if (withContact) setContactError(ORDER_UNLOCK_NOT_VERIFIED_MESSAGE);
+        setState("locked");
+      }
     } catch {
       // Network failures, rejected input or unexpected server errors fall back to the support state
       // instead of leaving the page stuck on "Loading your order" or raising an uncaught error.
@@ -93,29 +109,77 @@ function OrderPage() {
     })();
   }, [orderNumber]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  useEffect(() => {
+    if (state === "unavailable" && userActed.current) {
+      userActed.current = false;
+      unavailableHeading.current?.focus();
+    } else if (state === "locked" && contactError) {
+      contactInput.current?.focus();
+    }
+  }, [state, contactError]);
+
+  async function submitUnlock(e: React.FormEvent) {
+    e.preventDefault();
+    if (busy) return;
+    const problem = validateOrderUnlockContact(contact);
+    if (problem) {
+      setContactError(problem);
+      contactInput.current?.focus();
+      return;
+    }
+    setContactError("");
+    userActed.current = true;
+    setBusy(true);
+    await load(contact);
+    setBusy(false);
+  }
+
   return (
     <div className="min-h-screen bg-background font-body text-foreground antialiased">
       <SiteHeader />
       <main id="main-content" tabIndex={-1} className="mx-auto max-w-2xl px-4 pb-28 pt-8 focus:outline-none">
         <h1 className="font-display text-2xl font-medium break-words">{orderNumber ? `Order ${orderNumber}` : "Your order"}</h1>
+        <p role="status" aria-live="polite" aria-atomic="true" className="sr-only">{orderPageStatusAnnouncement(state)}</p>
         {state === "loading" && <OrderLoading />}
         {(state === "locked" || state === "limited") && (
           <form
             className="mt-5 space-y-3 rounded-lg border border-input bg-card p-5"
-            onSubmit={async (e) => { e.preventDefault(); if (busy || contact.trim().length < 3) return; setBusy(true); await load(contact); setBusy(false); }}
+            onSubmit={submitUnlock}
+            noValidate
           >
             <p className="text-sm">Enter the mobile number or email you used when ordering to view this order.</p>
-            {state === "limited" && <p role="alert" className="text-sm text-destructive">Too many attempts. Please wait a few minutes and try again.</p>}
-            <label htmlFor="order-contact" className="block font-display text-sm">Mobile number or email</label>
-            <input id="order-contact" value={contact} onChange={(e) => setContact(e.target.value)} className="min-h-11 w-full rounded-md border border-input bg-background px-3 text-sm" />
-            <Button type="submit" disabled={busy}>{busy ? "Checking" : "View order"}</Button>
+            {state === "limited" && <p className="text-sm text-destructive">Too many attempts. Please wait a few minutes and try again.</p>}
+            <div className="space-y-1">
+              <label htmlFor="order-contact" className="block font-display text-sm">Mobile number or email</label>
+              <input
+                ref={contactInput}
+                id="order-contact"
+                name="contact"
+                value={contact}
+                onChange={(e) => {
+                  setContact(e.target.value);
+                  // Editing the field clears its error straight away; View order still validates.
+                  if (contactError) setContactError("");
+                }}
+                autoComplete="email"
+                autoCapitalize="none"
+                spellCheck={false}
+                maxLength={120}
+                aria-invalid={contactError ? true : undefined}
+                aria-describedby={contactError ? "order-contact-error" : undefined}
+                className="min-h-11 w-full rounded-md border border-input bg-background px-3 text-sm aria-[invalid=true]:border-destructive"
+              />
+              {contactError && <p id="order-contact-error" role="alert" className="text-sm text-destructive">{contactError}</p>}
+            </div>
+            <Button type="submit" className="min-h-11" disabled={busy}>{busy ? "Checking" : "View order"}</Button>
           </form>
         )}
         {state === "unavailable" && (
-          <section role="alert" className="mt-5 space-y-3 rounded-lg border border-input bg-card p-5 text-sm">
+          <section aria-labelledby="order-unavailable-heading" className="mt-5 space-y-3 rounded-lg border border-input bg-card p-5 text-sm">
+            <h2 ref={unavailableHeading} id="order-unavailable-heading" tabIndex={-1} className="font-display text-base font-medium focus:outline-none">Order details unavailable</h2>
             <p>We could not load this order right now. Please try again in a few minutes, or contact support with your order number.</p>
             <div className="flex flex-wrap gap-2 print:hidden">
-              <Button type="button" className="min-h-11" disabled={busy} onClick={async () => { if (busy) return; setBusy(true); setState("loading"); await load(contact || undefined); setBusy(false); }}>
+              <Button type="button" className="min-h-11" disabled={busy} onClick={async () => { if (busy) return; userActed.current = true; setBusy(true); setState("loading"); await load(contact || undefined); setBusy(false); }}>
                 {busy ? "Checking" : "Try again"}
               </Button>
               <Button asChild variant="outline" className="min-h-11"><Link to="/track-order" search={orderNumber ? { order: orderNumber } : {}}>{orderNumber ? "Track this order" : "Track an order"}</Link></Button>

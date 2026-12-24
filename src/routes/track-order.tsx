@@ -118,7 +118,7 @@ function TrackOrderPage() {
       const bearer = await getGuestAccessToken();
       const result = await lookup({ data: { orderNumber: order, contact: who, bearer } });
       if (result.status === "found") setFound(result.order);
-      else if (result.status === "rate_limited") setFormError(result.message);
+      else if (result.status === "rate_limited" || result.status === "unavailable") setFormError(result.message);
       else setFormError("We could not find an order with that number and contact. Please confirm both and try again, or contact us through the support page.");
     } catch (caught) {
       reportOrderFlowError("order_lookup", caught);

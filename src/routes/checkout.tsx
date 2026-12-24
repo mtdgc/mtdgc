@@ -311,6 +311,11 @@ function CheckoutPage() {
         setPlaceError("A product name, option or price changed since this cart was saved. We updated the summary with the current catalogue details. Review the new prices and place the order again.");
         return;
       }
+      if (result.status === "unavailable") {
+        // The server could not save the order (for example a temporary outage); show only the safe message it returned.
+        setPlaceError(checkoutErrorMessage(result.message));
+        return;
+      }
       const tokenKey = `mtdgc-order-${result.orderNumber.toUpperCase()}`;
       try { localStorage.setItem(tokenKey, result.accessToken); } catch { /* storage unavailable */ }
       try { sessionStorage.setItem(tokenKey, result.accessToken); sessionStorage.removeItem(CONTACT_KEY); } catch { /* storage unavailable */ }
