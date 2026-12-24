@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { bulkSetProductStatus, duplicateProducts } from "@/lib/admin.functions";
 import { adminSafeErrorMessage } from "@/lib/admin-safe-errors";
+import { createSubmissionGuard } from "@/lib/submission-guard";
 import { formatMoney } from "@/lib/format";
 import { MAIN_STATUSES, OTHER_STATUSES, STATUS_HELP, statusLabel, type ProductStatus } from "@/lib/product-admin-form";
 import type { ProductRow } from "./panel-types";
@@ -21,6 +22,8 @@ export function ProductBulkList({ products, onEdit, onArchive, onReload }: Props
   const setStatusFn = useServerFn(bulkSetProductStatus);
   const duplicateFn = useServerFn(duplicateProducts);
   const selectAllRef = useRef<HTMLInputElement>(null);
+  // Synchronous lock shared by Apply and Duplicate, so a double-tap cannot start either twice.
+  const bulkGuard = useRef(createSubmissionGuard());
 
   // Drop selections that are no longer in the visible list (filters, archive, reload).
   const visibleIds = useMemo(() => new Set(products.map((p) => p.id)), [products]);
@@ -40,14 +43,16 @@ export function ProductBulkList({ products, onEdit, onArchive, onReload }: Props
   const names = (list: ProductRow[]) => list.slice(0, 5).map((p) => `• ${p.name}`).join("\n") + (list.length > 5 ? `\n…and ${list.length - 5} more` : "");
 
   const applyStatus = async () => {
-    if (!status || !chosen.length || busy) return;
+    if (!status || !chosen.length || busy || bulkGuard.current.pending()) return;
     const targets = chosen;
     const label = statusLabel(status);
     const draftNote = status !== "archived" && targets.some((p) => !p.is_published)
       ? "\n\nDrafts stay unpublished (hidden from the shop) until you publish them in Edit."
       : "";
     if (!window.confirm(`Set ${targets.length} product${targets.length === 1 ? "" : "s"} to "${label}"?\n${STATUS_HELP[status]}${draftNote}\n\n${names(targets)}`)) return;
+    if (!bulkGuard.current.begin()) return;
     setBusy(true); setResult(null);
+    try {
     let updated = 0;
     const failed: ProductRow[] = [];
     let failure = "";
@@ -72,15 +77,20 @@ export function ProductBulkList({ products, onEdit, onArchive, onReload }: Props
     setResult({ tone: failed.length ? "error" : "ok", lines });
     setSelected(new Set(failed.map((p) => p.id)));
     if (!failed.length) setStatus("");
-    setBusy(false);
+    } finally {
+      bulkGuard.current.end();
+      setBusy(false);
+    }
     onReload();
   };
 
   const applyDuplicate = async () => {
-    if (!chosen.length || busy) return;
+    if (!chosen.length || busy || bulkGuard.current.pending()) return;
     const targets = chosen;
     if (!window.confirm(`Make a copy of ${targets.length} product${targets.length === 1 ? "" : "s"}?\nEach copy is saved as an unpublished draft with its own web address and option codes.\n\n${names(targets)}`)) return;
+    if (!bulkGuard.current.begin()) return;
     setBusy(true); setResult(null);
+    try {
     const all: { id: string; name: string; ok: boolean; slug?: string; options?: number; message?: string }[] = [];
     // The server copies up to 50 products per request; bigger selections go in chunks.
     for (let i = 0; i < targets.length; i += 50) {
@@ -102,7 +112,10 @@ export function ProductBulkList({ products, onEdit, onArchive, onReload }: Props
       ],
     });
     setSelected(failedIds);
-    setBusy(false);
+    } finally {
+      bulkGuard.current.end();
+      setBusy(false);
+    }
     onReload();
   };
 

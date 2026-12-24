@@ -1,5 +1,6 @@
 import { useServerFn } from "@tanstack/react-start";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { createSubmissionGuard } from "@/lib/submission-guard";
 
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
@@ -55,6 +56,8 @@ export function ProductForm({ productId, onSaved, onCancel }: { productId?: stri
   const [variants, setVariants] = useState<{ status: string; price_minor: number }[] | null>(productId ? null : []);
   const publicationReason = variants === null ? "Checking option prices before publishing." : publicationBlockReason(form, variants);
   const save = useServerFn(saveProduct);
+  // Synchronous lock: a rapid double-tap on Save can submit twice before React disables the button.
+  const saveGuard = useRef(createSubmissionGuard());
   const onVariantsChange = useCallback((rows: { status: string; price_minor: number }[]) => setVariants(rows), []);
 
   useEffect(() => {
@@ -87,7 +90,7 @@ export function ProductForm({ productId, onSaved, onCancel }: { productId?: stri
 
   const submit = async (ev: React.FormEvent) => {
     ev.preventDefault();
-    if (saving) return;
+    if (saving || saveGuard.current.pending()) return;
     const filled = withDefaults(form);
     setForm(filled);
     const e = validate(filled);
@@ -97,6 +100,7 @@ export function ProductForm({ productId, onSaved, onCancel }: { productId?: stri
       setMessage("Some fields need attention. They are marked in red.");
       return;
     }
+    if (!saveGuard.current.begin()) return;
     setSaving(true);
     try {
       const result = await save({
@@ -111,6 +115,7 @@ export function ProductForm({ productId, onSaved, onCancel }: { productId?: stri
     } catch (err) {
       setMessage(adminSafeErrorMessage(err, "Could not save the product. Please try again."));
     } finally {
+      saveGuard.current.end();
       setSaving(false);
     }
   };

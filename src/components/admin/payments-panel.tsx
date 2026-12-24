@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { getAdminPaymentSettings, savePaymentSettings, uploadPaymentQr } from "@/lib/admin.functions";
 import { ADMIN_PAYMENT_SETTINGS_LOAD_FAILED_MESSAGE, adminSafeErrorMessage } from "@/lib/admin-safe-errors";
 import { needsPaymentDetailsNotice } from "@/lib/payment-notice";
+import { createSubmissionGuard } from "@/lib/submission-guard";
 
 export function PaymentsPanel() {
   const load = useServerFn(getAdminPaymentSettings);
@@ -21,6 +22,8 @@ export function PaymentsPanel() {
   const [showPaymentNotice, setShowPaymentNotice] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  // Synchronous lock: a rapid double-tap or Enter can submit twice before React disables the button.
+  const saveGuard = useRef(createSubmissionGuard());
   const retry = useAdminRetry();
   useFocusHeadingAfterRetry(retry.outcome, headingRef);
 
@@ -48,8 +51,9 @@ export function PaymentsPanel() {
 
   async function onSave(e: React.FormEvent) {
     e.preventDefault();
-    if (busy) return;
+    if (busy || saveGuard.current.pending()) return;
     if (form.account_number && !/^[0-9A-Za-z -]{4,40}$/.test(form.account_number)) { setMsg("Account number should be 4 to 40 letters or digits."); return; }
+    if (!saveGuard.current.begin()) return;
     setBusy(true); setMsg(null);
     try {
       if (file) {
@@ -60,7 +64,7 @@ export function PaymentsPanel() {
       setShowPaymentNotice(needsPaymentDetailsNotice({ ...form, qr_image_path: hasQr || file ? "saved" : null }));
       setMsg("Payment settings saved.");
     } catch (err) { setMsg(adminSafeErrorMessage(err, "Could not save payment settings. Please try again.")); }
-    finally { setBusy(false); }
+    finally { saveGuard.current.end(); setBusy(false); }
   }
 
   const field = (key: "bank_name" | "account_name" | "account_number", label: string) => (
@@ -92,7 +96,7 @@ export function PaymentsPanel() {
         <textarea id="pay-instr" value={form.instructions} maxLength={500} onChange={(e) => setForm({ ...form, instructions: e.target.value })} className="mt-1 w-full rounded-md border border-input bg-background p-2 font-body text-sm" />
       </label>
       <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={form.fonepay_enabled} onChange={(e) => setForm({ ...form, fonepay_enabled: e.target.checked })} /> Fonepay accepted</label>
-      <Button type="submit" disabled={busy}>{busy ? "Saving" : "Save payment settings"}</Button>
+      <Button type="submit" className="min-h-11" disabled={busy}>{busy ? "Saving" : "Save payment settings"}</Button>
       {msg && <p role="status" className="text-sm">{msg}</p>}
     </form>
   );

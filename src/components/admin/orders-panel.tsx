@@ -12,9 +12,11 @@ type Props = {
   setOrderQuery: (query: string) => void;
   onSelectOrder: (id: string) => void;
   onStatusChange: (id: string, status: string) => void;
+  /** Order whose status change is being saved; its selector is disabled meanwhile. */
+  statusBusyId?: string | null;
 };
 
-export function OrdersPanel({ orders, orderQuery, setOrderQuery, onSelectOrder, onStatusChange }: Props) {
+export function OrdersPanel({ orders, orderQuery, setOrderQuery, onSelectOrder, onStatusChange, statusBusyId = null }: Props) {
   const [journeyFilter, setJourneyFilter] = useState<MarketJourney | "all">("all");
   const visibleOrders = orders.filter((o) => {
     const matchesRef = matchesOrderReferenceSearch(o.order_number, orderQuery);
@@ -83,6 +85,7 @@ export function OrdersPanel({ orders, orderQuery, setOrderQuery, onSelectOrder, 
                 <OrderStatusSelect
                   ariaLabel={`Status for ${o.order_number}`}
                   status={o.status}
+                  disabled={statusBusyId === o.id}
                   onChange={(status) => onStatusChange(o.id, status)}
                   className="min-h-11 rounded-md border border-input bg-card px-2 text-base"
                 />

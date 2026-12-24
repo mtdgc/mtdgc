@@ -113,7 +113,7 @@ describe("order detail inline save errors", () => {
 
   test("save errors clear on retry, on editing the note, and when another order opens", () => {
     assert.match(panel, /setBusy\(true\); setSaveError\(null\);\s*try \{ await saveStatus/);
-    assert.match(panel, /if \(!note\.trim\(\) \|\| busy\) return; setBusy\(true\); setSaveError\(null\)/);
+    assert.match(panel, /if \(!note\.trim\(\) \|\| busy(?: \|\| !saveGuard\.current\.begin\(\))?\) return; setBusy\(true\); setSaveError\(null\)/);
     assert.match(panel, /if \(saveError\?\.target === "note"\) setSaveError\(null\)/);
     assert.match(panel, /useEffect\(\(\) => \{ setNote\(""\); setSaveError\(null\); void load\(\); \}, \[load\]\)/);
   });

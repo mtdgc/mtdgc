@@ -5,6 +5,8 @@ import { toast } from "sonner";
 import { AdminLoadError } from "@/components/admin/admin-load-error";
 import { useAdminRetry, useFocusHeadingAfterRetry } from "@/components/admin/admin-retry";
 import { Button } from "@/components/ui/button";
+import { createSubmissionGuard } from "@/lib/submission-guard";
+import { supplierArchiveConfirmMessage } from "@/lib/admin-action-confirm";
 import {
   archiveSupplier as archiveSupplierServer,
   listSuppliersAndEconomics as listSuppliersAndEconomicsServer,
@@ -140,6 +142,11 @@ export function SuppliersEconomicsPanel({
   const [loading, setLoading] = useState<boolean>(!initialData);
   const [error, setError] = useState<string>("");
   const headingRef = useRef<HTMLHeadingElement>(null);
+  // Synchronous locks: a rapid double-tap or Enter can submit twice before React disables the button.
+  const supplierSaveGuard = useRef(createSubmissionGuard());
+  const supplierArchiveGuard = useRef(createSubmissionGuard());
+  const economicsSaveGuard = useRef(createSubmissionGuard());
+  const [archivingSupplierId, setArchivingSupplierId] = useState<string | null>(null);
   const retry = useAdminRetry();
   useFocusHeadingAfterRetry(retry.outcome, headingRef);
 
@@ -266,6 +273,7 @@ export function SuppliersEconomicsPanel({
 
   const handleSaveSupplier = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (supplierSaveGuard.current.pending()) return;
     setSupplierFormError("");
 
     const check = validateSupplierInput({
@@ -285,6 +293,7 @@ export function SuppliersEconomicsPanel({
       return;
     }
 
+    if (!supplierSaveGuard.current.begin()) return;
     setSavingSupplier(true);
     try {
       const saved = await saveSupplierFn({
@@ -314,11 +323,16 @@ export function SuppliersEconomicsPanel({
       setSupplierFormError(msg);
       toast.error(msg);
     } finally {
+      supplierSaveGuard.current.end();
       setSavingSupplier(false);
     }
   };
 
   const handleArchiveSupplier = async (supplier: SupplierRow) => {
+    if (supplierArchiveGuard.current.pending()) return;
+    if (!window.confirm(supplierArchiveConfirmMessage(supplier.name))) return;
+    if (!supplierArchiveGuard.current.begin()) return;
+    setArchivingSupplierId(supplier.id);
     try {
       await archiveSupplierFn({ data: { id: supplier.id } });
       setSuppliers((prev) =>
@@ -328,6 +342,9 @@ export function SuppliersEconomicsPanel({
     } catch (err) {
       const msg = adminSafeErrorMessage(err, "Could not archive supplier. Please try again.");
       toast.error(msg);
+    } finally {
+      supplierArchiveGuard.current.end();
+      setArchivingSupplierId(null);
     }
   };
 
@@ -375,7 +392,7 @@ export function SuppliersEconomicsPanel({
 
   const handleSaveEconomics = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!economicsForm) return;
+    if (!economicsForm || economicsSaveGuard.current.pending()) return;
     setEconomicsFormError("");
 
     const costAmount = parseNumberField(economicsForm.costAmount, Number.NaN);
@@ -403,6 +420,7 @@ export function SuppliersEconomicsPanel({
       return;
     }
 
+    if (!economicsSaveGuard.current.begin()) return;
     setSavingEconomics(true);
     try {
       const saved = await saveEconomicsFn({
@@ -433,6 +451,7 @@ export function SuppliersEconomicsPanel({
       setEconomicsFormError(msg);
       toast.error(msg);
     } finally {
+      economicsSaveGuard.current.end();
       setSavingEconomics(false);
     }
   };
@@ -697,6 +716,8 @@ export function SuppliersEconomicsPanel({
                           variant="outline"
                           size="sm"
                           className="min-h-11 text-xs"
+                          disabled={archivingSupplierId !== null}
+                          aria-busy={archivingSupplierId === supplier.id}
                           onClick={() => void handleArchiveSupplier(supplier)}
                         >
                           Archive

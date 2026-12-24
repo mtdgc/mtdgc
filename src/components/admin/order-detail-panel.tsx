@@ -12,6 +12,8 @@ import { getPreFulfilmentChecklist } from "@/lib/pre-fulfilment";
 import { OrderStatusSelect } from "@/components/admin/order-status-select";
 import { adminOrderStatusLabel, getAllowedNextOrderStatuses } from "@/lib/order-transitions";
 import { getMarketJourneyMeta, inferOrderMarketJourney, isMissingJourneyColumnError } from "@/lib/market-journeys";
+import { createSubmissionGuard } from "@/lib/submission-guard";
+import { orderStatusChangeConfirmMessage } from "@/lib/admin-action-confirm";
 
 export const ADMIN_ORDER_STATUSES = ["paid", "verified", "rejected", "processing", "delivered", "cancelled", "refunded"] as const;
 type OrderStatus = typeof ADMIN_ORDER_STATUSES[number];
@@ -37,6 +39,8 @@ export function OrderDetailPanel({ orderId, onClose, onUpdated }: { orderId: str
   const [retryStatus, setRetryStatus] = useState("");
   const titleWrapRef = useRef<HTMLDivElement>(null);
   const retryingRef = useRef(false);
+  // One synchronous lock for status and note saves: rapid taps or Enter presses can repeat before React re-renders.
+  const saveGuard = useRef(createSubmissionGuard());
   const [proofUrl, setProofUrl] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
@@ -205,13 +209,16 @@ export function OrderDetailPanel({ orderId, onClose, onUpdated }: { orderId: str
         <section><h2 className="font-display font-medium">Payment screenshot</h2>{proofUrl ? <a href={proofUrl} target="_blank" rel="noopener noreferrer" className="mt-2 block"><img src={proofUrl} alt="Customer payment screenshot" width={480} height={480} loading="lazy" decoding="async" className="max-h-96 w-full object-contain" /><span className="inline-flex min-h-11 items-center text-primary">Open screenshot</span></a> : <p className="mt-2 text-muted-foreground">No payment screenshot has been submitted.</p>}</section>
         <section><label htmlFor="admin-order-status" className="font-display font-medium">Order status</label><div className="mt-2"><OrderStatusSelect id="admin-order-status" status={order.status} disabled={busy} className="min-h-11 w-full rounded-md border border-input bg-card px-3 text-base" onChange={async (value) => {
           const status = ADMIN_ORDER_STATUSES.find((s) => s === value);
-          if (!status) return;
+          if (!status || saveGuard.current.pending()) return;
+          const confirmMessage = orderStatusChangeConfirmMessage(order.order_number, order.status, status);
+          if (confirmMessage && !window.confirm(confirmMessage)) return;
+          if (!saveGuard.current.begin()) return;
           setBusy(true); setSaveError(null);
           try { await saveStatus({ data: { id: order.id, status } }); onUpdated(order.id, status); await load(); }
-          catch (error) { setSaveError({ target: "status", message: adminSafeErrorMessage(error, "Could not save the status. Please try again.") }); } finally { setBusy(false); }
+          catch (error) { setSaveError({ target: "status", message: adminSafeErrorMessage(error, "Could not save the status. Please try again.") }); } finally { saveGuard.current.end(); setBusy(false); }
         }} />{saveError?.target === "status" && <p role="alert" className="mt-2 text-sm text-destructive">{saveError.message}</p>}</div>{getAllowedNextOrderStatuses(order.status).length > 0 && <p className="mt-2 text-xs text-muted-foreground">Only statuses this order can move to next are listed. Payment verification is done in Payments.</p>}</section>
         <section><h2 className="font-display font-medium">History and notes</h2>{order.order_status_events.length ? <ol className="mt-2 space-y-3">{[...order.order_status_events].sort((a, b) => a.created_at.localeCompare(b.created_at)).map((event) => <li key={event.id}><p>{adminOrderStatusLabel(event.status)}</p><time className="text-muted-foreground" dateTime={event.created_at}>{new Date(event.created_at).toLocaleString()}</time>{event.note && <p className="mt-1 break-words">{event.note}</p>}</li>)}</ol> : <p className="mt-2 text-muted-foreground">No history is recorded.</p>}
-          <form className="mt-4" onSubmit={async (event) => { event.preventDefault(); if (!note.trim() || busy) return; setBusy(true); setSaveError(null); try { await saveNote({ data: { id: order.id, status: order.status, note: note.trim() } }); setNote(""); await load(); } catch (error) { setSaveError({ target: "note", message: adminSafeErrorMessage(error, "Could not save the note. Please try again.") }); } finally { setBusy(false); } }}><label htmlFor="admin-order-note">Add a note</label><textarea id="admin-order-note" maxLength={500} value={note} onChange={(e) => { setNote(e.target.value); if (saveError?.target === "note") setSaveError(null); }} aria-invalid={saveError?.target === "note" ? true : undefined} aria-describedby={saveError?.target === "note" ? "admin-order-note-error" : undefined} className="mt-2 min-h-24 w-full rounded-md border border-input bg-card p-3 text-base" />{saveError?.target === "note" && <p id="admin-order-note-error" role="alert" className="mt-2 text-sm text-destructive">{saveError.message}</p>}<Button type="submit" disabled={busy || !note.trim()} className="mt-2 min-h-11">{busy ? "Saving" : "Save note"}</Button></form>
+          <form className="mt-4" onSubmit={async (event) => { event.preventDefault(); if (!note.trim() || busy || !saveGuard.current.begin()) return; setBusy(true); setSaveError(null); try { await saveNote({ data: { id: order.id, status: order.status, note: note.trim() } }); setNote(""); await load(); } catch (error) { setSaveError({ target: "note", message: adminSafeErrorMessage(error, "Could not save the note. Please try again.") }); } finally { saveGuard.current.end(); setBusy(false); } }}><label htmlFor="admin-order-note">Add a note</label><textarea id="admin-order-note" maxLength={500} value={note} onChange={(e) => { setNote(e.target.value); if (saveError?.target === "note") setSaveError(null); }} aria-invalid={saveError?.target === "note" ? true : undefined} aria-describedby={saveError?.target === "note" ? "admin-order-note-error" : undefined} className="mt-2 min-h-24 w-full rounded-md border border-input bg-card p-3 text-base" />{saveError?.target === "note" && <p id="admin-order-note-error" role="alert" className="mt-2 text-sm text-destructive">{saveError.message}</p>}<Button type="submit" disabled={busy || !note.trim()} className="mt-2 min-h-11">{busy ? "Saving" : "Save note"}</Button></form>
         </section>
       </div>}
     </SheetContent>

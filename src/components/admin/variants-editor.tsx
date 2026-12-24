@@ -1,5 +1,6 @@
 import { useServerFn } from "@tanstack/react-start";
-import { useEffect, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { createSubmissionGuard } from "@/lib/submission-guard";
 
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
@@ -30,6 +31,8 @@ export function VariantsEditor({ productId, productSlug = "", isGiftCard = false
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [reload, setReload] = useState(0);
+  // Synchronous lock shared by save and archive, so a double-tap or repeated Enter cannot save twice.
+  const writeGuard = useRef(createSubmissionGuard());
   const save = useServerFn(saveVariant);
   const archive = useServerFn(archiveVariant);
 
@@ -77,7 +80,7 @@ export function VariantsEditor({ productId, productSlug = "", isGiftCard = false
   };
 
   const saveRows = async (targets: Row[]) => {
-    if (busy || !targets.length) return;
+    if (busy || !targets.length || !writeGuard.current.begin()) return;
     setBusy(true);
     setMessage(null);
     let done = 0;
@@ -90,18 +93,20 @@ export function VariantsEditor({ productId, productSlug = "", isGiftCard = false
     } catch (err) {
       setMessage(adminSafeErrorMessage(err, "Could not save the option. Please try again."));
     } finally {
+      writeGuard.current.end();
       setBusy(false);
       if (done) setReload((k) => k + 1);
     }
   };
 
   const archiveRow = async (row: Row) => {
-    if (!row.id || busy) return;
+    if (!row.id || busy || writeGuard.current.pending()) return;
     if (!window.confirm(`Hide "${row.name}" from customers? You can bring it back later by changing its status.`)) return;
+    if (!writeGuard.current.begin()) return;
     setBusy(true);
     try { await archive({ data: { id: row.id } }); setMessage("Option archived."); setReload((k) => k + 1); }
     catch { setMessage("Could not archive the option."); }
-    finally { setBusy(false); }
+    finally { writeGuard.current.end(); setBusy(false); }
   };
 
   // Enter inside an option saves that option instead of submitting the whole product form.

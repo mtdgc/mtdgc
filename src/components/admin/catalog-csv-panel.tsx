@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { applyCatalogImport, getCatalogExport, type ImportRowResult } from "@/lib/admin.functions";
 import { adminSafeErrorMessage } from "@/lib/admin-safe-errors";
+import { createSubmissionGuard } from "@/lib/submission-guard";
 import {
   CLEAR_WORD, CSV_FILE_EMPTY_MESSAGE, CSV_FILE_READ_FAILED_MESSAGE, batchRowsByProduct, csvFileValidationError, buildImportPlan, catalogToRows, parseCatalogCsv, rowProductKey, rowsToCsv,
   type ImportPlan, type ParsedCsv, type ProductPlan,
@@ -63,6 +64,8 @@ export function CatalogCsvPanel({ onImported }: { onImported: () => void }) {
   const loadCatalog = useServerFn(getCatalogExport);
   const applyImport = useServerFn(applyCatalogImport);
   const fileRef = useRef<HTMLInputElement>(null);
+  // Synchronous lock: a double-tap on Apply can fire twice before the busy label renders.
+  const applyGuard = useRef(createSubmissionGuard());
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [fileName, setFileName] = useState("");
@@ -117,7 +120,7 @@ export function CatalogCsvPanel({ onImported }: { onImported: () => void }) {
   const productsWithWarnings = plan?.products.filter((p) => !p.errors.length && p.warnings.length && p.action !== "unchanged").length ?? 0;
 
   const apply = async () => {
-    if (!parsed || !plan || !ready.length || blocking) return;
+    if (!parsed || !plan || !ready.length || blocking || applyGuard.current.pending()) return;
     const c = plan.counts;
     const summary = [
       c.productsCreate && `${c.productsCreate} new product${c.productsCreate === 1 ? "" : "s"}`,
@@ -126,6 +129,7 @@ export function CatalogCsvPanel({ onImported }: { onImported: () => void }) {
       c.optionsUpdate && `${c.optionsUpdate} option${c.optionsUpdate === 1 ? "" : "s"} changed`,
     ].filter(Boolean).join(", ");
     if (!window.confirm(`Apply these changes to the live shop?\n\n${summary}${c.withErrors ? `\n${c.withErrors} product(s) with errors will be skipped.` : ""}${productsWithWarnings ? `\n${productsWithWarnings} product(s) have a warning in the preview. Check them first.` : ""}\n\nNothing is deleted.`)) return;
+    if (!applyGuard.current.begin()) return;
     // Send changed products, plus products with errors and rows without a product, so the result lists every skipped row.
     const sendKeys = new Set(plan.products.filter((p) => p.errors.length || p.action !== "unchanged").map((p) => p.key));
     const skippedNumbers = new Set(plan.skippedRows.map((r) => r.rowNumber));
@@ -154,8 +158,12 @@ export function CatalogCsvPanel({ onImported }: { onImported: () => void }) {
       }
       setResults(all.sort((a, b) => a.rowNumber - b.rowNumber));
       setBusy(null);
-      reset();
-      onImported();
+      try {
+        reset();
+        onImported();
+      } finally {
+        applyGuard.current.end();
+      }
     }
   };
 

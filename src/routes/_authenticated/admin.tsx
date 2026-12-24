@@ -13,6 +13,8 @@ import { AdminLoadError } from "@/components/admin/admin-load-error";
 import { useAdminRetry, useFocusHeadingAfterRetry } from "@/components/admin/admin-retry";
 import { ADMIN_TABS, ADMIN_TAB_LABELS, adminTabId, adminTabPanelId, nextAdminTabIndex, type AdminTab } from "@/lib/admin-tabs";
 import { ADMIN_DASHBOARD_LOAD_FAILED_MESSAGE, ADMIN_DATA_LOAD_FAILED_MESSAGE, adminSafeErrorMessage } from "@/lib/admin-safe-errors";
+import { createSubmissionGuard } from "@/lib/submission-guard";
+import { orderStatusChangeConfirmMessage, productArchiveConfirmMessage } from "@/lib/admin-action-confirm";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { Button } from "@/components/ui/button";
@@ -166,31 +168,55 @@ function AdminPage() {
     }
   }, [dashboardDays, loadDashboard]);
   const updateOrderStatusFn = useServerFn(updateOrderStatusServer);
+  // Synchronous per-row locks: a double change before React re-renders must not send the same write twice.
+  const orderStatusGuard = useRef(createSubmissionGuard());
+  const reviewGuard = useRef(createSubmissionGuard());
+  const archiveGuard = useRef(createSubmissionGuard());
+  const [orderStatusBusyId, setOrderStatusBusyId] = useState<string | null>(null);
+  const [approvingReviewId, setApprovingReviewId] = useState<string | null>(null);
   const archiveProductFn = useServerFn(archiveProductServer);
   const approveReviewFn = useServerFn(approveReviewServer);
 
   const updateOrderStatus = async (id: string, status: string) => {
+    if (orderStatusGuard.current.pending()) return;
+    const current = orders.find((row) => row.id === id);
+    const confirmMessage = current ? orderStatusChangeConfirmMessage(current.order_number, current.status, status) : null;
+    if (confirmMessage && !window.confirm(confirmMessage)) return;
+    if (!orderStatusGuard.current.begin()) return;
+    setOrderStatusBusyId(id);
     try {
-      await updateOrderStatusFn({ data: { id, status: status as never } });
-    } catch (error) {
-      const message = adminSafeErrorMessage(error, "Could not update that order status. Please try again.");
-      setLoadError(message);
-      toast.error(message);
-      return;
+      try {
+        await updateOrderStatusFn({ data: { id, status: status as never } });
+      } catch (error) {
+        const message = adminSafeErrorMessage(error, "Could not update that order status. Please try again.");
+        setLoadError(message);
+        toast.error(message);
+        return;
+      }
+      setOrders((rows) => rows.map((row) => (row.id === id ? { ...row, status } : row)));
+    } finally {
+      orderStatusGuard.current.end();
+      setOrderStatusBusyId(null);
     }
-    setOrders((rows) => rows.map((row) => (row.id === id ? { ...row, status } : row)));
   };
 
   const approveReview = async (id: string) => {
+    if (!reviewGuard.current.begin()) return;
+    setApprovingReviewId(id);
     try {
-      await approveReviewFn({ data: { id } });
-    } catch {
-      setLoadError("Could not approve that review. Please try again.");
-      toast.error("Could not approve that review. Please try again.");
-      return;
+      try {
+        await approveReviewFn({ data: { id } });
+      } catch {
+        setLoadError("Could not approve that review. Please try again.");
+        toast.error("Could not approve that review. Please try again.");
+        return;
+      }
+      setPendingReviews((rows) => rows.filter((row) => row.id !== id));
+      setReviewCount((count) => Math.max(0, count - 1));
+    } finally {
+      reviewGuard.current.end();
+      setApprovingReviewId(null);
     }
-    setPendingReviews((rows) => rows.filter((row) => row.id !== id));
-    setReviewCount((count) => Math.max(0, count - 1));
   };
 
   // Loads the overview, catalog, orders, support and review data. Returns false when any part failed.
@@ -289,12 +315,18 @@ function AdminPage() {
   }, [reloadKey, loadAdminData]);
 
   const archiveProduct = async (id: string) => {
+    if (archiveGuard.current.pending()) return;
+    const product = products.find((row) => row.id === id);
+    if (!window.confirm(productArchiveConfirmMessage(product?.name ?? "this product"))) return;
+    if (!archiveGuard.current.begin()) return;
     try {
       await archiveProductFn({ data: { id } });
       setProducts((rows) => rows.map((r) => r.id === id ? { ...r, status: "archived", is_published: false } : r));
     } catch {
       setLoadError("Could not archive that product. Please try again.");
       toast.error("Could not archive that product. Please try again.");
+    } finally {
+      archiveGuard.current.end();
     }
   };
 
@@ -436,11 +468,11 @@ function AdminPage() {
             )}
             {tab === "orders" && (
             <div role="tabpanel" id="admin-orders" aria-labelledby="admin-tab-orders" tabIndex={0}>
-              <OrdersPanel orders={orders} orderQuery={orderQuery} setOrderQuery={setOrderQuery} onSelectOrder={setSelectedOrderId} onStatusChange={updateOrderStatus} />
+              <OrdersPanel orders={orders} orderQuery={orderQuery} setOrderQuery={setOrderQuery} onSelectOrder={setSelectedOrderId} onStatusChange={updateOrderStatus} statusBusyId={orderStatusBusyId} />
             </div>
             )}
             {tab === "support" && <div role="tabpanel" id="admin-support" aria-labelledby="admin-tab-support" tabIndex={0}><SupportPanel tickets={tickets} /></div>}
-            {tab === "reviews" && <div role="tabpanel" id="admin-reviews" aria-labelledby="admin-tab-reviews" tabIndex={0}><ReviewsPanel pendingReviews={pendingReviews} approveReview={approveReview} /></div>}
+            {tab === "reviews" && <div role="tabpanel" id="admin-reviews" aria-labelledby="admin-tab-reviews" tabIndex={0}><ReviewsPanel pendingReviews={pendingReviews} approveReview={approveReview} approvingId={approvingReviewId} /></div>}
             </Suspense>
             {loadError && (
               <AdminLoadError message={loadError} retrying={dataRetry.retrying} retryStatus={dataRetry.status} onRetry={retryAdminData} statusId="admin-data-retry-status" className="mt-6" />

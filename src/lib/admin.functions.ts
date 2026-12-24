@@ -218,23 +218,32 @@ export const saveProduct = createServerFn({ method: "POST" })
       ...(tags !== undefined ? { tags } : {}),
       ...(nextCurrency !== undefined ? { currency: nextCurrency } : {}),
     };
+    // Read the saved currency before writing so the audit log can record a currency change (from and to).
+    let previousCurrency: string | null = null;
+    if (id) {
+      const { data: existing } = await context.supabase.from("products").select("currency").eq("id", id).maybeSingle();
+      previousCurrency = existing ? (normalizeListingCurrency(existing.currency) ?? String(existing.currency ?? "")) || null : null;
+    }
     const q = id
       ? context.supabase.from("products").update({ ...row, updated_at: new Date().toISOString() }).eq("id", id).select("id").single()
       : context.supabase.from("products").insert(row).select("id").single();
     const { data: saved, error } = await q;
     if (error) throw new Error(error.code === "23505" ? "That slug is already used" : "Could not save the product");
+    let currencySyncFailed = false;
     if (nextCurrency !== undefined) {
       // Keep every option in the product's currency: checkout and purchasable options require a match.
       const { error: syncError } = await context.supabase.from("product_variants").update({ currency: nextCurrency }).eq("product_id", saved.id as string).neq("currency", nextCurrency);
-      if (syncError) throw new Error(id ? "The product was saved, but its options could not be switched to the new currency. Save the product again." : "The product was created, but its currency could not be confirmed. Open it and save again.");
+      currencySyncFailed = Boolean(syncError);
     }
+    const currencyChanged = Boolean(id && nextCurrency !== undefined && previousCurrency !== null && previousCurrency !== nextCurrency);
+    // The product row is already written, so record the change even when the option currency sync failed.
     await recordAdminAuditLog(loadAuditAdminClient, {
       actorUserId: context.userId,
       actorEmail: getAuditActorEmail((context as Ctx).claims),
       action: id ? "product.update" : "product.create",
       entityType: "product",
       entityId: saved.id as string,
-      summary: `${id ? "Updated" : "Created"} product "${data.name}" (${data.slug})`,
+      summary: `${id ? "Updated" : "Created"} product "${data.name}" (${data.slug})${currencyChanged ? ` (currency ${previousCurrency} to ${nextCurrency})` : ""}${currencySyncFailed ? " (option currency sync failed)" : ""}`,
       metadata: {
         slug: data.slug,
         name: data.name,
@@ -243,9 +252,12 @@ export const saveProduct = createServerFn({ method: "POST" })
         isPublished: data.is_published,
         region: data.region,
         ...(nextCurrency !== undefined ? { currency: nextCurrency } : {}),
+        ...(id ? { previousCurrency, currencyChanged } : {}),
+        ...(currencySyncFailed ? { currencySyncFailed: true } : {}),
         changedFields: Object.keys(row),
       },
     });
+    if (currencySyncFailed) throw new Error(id ? "The product was saved, but its options could not be switched to the new currency. Save the product again." : "The product was created, but its currency could not be confirmed. Open it and save again.");
     return { id: saved.id as string };
   });
 
@@ -535,7 +547,27 @@ export const reviewPayment = createServerFn({ method: "POST" })
       reviewed_by: context.userId,
       reviewed_at: new Date().toISOString(),
     }).eq("id", proof.id);
-    if (proofUpdateError) throw new Error("Could not save the payment review. Fulfilment remains blocked until the proof is verified.");
+    if (proofUpdateError) {
+      // The order already moved, so record the partial decision before reporting the failure.
+      await recordAdminAuditLog(supabaseAdmin, {
+        actorUserId: context.userId,
+        actorEmail: getAuditActorEmail((context as Ctx).claims),
+        action: verified ? "payment.verify" : "payment.reject",
+        entityType: "payment",
+        entityId: proof.id,
+        summary: `${verified ? "Verified" : "Rejected"} payment proof for order ${proof.order_id} (proof record not saved)`,
+        metadata: {
+          orderId: proof.order_id,
+          proofId: proof.id,
+          decision: data.decision,
+          nextOrderStatus: orderStatus,
+          askNewProof: Boolean(!verified && data.askNewProof),
+          hasNote: Boolean(data.note),
+          proofReviewSaved: false,
+        },
+      });
+      throw new Error("Could not save the payment review. Fulfilment remains blocked until the proof is verified.");
+    }
     if (!verified && data.askNewProof) {
       await supabaseAdmin.from("order_status_events").insert({ order_id: proof.order_id, status: "rejected", note: data.note ?? null, created_by: context.userId });
     }

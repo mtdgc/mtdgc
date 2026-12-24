@@ -8,6 +8,8 @@ import { getPaymentProofUrl, listPaymentsToVerify, reviewPayment } from "@/lib/a
 import { formatMoney } from "@/lib/format";
 import { adminSafeErrorMessage } from "@/lib/admin-safe-errors";
 import { DUPLICATE_REFERENCE_ERROR } from "@/lib/payment-verification";
+import { createSubmissionGuard } from "@/lib/submission-guard";
+import { paymentRejectConfirmMessage } from "@/lib/admin-action-confirm";
 
 type Row = {
   id: string;
@@ -30,6 +32,8 @@ export function VerifyPanel() {
   const [busy, setBusy] = useState<string | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  // Synchronous lock: a rapid double-tap can fire twice before React renders the disabled buttons.
+  const decideGuard = useRef(createSubmissionGuard());
   const retry = useAdminRetry();
   useFocusHeadingAfterRetry(retry.outcome, headingRef);
 
@@ -61,12 +65,16 @@ export function VerifyPanel() {
     }
   };
 
-  const decide = async (proofId: string, decision: "verify" | "reject") => {
+  const decide = async (proofId: string, decision: "verify" | "reject", orderNumber: string) => {
+    if (decideGuard.current.pending()) return;
     const note = notes[proofId]?.trim();
     if (decision === "reject" && !note) {
       setError("Add a note before rejecting a payment.");
       return;
     }
+    // Rejecting changes the customer's order, so a stray tap on a phone must not reject it.
+    if (decision === "reject" && !window.confirm(paymentRejectConfirmMessage(orderNumber, !!askNew[proofId]))) return;
+    if (!decideGuard.current.begin()) return;
     setBusy(proofId);
     setError("");
     setLoadFailed(false);
@@ -76,6 +84,7 @@ export function VerifyPanel() {
     } catch (e) {
       setError(adminSafeErrorMessage(e, "Could not save the decision. Please try again."));
     } finally {
+      decideGuard.current.end();
       setBusy(null);
     }
   };
@@ -118,8 +127,8 @@ export function VerifyPanel() {
                     Ask for a new proof
                   </label>
                   <div className="mt-2 flex flex-col gap-2 sm:flex-row">
-                    <Button className="min-h-11" disabled={busy === row.proof.id || row.proof.duplicateReference} onClick={() => { if (row.proof) void decide(row.proof.id, "verify"); }}>Verify payment</Button>
-                    <Button className="min-h-11" variant="outline" disabled={busy === row.proof.id} onClick={() => { if (row.proof) void decide(row.proof.id, "reject"); }}>Reject</Button>
+                    <Button className="min-h-11" disabled={busy === row.proof.id || row.proof.duplicateReference} onClick={() => { if (row.proof) void decide(row.proof.id, "verify", row.order_number); }}>Verify payment</Button>
+                    <Button className="min-h-11" variant="outline" disabled={busy === row.proof.id} onClick={() => { if (row.proof) void decide(row.proof.id, "reject", row.order_number); }}>Reject</Button>
                   </div>
                 </>
               ) : (

@@ -6,6 +6,7 @@ import { useAdminRetry, useFocusHeadingAfterRetry } from "@/components/admin/adm
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { saveCategory as saveCategoryServer } from "@/lib/admin.functions";
+import { createSubmissionGuard } from "@/lib/submission-guard";
 import { ADMIN_CATEGORIES_LOAD_FAILED_MESSAGE, adminSafeErrorMessage } from "@/lib/admin-safe-errors";
 
 type CategoryRow = {
@@ -58,6 +59,8 @@ export function CategoriesPanel() {
   const saveCategory = useServerFn(saveCategoryServer);
   const [loadFailed, setLoadFailed] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  // Synchronous lock: a rapid double-tap on Save can fire twice before React disables the button.
+  const saveGuard = useRef(createSubmissionGuard());
   const retry = useAdminRetry();
   useFocusHeadingAfterRetry(retry.outcome, headingRef);
 
@@ -114,7 +117,7 @@ export function CategoriesPanel() {
   };
 
   const save = async () => {
-    if (saving) return;
+    if (saving || saveGuard.current.pending()) return;
     const name = draft.name.trim();
     const slug = draft.slug.trim() || slugify(name);
     const sortOrder = Number.parseInt(draft.sort_order, 10);
@@ -130,6 +133,7 @@ export function CategoriesPanel() {
       setError("Sort order must be a whole number between 0 and 1000.");
       return;
     }
+    if (!saveGuard.current.begin()) return;
     setError(null);
     setSaving(true);
     try {
@@ -160,6 +164,7 @@ export function CategoriesPanel() {
     } catch (cause) {
       setError(adminSafeErrorMessage(cause, "Could not save the category. Please try again."));
     } finally {
+      saveGuard.current.end();
       setSaving(false);
     }
   };

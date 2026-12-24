@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { AdminLoadError } from "@/components/admin/admin-load-error";
 import { useAdminRetry, useFocusHeadingAfterRetry } from "@/components/admin/admin-retry";
 import { Button } from "@/components/ui/button";
+import { createSubmissionGuard } from "@/lib/submission-guard";
 import {
   createOrderDispute as createOrderDisputeServer,
   listOrderDisputes as listOrderDisputesServer,
@@ -99,6 +100,9 @@ export function DisputesPanel({ initialData }: { initialData?: DisputesPanelInit
   const [newForm, setNewForm] = useState<NewDisputeFormState>(EMPTY_NEW_FORM);
   const [newFormError, setNewFormError] = useState("");
   const [creating, setCreating] = useState(false);
+  // Synchronous locks: a rapid double-tap or Enter can submit twice before React disables the button.
+  const createGuard = useRef(createSubmissionGuard());
+  const editGuard = useRef(createSubmissionGuard());
 
   const [editing, setEditing] = useState<EditDisputeFormState | null>(null);
   const [editError, setEditError] = useState("");
@@ -139,6 +143,7 @@ export function DisputesPanel({ initialData }: { initialData?: DisputesPanelInit
 
   async function handleCreateDispute(event: React.FormEvent) {
     event.preventDefault();
+    if (createGuard.current.pending()) return;
     setNewFormError("");
     if (!newForm.orderId) {
       setNewFormError("Select an order to link this dispute to.");
@@ -157,6 +162,7 @@ export function DisputesPanel({ initialData }: { initialData?: DisputesPanelInit
       setNewFormError(validation.error);
       return;
     }
+    if (!createGuard.current.begin()) return;
     setCreating(true);
     try {
       const created = await createDisputeFn({
@@ -177,6 +183,7 @@ export function DisputesPanel({ initialData }: { initialData?: DisputesPanelInit
       setNewFormError(msg);
       toast.error(msg);
     } finally {
+      createGuard.current.end();
       setCreating(false);
     }
   }
@@ -195,7 +202,7 @@ export function DisputesPanel({ initialData }: { initialData?: DisputesPanelInit
 
   async function handleSaveEdit(event: React.FormEvent, row: OrderDisputeRow) {
     event.preventDefault();
-    if (!editing) return;
+    if (!editing || editGuard.current.pending()) return;
     setEditError("");
     const refundAmount = parseOptionalAmount(editing.refundAmount);
     const validation = validateDisputeInput({
@@ -211,6 +218,7 @@ export function DisputesPanel({ initialData }: { initialData?: DisputesPanelInit
       setEditError(validation.error);
       return;
     }
+    if (!editGuard.current.begin()) return;
     setSavingEdit(true);
     try {
       const updated = await updateDisputeFn({
@@ -244,6 +252,7 @@ export function DisputesPanel({ initialData }: { initialData?: DisputesPanelInit
       setEditError(msg);
       toast.error(msg);
     } finally {
+      editGuard.current.end();
       setSavingEdit(false);
     }
   }
