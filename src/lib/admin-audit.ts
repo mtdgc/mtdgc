@@ -23,6 +23,8 @@ export const ADMIN_AUDIT_ACTIONS = [
   "supplier.update",
   "supplier.archive",
   "unit_economics.update",
+  "dispute.create",
+  "dispute.update",
 ] as const;
 
 export type AdminAuditAction = (typeof ADMIN_AUDIT_ACTIONS)[number];
@@ -38,6 +40,7 @@ export const ADMIN_AUDIT_ENTITY_TYPES = [
   "catalog",
   "supplier",
   "unit_economics",
+  "dispute",
 ] as const;
 
 export type AdminAuditEntityType = (typeof ADMIN_AUDIT_ENTITY_TYPES)[number];

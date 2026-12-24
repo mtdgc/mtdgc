@@ -80,6 +80,65 @@ export type Database = {
         }
         Relationships: []
       }
+      order_disputes: {
+        Row: {
+          created_at: string
+          dispute_type: string
+          id: string
+          opened_by_user_id: string | null
+          order_id: string
+          reason: string
+          refund_amount: number | null
+          refund_currency: string | null
+          refund_reference: string | null
+          resolution_note: string | null
+          resolved_at: string | null
+          resolved_by_user_id: string | null
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          dispute_type: string
+          id?: string
+          opened_by_user_id?: string | null
+          order_id: string
+          reason: string
+          refund_amount?: number | null
+          refund_currency?: string | null
+          refund_reference?: string | null
+          resolution_note?: string | null
+          resolved_at?: string | null
+          resolved_by_user_id?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          dispute_type?: string
+          id?: string
+          opened_by_user_id?: string | null
+          order_id?: string
+          reason?: string
+          refund_amount?: number | null
+          refund_currency?: string | null
+          refund_reference?: string | null
+          resolution_note?: string | null
+          resolved_at?: string | null
+          resolved_by_user_id?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "order_disputes_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       order_items: {
         Row: {
           created_at: string

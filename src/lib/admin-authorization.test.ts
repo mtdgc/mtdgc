@@ -162,6 +162,9 @@ const expectedAdminFunctions = [
   "saveSupplier",
   "archiveSupplier",
   "saveVariantUnitEconomics",
+  "listOrderDisputes",
+  "createOrderDispute",
+  "updateOrderDispute",
 ];
 
 describe("MT-0164 server-side administrator authorization contract", () => {

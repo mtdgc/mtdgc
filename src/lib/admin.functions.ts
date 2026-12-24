@@ -26,6 +26,18 @@ import {
   validateSupplierInput,
   validateUnitEconomicsInput,
 } from "@/lib/unit-economics";
+import {
+  DISPUTE_CURRENCIES,
+  DISPUTE_STATUSES,
+  DISPUTE_TYPES,
+  canTransitionDisputeStatus,
+  isMissingDisputesTableError,
+  isResolvedDisputeStatus,
+  validateDisputeInput,
+  type DisputeCurrency,
+  type DisputeStatus,
+  type DisputeType,
+} from "@/lib/order-tracking";
 
 type Ctx = { supabase: SupabaseClient<Database>; userId: string; claims?: Record<string, unknown> };
 
@@ -1006,4 +1018,320 @@ export const saveVariantUnitEconomics = createServerFn({ method: "POST" })
     });
 
     return saved as VariantUnitEconomicsRow;
+  });
+
+export interface OrderDisputeRow {
+  id: string;
+  order_id: string;
+  order_number: string | null;
+  order_status: string | null;
+  order_currency: string | null;
+  order_total_minor: number | null;
+  dispute_type: DisputeType;
+  status: DisputeStatus;
+  reason: string;
+  resolution_note: string | null;
+  refund_reference: string | null;
+  refund_amount: number | null;
+  refund_currency: DisputeCurrency | null;
+  opened_by_user_id: string | null;
+  resolved_by_user_id: string | null;
+  resolved_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface DisputeOrderOption {
+  id: string;
+  order_number: string;
+  status: string;
+  currency: string;
+  total_minor: number;
+  created_at: string;
+}
+
+export const listOrderDisputes = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) =>
+    z
+      .object({
+        status: z.enum(DISPUTE_STATUSES).optional(),
+      })
+      .optional()
+      .parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context as Ctx);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    const { data: orderRows, error: ordersError } = await supabaseAdmin
+      .from("orders")
+      .select("id, order_number, status, currency, total_minor, created_at")
+      .order("created_at", { ascending: false })
+      .limit(200);
+    if (ordersError) {
+      throw new Error("Could not load orders for disputes");
+    }
+    const orders: DisputeOrderOption[] = (orderRows ?? []).map((row) => ({
+      id: row.id,
+      order_number: row.order_number,
+      status: row.status as string,
+      currency: row.currency,
+      total_minor: row.total_minor,
+      created_at: row.created_at,
+    }));
+    const orderById = new Map(orders.map((order) => [order.id, order]));
+
+    let query = supabaseAdmin
+      .from("order_disputes")
+      .select("id, order_id, dispute_type, status, reason, resolution_note, refund_reference, refund_amount, refund_currency, opened_by_user_id, resolved_by_user_id, resolved_at, created_at, updated_at")
+      .order("created_at", { ascending: false })
+      .limit(200);
+    if (data?.status) {
+      query = query.eq("status", data.status);
+    }
+
+    const { data: disputeRows, error: disputeError } = await query;
+    if (disputeError) {
+      if (isMissingDisputesTableError(disputeError)) {
+        return {
+          tableReady: false,
+          disputes: [] as OrderDisputeRow[],
+          orders,
+        };
+      }
+      throw new Error("Could not load order disputes");
+    }
+
+    const disputes: OrderDisputeRow[] = (disputeRows ?? []).map((row) => {
+      const linked = orderById.get(row.order_id);
+      return {
+        id: row.id,
+        order_id: row.order_id,
+        order_number: linked?.order_number ?? null,
+        order_status: linked?.status ?? null,
+        order_currency: linked?.currency ?? null,
+        order_total_minor: linked?.total_minor ?? null,
+        dispute_type: row.dispute_type as DisputeType,
+        status: row.status as DisputeStatus,
+        reason: row.reason,
+        resolution_note: row.resolution_note,
+        refund_reference: row.refund_reference,
+        refund_amount: row.refund_amount !== null ? Number(row.refund_amount) : null,
+        refund_currency: (row.refund_currency as DisputeCurrency | null) ?? null,
+        opened_by_user_id: row.opened_by_user_id,
+        resolved_by_user_id: row.resolved_by_user_id,
+        resolved_at: row.resolved_at,
+        created_at: row.created_at,
+        updated_at: row.updated_at,
+      };
+    });
+
+    return {
+      tableReady: true,
+      disputes,
+      orders,
+    };
+  });
+
+export const createOrderDispute = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) =>
+    z
+      .object({
+        order_id: z.string().uuid(),
+        dispute_type: z.enum(DISPUTE_TYPES),
+        reason: z.string().trim().min(5).max(1000),
+        refund_amount: z.number().min(0).nullable().optional(),
+        refund_currency: z.enum(DISPUTE_CURRENCIES).nullable().optional(),
+        refund_reference: z.string().trim().max(120).nullable().optional(),
+        resolution_note: z.string().trim().max(1000).nullable().optional(),
+      })
+      .parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context as Ctx);
+    const validated = validateDisputeInput({
+      disputeType: data.dispute_type,
+      reason: data.reason,
+      status: "open",
+      resolutionNote: data.resolution_note ?? null,
+      refundReference: data.refund_reference ?? null,
+      refundAmount: data.refund_amount ?? null,
+      refundCurrency: data.refund_currency ?? null,
+    });
+    if (!validated.ok) {
+      throw new Error(validated.error);
+    }
+
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: order, error: orderError } = await supabaseAdmin
+      .from("orders")
+      .select("id, order_number, status, currency, total_minor")
+      .eq("id", data.order_id)
+      .maybeSingle();
+    if (orderError) throw new Error("Could not verify linked order");
+    if (!order) throw new Error("Order not found");
+
+    const now = new Date().toISOString();
+    const { data: saved, error } = await supabaseAdmin
+      .from("order_disputes")
+      .insert({
+        order_id: order.id,
+        dispute_type: validated.value.disputeType,
+        status: "open",
+        reason: validated.value.reason,
+        resolution_note: validated.value.resolutionNote,
+        refund_reference: validated.value.refundReference,
+        refund_amount: validated.value.refundAmount,
+        refund_currency: validated.value.refundCurrency,
+        opened_by_user_id: (context as Ctx).userId,
+        created_at: now,
+        updated_at: now,
+      })
+      .select("id, order_id, dispute_type, status, reason, resolution_note, refund_reference, refund_amount, refund_currency, opened_by_user_id, resolved_by_user_id, resolved_at, created_at, updated_at")
+      .single();
+
+    if (error) {
+      if (isMissingDisputesTableError(error)) {
+        throw new Error("Order disputes table is not yet migrated on this database.");
+      }
+      throw new Error("Could not create order dispute");
+    }
+
+    await recordAdminAuditLog(supabaseAdmin, {
+      actorUserId: (context as Ctx).userId,
+      actorEmail: getAuditActorEmail((context as Ctx).claims),
+      action: "dispute.create",
+      entityType: "dispute",
+      entityId: saved.id,
+      summary: "Opened " + saved.dispute_type + " dispute for order " + order.order_number,
+      metadata: {
+        order_id: order.id,
+        order_number: order.order_number,
+        dispute_type: saved.dispute_type,
+        status: saved.status,
+        refund_amount: saved.refund_amount,
+        refund_currency: saved.refund_currency,
+      },
+    });
+
+    return {
+      ...saved,
+      order_number: order.order_number,
+      order_status: order.status as string,
+      order_currency: order.currency,
+      order_total_minor: order.total_minor,
+      dispute_type: saved.dispute_type as DisputeType,
+      status: saved.status as DisputeStatus,
+      refund_amount: saved.refund_amount !== null ? Number(saved.refund_amount) : null,
+      refund_currency: (saved.refund_currency as DisputeCurrency | null) ?? null,
+    } as OrderDisputeRow;
+  });
+
+export const updateOrderDispute = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) =>
+    z
+      .object({
+        id: z.string().uuid(),
+        status: z.enum(DISPUTE_STATUSES),
+        resolution_note: z.string().trim().max(1000).nullable().optional(),
+        refund_reference: z.string().trim().max(120).nullable().optional(),
+        refund_amount: z.number().min(0).nullable().optional(),
+        refund_currency: z.enum(DISPUTE_CURRENCIES).nullable().optional(),
+      })
+      .parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context as Ctx);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    const { data: existing, error: fetchError } = await supabaseAdmin
+      .from("order_disputes")
+      .select("id, order_id, dispute_type, status, reason, resolution_note, refund_reference, refund_amount, refund_currency, resolved_by_user_id, resolved_at")
+      .eq("id", data.id)
+      .maybeSingle();
+
+    if (fetchError) {
+      if (isMissingDisputesTableError(fetchError)) {
+        throw new Error("Order disputes table is not yet migrated on this database.");
+      }
+      throw new Error("Could not load dispute");
+    }
+    if (!existing) {
+      throw new Error("Dispute not found");
+    }
+
+    if (!canTransitionDisputeStatus(existing.status, data.status)) {
+      throw new Error("Cannot change dispute status from " + existing.status + " to " + data.status + ".");
+    }
+
+    const validated = validateDisputeInput({
+      disputeType: existing.dispute_type,
+      reason: existing.reason,
+      status: data.status,
+      resolutionNote: data.resolution_note !== undefined ? data.resolution_note : existing.resolution_note,
+      refundReference: data.refund_reference !== undefined ? data.refund_reference : existing.refund_reference,
+      refundAmount: data.refund_amount !== undefined ? data.refund_amount : (existing.refund_amount !== null ? Number(existing.refund_amount) : null),
+      refundCurrency: data.refund_currency !== undefined ? data.refund_currency : existing.refund_currency,
+    });
+    if (!validated.ok) {
+      throw new Error(validated.error);
+    }
+
+    const now = new Date().toISOString();
+    const resolved = isResolvedDisputeStatus(validated.value.status);
+    const { data: saved, error: updateError } = await supabaseAdmin
+      .from("order_disputes")
+      .update({
+        status: validated.value.status,
+        resolution_note: validated.value.resolutionNote,
+        refund_reference: validated.value.refundReference,
+        refund_amount: validated.value.refundAmount,
+        refund_currency: validated.value.refundCurrency,
+        resolved_by_user_id: resolved ? (context as Ctx).userId : null,
+        resolved_at: resolved ? (existing.resolved_at ?? now) : null,
+        updated_at: now,
+      })
+      .eq("id", existing.id)
+      .select("id, order_id, dispute_type, status, reason, resolution_note, refund_reference, refund_amount, refund_currency, opened_by_user_id, resolved_by_user_id, resolved_at, created_at, updated_at")
+      .single();
+
+    if (updateError) {
+      if (isMissingDisputesTableError(updateError)) {
+        throw new Error("Order disputes table is not yet migrated on this database.");
+      }
+      throw new Error("Could not update order dispute");
+    }
+
+    await recordAdminAuditLog(supabaseAdmin, {
+      actorUserId: (context as Ctx).userId,
+      actorEmail: getAuditActorEmail((context as Ctx).claims),
+      action: "dispute.update",
+      entityType: "dispute",
+      entityId: saved.id,
+      summary: "Updated dispute " + saved.id + " status from " + existing.status + " to " + saved.status,
+      metadata: {
+        order_id: saved.order_id,
+        previous_status: existing.status,
+        next_status: saved.status,
+        refund_amount: saved.refund_amount,
+        refund_currency: saved.refund_currency,
+        has_refund_reference: Boolean(saved.refund_reference),
+        has_resolution_note: Boolean(saved.resolution_note),
+      },
+    });
+
+    return {
+      ...saved,
+      order_number: null,
+      order_status: null,
+      order_currency: null,
+      order_total_minor: null,
+      dispute_type: saved.dispute_type as DisputeType,
+      status: saved.status as DisputeStatus,
+      refund_amount: saved.refund_amount !== null ? Number(saved.refund_amount) : null,
+      refund_currency: (saved.refund_currency as DisputeCurrency | null) ?? null,
+    } as OrderDisputeRow;
   });

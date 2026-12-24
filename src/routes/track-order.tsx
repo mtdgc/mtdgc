@@ -8,6 +8,7 @@ import { PageHero } from "@/components/sections/page-hero";
 import { PackageSearch } from "lucide-react";
 import { OrderLoading } from "@/components/order-loading";
 import { OrderNextStep } from "@/components/order-next-step";
+import { OrderTimelineReceipt } from "@/components/order-timeline-receipt";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { Button } from "@/components/ui/button";
@@ -197,6 +198,7 @@ function TrackOrderPage() {
               ))}
             </ul>
             {found.items.some((item) => item.isGiftCard) && <p className="mt-2 text-xs text-muted-foreground">{GIFT_CARD_PRICE_DISCLOSURE}</p>}
+            <OrderTimelineReceipt order={{ ...found, customerContact: contact || null }} />
           </section>
         )}
 

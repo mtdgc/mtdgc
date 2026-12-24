@@ -13,6 +13,7 @@ import { getOrderForViewer } from "@/lib/orders.functions";
 import { PaymentProofForm } from "@/components/payment-proof-form";
 import { OrderLoading } from "@/components/order-loading";
 import { OrderNextStep } from "@/components/order-next-step";
+import { OrderTimelineReceipt } from "@/components/order-timeline-receipt";
 import { PayIdInstructions } from "@/components/payid-instructions";
 import { payIdConfig } from "@/lib/payments";
 import { getMarketJourneyMeta, inferOrderMarketJourney, type MarketJourney } from "@/lib/market-journeys";
@@ -46,6 +47,7 @@ type Found = {
   createdAt: string;
   totalMinor: number;
   items: { name: string; variantName: string; isGiftCard: boolean; quantity: number; unitPriceMinor: number; totalMinor: number }[];
+  events?: { status: string; at: string }[];
 };
 
 function OrderPage() {
@@ -124,7 +126,8 @@ function OrderPage() {
             </ul>
             <p className="mt-3 font-display">Total: {formatMoney(order.totalMinor, order.currency)}</p>
             {order.items.some((item) => item.isGiftCard) && <p className="mt-2 text-xs text-muted-foreground">{GIFT_CARD_PRICE_DISCLOSURE}</p>}
-            <Button asChild variant="outline" className="mt-4 min-h-11">
+            <OrderTimelineReceipt order={{ ...order, customerContact: contact || null }} />
+            <Button asChild variant="outline" className="mt-4 min-h-11 print:hidden">
               <Link to="/track-order" search={{ order: order.orderNumber }}>Track this order</Link>
             </Button>
             {order.status === "pending_payment" && (() => {

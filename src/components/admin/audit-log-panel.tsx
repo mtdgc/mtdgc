@@ -22,6 +22,7 @@ const ENTITY_LABELS: Record<AdminAuditEntityType, string> = {
   catalog: "Catalog",
   supplier: "Supplier",
   unit_economics: "Unit economics",
+  dispute: "Dispute",
 };
 
 function formatAuditTimestamp(iso: string): string {

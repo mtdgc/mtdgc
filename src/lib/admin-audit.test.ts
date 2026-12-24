@@ -245,6 +245,7 @@ describe("admin.functions.ts audit coverage & migration contract", () => {
       "getCatalogExport",
       "listAdminAuditLogs",
       "listSuppliersAndEconomics",
+      "listOrderDisputes",
     ]);
 
     const auditedMutations: string[] = [];
@@ -275,7 +276,7 @@ describe("admin.functions.ts audit coverage & migration contract", () => {
       }
     }
 
-    assert.equal(auditedMutations.length, 17, `expected 17 audited admin mutations, found ${auditedMutations.length}`);
+    assert.equal(auditedMutations.length, 19, `expected 19 audited admin mutations, found ${auditedMutations.length}`);
   });
 
   test("SQL migration enforces RLS and append-only grants on admin_audit_logs", () => {
