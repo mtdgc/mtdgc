@@ -5,12 +5,16 @@ export const CUSTOMER_CONTACT_LIMITS = Object.freeze({
 });
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const PHONE_CHAR_PATTERN = /^\+?[\d\s()\-.]+$/;
 
 export type CustomerContactErrors = Partial<Record<"name" | "phone" | "email", string>>;
 
 /** Mirrors the existing server rule: count digits after removing formatting characters. */
 export function hasValidPhoneDigits(value: string): boolean {
   if (!value) return true;
+  // Only phone characters are allowed (digits, spaces, +, brackets, dots, hyphens), matching the
+  // Nepal gift recipient contact check, so letters such as "call 9841234567" are rejected.
+  if (!PHONE_CHAR_PATTERN.test(value.trim())) return false;
   const digits = value.replace(/\D/g, "");
   return digits.length >= 7 && digits.length <= 15;
 }

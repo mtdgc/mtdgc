@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { useRef } from "react";
 import { canonicalLinks } from "@/lib/seo";
 
 import { Breadcrumbs } from "@/components/breadcrumbs";
@@ -12,6 +13,7 @@ import { cartCurrency, lineCurrency } from "@/lib/checkout-region";
 import { MixedCartRecovery } from "@/components/mixed-cart-recovery";
 import { isPayIdEnabled } from "@/lib/payments";
 import { GIFT_CARD_PRICE_DISCLOSURE, isGiftCardCategory } from "@/lib/gift-card-pricing";
+import { cartRemoveFocusTarget, focusAfterCartRemove } from "@/lib/cart-remove-focus";
 
 export const Route = createFileRoute("/cart")({
   head: () => ({
@@ -34,6 +36,14 @@ export const Route = createFileRoute("/cart")({
 function CartPage() {
   const { lines, count, subtotalMinor, setQuantity, remove, updateFields, clear, hydrated } = useCart();
   const hasGiftCard = lines.some((line) => isGiftCardCategory(line.categorySlug));
+  const listRef = useRef<HTMLUListElement>(null);
+  const emptyRef = useRef<HTMLDivElement>(null);
+  // Removing a line unmounts its button; keep keyboard focus on the next line or the empty-cart panel.
+  const removeLine = (sku: string) => {
+    const target = cartRemoveFocusTarget(lines.map((line) => line.sku), sku);
+    remove(sku);
+    focusAfterCartRemove(target, listRef.current, () => emptyRef.current);
+  };
 
   return (
     <div className="min-h-screen bg-background font-body text-foreground antialiased">
@@ -45,7 +55,7 @@ function CartPage() {
         {!hydrated ? (
           <p className="mt-6 text-sm text-muted-foreground">Loading your cart.</p>
         ) : lines.length === 0 ? (
-          <div className="mt-8 rounded-lg border border-border px-4 py-14 text-center">
+          <div ref={emptyRef} tabIndex={-1} className="mt-8 rounded-lg border border-border px-4 py-14 text-center focus:outline-none">
             <p className="font-display font-medium">Your MTDGC cart is empty</p>
             <p className="mt-1 text-sm text-muted-foreground">Browse the catalog to start an order, or check an existing order below.</p>
             <div className="mt-4 flex flex-wrap justify-center gap-2">
@@ -56,7 +66,7 @@ function CartPage() {
           </div>
         ) : (
           <>
-            <ul className="mt-6 divide-y divide-border">
+            <ul ref={listRef} className="mt-6 divide-y divide-border">
               {lines.map((line) => (
                 <li key={line.sku} className="grid gap-3 py-4 sm:grid-cols-[auto_1fr_auto] sm:items-start">
                   {line.image ? (
@@ -93,7 +103,7 @@ function CartPage() {
                     <Button type="button" variant="outline" size="icon" disabled={line.quantity <= 1} aria-label={`Reduce quantity of ${line.productName}`} onClick={() => setQuantity(line.sku, Math.max(1, line.quantity - 1))}>−</Button>
                     <span className="w-6 text-center font-display text-sm" aria-live="polite" aria-label={`Quantity of ${line.productName}: ${line.quantity}`}>{line.quantity}</span>
                     <Button type="button" variant="outline" size="icon" disabled={line.quantity >= MAX_QTY} aria-label={`Increase quantity of ${line.productName}`} onClick={() => setQuantity(line.sku, Math.min(MAX_QTY, line.quantity + 1))}>+</Button>
-                    <Button type="button" variant="ghost" size="sm" aria-label={`Remove ${line.productName} from cart`} onClick={() => remove(line.sku)}>Remove</Button>
+                    <Button type="button" variant="ghost" size="sm" aria-label={`Remove ${line.productName} from cart`} data-cart-remove={line.sku} onClick={() => removeLine(line.sku)}>Remove</Button>
                   </div>
                 </li>
               ))}

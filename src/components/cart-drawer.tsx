@@ -8,6 +8,7 @@ import { formatMoney } from "@/lib/format";
 import { cartCurrency, lineCurrency } from "@/lib/checkout-region";
 import { MixedCartRecovery } from "@/components/mixed-cart-recovery";
 import { GIFT_CARD_PRICE_DISCLOSURE, isGiftCardCategory } from "@/lib/gift-card-pricing";
+import { cartRemoveFocusTarget, focusAfterCartRemove } from "@/lib/cart-remove-focus";
 
 export function CartDrawer() {
   const { lines, count, subtotalMinor, drawerOpen, setDrawerOpen, setQuantity, remove } = useCart();
@@ -20,6 +21,14 @@ function OpenCartDrawer() {
   const { lines, count, subtotalMinor, setDrawerOpen, setQuantity, remove } = useCart();
   const dialogRef = useRef<HTMLElement>(null);
   const returnFocusRef = useRef<HTMLElement | null>(null);
+  // Removing a line unmounts its button; keep focus inside the drawer (next line, or Close cart when empty).
+  const removeLine = (sku: string) => {
+    const target = cartRemoveFocusTarget(lines.map((line) => line.sku), sku);
+    remove(sku);
+    focusAfterCartRemove(target, dialogRef.current, () =>
+      dialogRef.current?.querySelector<HTMLElement>('[aria-label="Close cart"]') ?? dialogRef.current,
+    );
+  };
   useEffect(() => {
     returnFocusRef.current = document.activeElement as HTMLElement | null;
     const dialog = dialogRef.current;
@@ -113,7 +122,8 @@ function OpenCartDrawer() {
                       variant="ghost"
                       size="icon"
                       aria-label={`Remove ${line.productName} from cart`}
-                      onClick={() => remove(line.sku)}
+                      data-cart-remove={line.sku}
+                      onClick={() => removeLine(line.sku)}
                     >
                       <X className="size-4" />
                     </Button>

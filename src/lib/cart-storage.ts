@@ -74,6 +74,12 @@ export function parseStoredCart(raw: string | null): CartLine[] {
       : typeof value["image"] === "string"
         ? value["image"]
         : null;
+    // A stored currency must be one checkout supports. Missing or null means NPR (carts saved before AUD
+    // support); any other value ("USD", "aud", "") is dropped instead of being silently priced as NPR.
+    const rawCurrency = value["currency"];
+    if (rawCurrency !== undefined && rawCurrency !== null && rawCurrency !== "NPR" && rawCurrency !== "AUD") {
+      return [];
+    }
     const region = typeof value["region"] === "string" ? value["region"] : undefined;
     const categorySlug = typeof value["categorySlug"] === "string" ? value["categorySlug"] : undefined;
     const currency = value["currency"] === "AUD" ? "AUD" as const : undefined;
@@ -150,4 +156,39 @@ export function writeStoredCart(getStorage: () => WritableStorage | null | undef
   } catch {
     return false;
   }
+}
+
+/** Minimal shape of a browser StorageEvent used by cart sync. */
+export type CartStorageEventLike = {
+  key: string | null;
+  newValue: string | null;
+  storageArea?: unknown;
+};
+
+/**
+ * Cross-tab cart sync. Returns the cart another tab saved, or null when the event is unrelated
+ * (another storage area such as sessionStorage, or another key) so this tab keeps its current cart.
+ * A cleared storage (key === null) restores an empty cart. Corrupted values restore only valid lines
+ * through parseStoredCart and never throw.
+ */
+export function cartLinesFromStorageEvent(
+  event: CartStorageEventLike,
+  localStorageArea?: unknown,
+): CartLine[] | null {
+  try {
+    if (
+      event.storageArea !== undefined &&
+      event.storageArea !== null &&
+      localStorageArea !== undefined &&
+      localStorageArea !== null &&
+      event.storageArea !== localStorageArea
+    ) {
+      return null;
+    }
+  } catch {
+    // Accessing storageArea can throw in restricted browsers; fall through to the key check.
+  }
+  if (event.key === null) return [];
+  if (event.key !== CART_STORAGE_KEY) return null;
+  return parseStoredCart(event.newValue);
 }

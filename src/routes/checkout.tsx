@@ -9,7 +9,9 @@ import { GIFT_CARD_PRICE_DISCLOSURE, isGiftCardCategory } from "@/lib/gift-card-
 
 import { getGuestAccessToken, loadSupabaseClientIfSession } from "@/integrations/supabase/lazy-client";
 import { getPaymentSettings, placeOrder } from "@/lib/orders.functions";
-import { checkoutErrorMessage } from "@/lib/checkout-error";
+import { CHECKOUT_SLOW_ORDER_MESSAGE, checkoutErrorMessage } from "@/lib/checkout-error";
+import { UI_WRITE_TIMEOUT_MS } from "@/lib/ui-timeout";
+import { restoreCheckoutContact } from "@/lib/checkout-contact-restore";
 import { safeStorageGetJson, safeStorageRemove, safeStorageSet } from "@/lib/safe-storage";
 import { clearEditedCheckoutFieldError, revalidateCheckoutFieldOnBlur } from "@/lib/checkout-field-errors";
 import { reportOrderFlowError } from "@/lib/error-reporting";
@@ -44,7 +46,6 @@ import {
   defaultJourneyForCurrency,
   getMarketJourneyMeta,
   GIFT_RECIPIENT_SAFETY_NOTE,
-  isMarketJourney,
   MARKET_JOURNEY_LIST,
   validateGiftRecipient,
   type MarketJourney,
@@ -186,14 +187,13 @@ function CheckoutPage() {
   }, [pay, payRetrying, payUnavailable]);
 
   useEffect(() => {
-    let saved: { name?: string; phone?: string; email?: string; note?: string; journey?: string; recipientName?: string; recipientContact?: string; giftNote?: string } = {};
-    const storedContact = safeStorageGetJson<unknown>("session", CONTACT_KEY, {});
-    if (storedContact && typeof storedContact === "object" && !Array.isArray(storedContact)) saved = storedContact as typeof saved;
+    // Only string fields are restored; a damaged saved entry is skipped instead of crashing checkout.
+    const saved = restoreCheckoutContact(safeStorageGetJson<unknown>("session", CONTACT_KEY, {}));
     if (saved.name) setName(saved.name);
     if (saved.phone) setPhone(saved.phone);
     if (saved.email) setEmail(saved.email);
     if (saved.note) setNote(saved.note);
-    if (isMarketJourney(saved.journey)) setChosenJourney(saved.journey);
+    if (saved.journey) setChosenJourney(saved.journey);
     if (saved.recipientName) setRecipientName(saved.recipientName);
     if (saved.recipientContact) setRecipientContact(saved.recipientContact);
     if (saved.giftNote) setGiftNote(saved.giftNote);
@@ -316,28 +316,36 @@ function CheckoutPage() {
     setPlaceError(null);
     try {
       const bearer = await getGuestAccessToken();
-      const result = await placeOrderFn({
-        data: {
-          name: name.trim(),
-          phone: phone.trim(),
-          email: email.trim(),
-          note: note.trim(),
-          marketJourney: selectedJourney,
-          recipientName: selectedJourney === "au_to_np_gift" ? recipientName.trim() : undefined,
-          recipientContact: selectedJourney === "au_to_np_gift" ? recipientContact.trim() : undefined,
-          giftNote: selectedJourney === "au_to_np_gift" ? giftNote.trim() : undefined,
-          bearer,
-          detailsConfirmed,
-          lines: lines.map((l) => ({
-            sku: l.sku,
-            quantity: l.quantity,
-            fields: l.fields ?? {},
-            expectedProductName: l.productName,
-            expectedVariantName: l.variantName,
-            expectedPriceMinor: l.priceMinor,
-          })),
-        },
-      });
+      // Bound the visible wait without cancelling the order write: if saving is slow, explain it and keep
+      // the submit lock held until the request settles, so a retry cannot place the same order twice.
+      const slowTimer = window.setTimeout(() => setPlaceError(CHECKOUT_SLOW_ORDER_MESSAGE), UI_WRITE_TIMEOUT_MS);
+      let result: Awaited<ReturnType<typeof placeOrderFn>>;
+      try {
+        result = await placeOrderFn({
+          data: {
+            name: name.trim(),
+            phone: phone.trim(),
+            email: email.trim(),
+            note: note.trim(),
+            marketJourney: selectedJourney,
+            recipientName: selectedJourney === "au_to_np_gift" ? recipientName.trim() : undefined,
+            recipientContact: selectedJourney === "au_to_np_gift" ? recipientContact.trim() : undefined,
+            giftNote: selectedJourney === "au_to_np_gift" ? giftNote.trim() : undefined,
+            bearer,
+            detailsConfirmed,
+            lines: lines.map((l) => ({
+              sku: l.sku,
+              quantity: l.quantity,
+              fields: l.fields ?? {},
+              expectedProductName: l.productName,
+              expectedVariantName: l.variantName,
+              expectedPriceMinor: l.priceMinor,
+            })),
+          },
+        });
+      } finally {
+        window.clearTimeout(slowTimer);
+      }
       if (result.status === "cart_changed") {
         for (const line of result.lines) {
           updateSnapshot(line.sku, {
@@ -724,7 +732,7 @@ function CheckoutPage() {
 
                   <label htmlFor="co-note" className="mt-4 block">
                     <span className="font-display text-xs text-muted-foreground">Anything else we should know (optional)</span>
-                    <textarea id="co-note" aria-describedby="co-note-safety" value={note} rows={3} onChange={(e) => setNote(e.target.value)} className="mt-1 w-full rounded-lg border border-border bg-background/60 p-3 font-display text-[15px] outline-none focus:border-primary focus:ring-2 focus:ring-primary/20" />
+                    <textarea id="co-note" aria-describedby="co-note-safety" value={note} maxLength={500} rows={3} onChange={(e) => setNote(e.target.value)} className="mt-1 w-full rounded-lg border border-border bg-background/60 p-3 font-display text-[15px] outline-none focus:border-primary focus:ring-2 focus:ring-primary/20" />
                     <span id="co-note-safety" className="mt-1 block text-xs text-muted-foreground">{CUSTOMER_CREDENTIAL_WARNING}</span>
                   </label>
                 </Panel>

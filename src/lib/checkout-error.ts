@@ -51,3 +51,11 @@ export function checkoutErrorMessage(raw: string): string {
   if (/^[A-Za-z0-9 ()/'&.-]{2,60}: [^{}[\]<>]{2,180}$/.test(message)) return message;
   return GENERIC;
 }
+
+/**
+ * Shown when placing an order takes longer than the checkout wait. The request is not cancelled, and the
+ * order button stays locked until it finishes, so a retry can never create a second order while the first
+ * is still being saved. All typed details and the cart stay as they are.
+ */
+export const CHECKOUT_SLOW_ORDER_MESSAGE =
+  "Your order is taking longer than usual to save. Please keep this page open: it will update by itself when the order is saved. Do not place the order again, or check Track order first.";

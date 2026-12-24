@@ -12,7 +12,8 @@ import {
 import { keepLinesInCurrency } from "@/lib/mixed-cart";
 import { lineCurrency } from "@/lib/checkout-region";
 import type { PaymentCurrency } from "@/lib/payments";
-import { CART_STORAGE_KEY, parseStoredCart, readStoredCart, writeStoredCart, type CartLine } from "@/lib/cart-storage";
+import { getBrowserStorage } from "@/lib/safe-storage";
+import { cartLinesFromStorageEvent, readStoredCart, writeStoredCart, type CartLine } from "@/lib/cart-storage";
 
 
 export function CartProvider({ children }: { children: ReactNode }) {
@@ -29,8 +30,10 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const sync = (event: StorageEvent) => {
-      if (event.key !== CART_STORAGE_KEY && event.key !== null) return;
-      setLines(parseStoredCart(event.newValue));
+      // getBrowserStorage returns null (never throws) when storage is blocked.
+      const synced = cartLinesFromStorageEvent(event, getBrowserStorage("local"));
+      if (synced === null) return;
+      setLines(synced);
     };
     window.addEventListener("storage", sync);
     return () => window.removeEventListener("storage", sync);
