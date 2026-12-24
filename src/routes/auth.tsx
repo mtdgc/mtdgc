@@ -162,6 +162,8 @@ function AuthPage() {
       if (cleaned) window.history.replaceState(window.history.state, "", cleaned);
     }
 
+    let active = true;
+    let redirectTimer: number | undefined;
     const { data: sub } = supabase.auth.onAuthStateChange((event) => {
       if (event === "PASSWORD_RECOVERY") enterRecovery();
     });
@@ -170,12 +172,18 @@ function AuthPage() {
       // getSession waits for Supabase to finish reading the URL. PASSWORD_RECOVERY, when it applies,
       // is delivered just after that, so a PKCE return gets a short grace period before redirecting.
       supabase.auth.getSession().then(({ data }) => {
-        window.setTimeout(() => {
-          if (data.session && !recoveryRef.current) void navigate({ to: target });
+        // Leaving /auth before the session check finishes must not pull the visitor back later.
+        if (!active) return;
+        redirectTimer = window.setTimeout(() => {
+          if (active && data.session && !recoveryRef.current) void navigate({ to: target });
         }, code ? 150 : 0);
+      }).catch(() => {
+        // A failed session check leaves the sign-in form usable instead of raising an unhandled rejection.
       });
     }
     return () => {
+      active = false;
+      if (redirectTimer !== undefined) window.clearTimeout(redirectTimer);
       sub.subscription.unsubscribe();
       // Forget this callback once the page is left, so a later visit to /auth starts clean.
       // Delayed so React StrictMode's immediate re-run still sees the captured URL.
@@ -267,12 +275,18 @@ function AuthPage() {
     setGoogleBusy(true);
     setError(null);
     writeRecoveryFlag(false);
-    const { error: oauthError } = await supabase.auth.signInWithOAuth({
-      provider: "google",
-      options: { redirectTo: `${window.location.origin}/auth${redirect ? `?redirect=${encodeURIComponent(target)}` : ""}` },
-    });
-    // On success the browser leaves for Google, so the button stays disabled until then.
-    if (oauthError) {
+    try {
+      const { error: oauthError } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: { redirectTo: `${window.location.origin}/auth${redirect ? `?redirect=${encodeURIComponent(target)}` : ""}` },
+      });
+      // On success the browser leaves for Google, so the button stays disabled until then.
+      if (oauthError) {
+        setGoogleBusy(false);
+        setError("Google sign-in did not start. Please try again, or sign in with your email and password.");
+      }
+    } catch {
+      // A thrown failure (network or client error) must not leave the button stuck on "Redirecting to Google".
       setGoogleBusy(false);
       setError("Google sign-in did not start. Please try again, or sign in with your email and password.");
     }

@@ -57,6 +57,9 @@ function WishlistPage() {
   const pendingRemoveFocus = useRef<WishlistFocusTarget | null>(null);
   // Synchronous lock: a rapid double-tap can fire twice before React renders the disabled button.
   const removeGuard = useRef(createSubmissionGuard());
+  // Load sequence: a retry or leaving the page bumps it, so a slow earlier load can never overwrite
+  // the newer result (or set state after the page is gone).
+  const wishlistRequest = useRef(0);
 
   const fetchRows = async () => {
     // Bounded so a hung database shows the Retry notice instead of loading forever.
@@ -70,37 +73,50 @@ function WishlistPage() {
   };
 
   const load = useCallback(async () => {
+    const request = ++wishlistRequest.current;
+    const current = () => request === wishlistRequest.current;
     setError(null);
     setLoadFailed(false);
     setRows(null);
     try {
-      setRows(await fetchRows());
+      const next = await fetchRows();
+      if (current()) setRows(next);
     } catch (failure) {
+      if (!current()) return;
       setError(customerSafeErrorMessage(failure, "wishlist-load"));
       setLoadFailed(true);
     }
   }, []);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    void load();
+    return () => {
+      wishlistRequest.current += 1;
+    };
+  }, [load]);
 
   // Retry keeps the alert and its button mounted, so keyboard focus stays on the button while retrying.
   const retry = async () => {
     if (retrying) return;
+    const request = ++wishlistRequest.current;
+    const current = () => request === wishlistRequest.current;
     setRetrying(true);
     setRetryStatus(RETRYING_STATUS);
     try {
       const next = await fetchRows();
+      if (!current()) return;
       setRows(next);
       setError(null);
       setLoadFailed(false);
       setRetryStatus("");
       focusHeadingAfterRetry.current = true;
     } catch (failure) {
+      if (!current()) return;
       setError(customerSafeErrorMessage(failure, "wishlist-load"));
       setLoadFailed(true);
       setRetryStatus(WISHLIST_RETRY_FAILED_STATUS);
     } finally {
-      setRetrying(false);
+      if (current()) setRetrying(false);
     }
   };
 

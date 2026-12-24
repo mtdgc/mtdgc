@@ -153,7 +153,9 @@ function ProductContent({ data }: { data: { product: CatalogProduct; related: Ca
         for (const r of safeRequirements) if (/email/i.test(r) && !n[r]) n[r] = mail;
         return n;
       });
-    })();
+    })().catch(() => {
+      // Prefill is optional; a failed client load or profile read must not raise an unhandled rejection.
+    });
     return () => { active = false; };
   }, [product.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const [error, setError] = useState<string | null>(null);

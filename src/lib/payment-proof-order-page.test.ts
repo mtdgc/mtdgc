@@ -153,7 +153,7 @@ describe("/order/$orderNumber graceful fallback without leaking configuration", 
 
   test("the client catches lookup failures and shows the support fallback instead of an uncaught error", () => {
     assert.match(orderPage, /res\.status === "unavailable"\) next = "unavailable";/);
-    assert.match(orderPage, /\} catch \{\s*(\/\/[^\n]*\n\s*)*next = "unavailable";\s*\}\s*setState\(next\);/);
+    assert.match(orderPage, /\} catch \{\s*(\/\/[^\n]*\n\s*)*next = "unavailable";\s*\}\s*(?:\/\/[^\n]*\n\s*if \(!current\(\)\) return next;\s*)?setState\(next\);/);
     assert.match(orderPage, /state === "unavailable"/);
     assert.match(orderPage, /Contact support/);
     assert.doesNotMatch(orderPage, /SUPABASE_SERVICE_ROLE_KEY|Missing Supabase/);

@@ -208,6 +208,8 @@ function CheckoutPage() {
       setName((v) => v || profile?.display_name || "");
       setPhone((v) => v || profile?.phone || "");
       setEmail((v) => v || profile?.delivery_email || user.email || "");
+    }).catch(() => {
+      // Prefill is optional; a failed client load or profile read must not raise an unhandled rejection.
     });
   }, []);
 

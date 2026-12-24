@@ -71,11 +71,21 @@ function TrackOrderPage() {
   const contactRef = useRef<HTMLInputElement>(null);
   // Synchronous lock: a rapid double-tap can fire twice before React renders the disabled button.
   const lookupGuard = useRef(createSubmissionGuard());
+  // Lookup sequence. Changing ?order= in the URL bumps it, so a lookup started for the previous order
+  // number cannot show its result (or its error) under the new one.
+  const lookupRequest = useRef(0);
   useEffect(() => {
+    lookupRequest.current += 1;
+    // Release the submit lock held by a lookup for the previous ?order=, so the button never stays stuck.
+    lookupGuard.current.end();
     setOrderNumber(initialOrder ?? "");
     setFound(null);
     setErrors({});
     setFormError(null);
+    setLoading(false);
+    return () => {
+      lookupRequest.current += 1;
+    };
   }, [initialOrder]);
   const lookup = useServerFn(lookupOrder);
 
@@ -118,19 +128,26 @@ function TrackOrderPage() {
     // Show the cleaned order number (no spaces or leading #) so the customer sees what was checked.
     if (!lookupGuard.current.begin()) return;
     if (order !== orderNumber) setOrderNumber(order);
+    const request = lookupRequest.current;
+    // False once ?order= changed (or the page was left) while this lookup was running.
+    const current = () => request === lookupRequest.current;
     setLoading(true);
     try {
       const bearer = await getGuestAccessToken();
       const result = await lookup({ data: { orderNumber: order, contact: who, bearer } });
+      if (!current()) return;
       if (result.status === "found") setFound(result.order);
       else if (result.status === "rate_limited" || result.status === "unavailable") setFormError(result.message);
       else setFormError("We could not find an order with that number and contact. Please confirm both and try again, or contact us through the support page.");
     } catch (caught) {
       reportOrderFlowError("order_lookup", caught);
-      setFormError("We could not check your order right now. Please try again shortly or contact us through the support page.");
+      if (current()) setFormError("We could not check your order right now. Please try again shortly or contact us through the support page.");
     } finally {
-      lookupGuard.current.end();
-      setLoading(false);
+      // A stale lookup must not release the lock or clear "Checking" for a newer lookup.
+      if (current()) {
+        lookupGuard.current.end();
+        setLoading(false);
+      }
     }
   };
   const current = found ? orderStepIndex(found.status) : -1;

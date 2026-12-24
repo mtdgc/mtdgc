@@ -213,8 +213,17 @@ function AccountPage() {
     }
   };
 
+  const [signOutError, setSignOutError] = useState<string | null>(null);
   const signOut = async () => {
-    await supabase.auth.signOut();
+    setSignOutError(null);
+    try {
+      const { error } = await supabase.auth.signOut();
+      if (error) throw error;
+    } catch {
+      // A failed sign-out leaves the session in place, so say so instead of raising an unhandled rejection.
+      setSignOutError("We could not sign you out. Please try again.");
+      return;
+    }
     await navigate({ to: "/" });
   };
 
@@ -226,6 +235,7 @@ function AccountPage() {
           <h1 ref={headingRef} tabIndex={-1} className="font-display text-[26px] font-medium focus:outline-none md:text-4xl">Your account</h1>
           <Button type="button" variant="outline" className="min-h-11" onClick={signOut}>Sign out</Button>
         </div>
+        {signOutError && <p role="alert" className="mt-2 text-sm text-destructive" data-sign-out-error>{signOutError}</p>}
         <p className="mt-2 text-sm text-muted-foreground">{email}</p>
         {loadError && (
           <div className="mt-4 rounded-xl border border-border bg-background/40 p-4 text-sm" data-account-load-error>

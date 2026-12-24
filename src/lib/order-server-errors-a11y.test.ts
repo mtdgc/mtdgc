@@ -174,8 +174,10 @@ describe("/order/$orderNumber live-region and focus management", () => {
     // The unlock submit marks the action as user initiated.
     assert.match(orderPage, /setContactError\(""\);\s*userActed\.current = true;/);
     // The initial load effect never marks a user action.
-    const initial = orderPage.slice(orderPage.indexOf("  useEffect(() => {\n    void load();"), orderPage.indexOf("}, [orderNumber]);"));
-    assert.ok(initial.length > 0);
+    const start = orderPage.indexOf("    const request = ++orderRequest.current;");
+    const end = orderPage.indexOf("}, [orderNumber]);", start);
+    assert.ok(start >= 0 && end > start, "initial load effect found");
+    const initial = orderPage.slice(start, end);
     assert.doesNotMatch(initial, /userActed/);
   });
 

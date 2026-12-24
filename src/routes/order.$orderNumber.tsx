@@ -86,6 +86,11 @@ function OrderPage() {
   // Synchronous lock: a rapid double-tap can fire twice before React renders the disabled button.
   const unlockGuard = useRef(createSubmissionGuard());
   const retryGuard = useRef(createSubmissionGuard());
+  // Request sequence for this order. Moving to another order number (or leaving the page) bumps it, so a
+  // slow earlier response can never replace the order now in the address bar.
+  const orderRequest = useRef(0);
+  // Same idea for the Nepal payment details, so a slow earlier load cannot overwrite a newer Retry.
+  const nepalRequest = useRef(0);
   // Nepal (NPR) QR or bank details, loaded only once a pending NPR order is visible, so a customer who
   // returns to the order page later still sees how to pay instead of being sent to support.
   const loadPaymentSettings = useServerFn(getPaymentSettings);
@@ -93,12 +98,14 @@ function OrderPage() {
   const needsNepalPaymentDetails = state === "found" && order?.status === "pending_payment" && order.currency !== "AUD";
 
   async function refreshNepalPay() {
+    const id = ++nepalRequest.current;
     let result: Awaited<ReturnType<typeof getPaymentSettings>> | { configured: false; unavailable: true };
     try {
       result = await loadPaymentSettings();
     } catch {
       result = { configured: false, unavailable: true };
     }
+    if (id !== nepalRequest.current) return;
     setNepalPay(result);
   }
 
@@ -107,7 +114,9 @@ function OrderPage() {
     // refreshNepalPay only calls stable setters and the server function.
   }, [needsNepalPaymentDetails]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  async function load(withContact?: string): Promise<OrderPageState> {
+  async function load(withContact?: string, request: number = orderRequest.current): Promise<OrderPageState> {
+    // False once the page moved to another order number or unmounted while this request was running.
+    const current = () => request === orderRequest.current;
     let next: OrderPageState;
     try {
       const key = `mtdgc-order-${orderNumber}`;
@@ -119,7 +128,7 @@ function OrderPage() {
       else if (res.status === "unavailable") next = "unavailable";
       else {
         // After a submitted contact that did not unlock the order, explain why the form is still shown.
-        if (withContact) setContactError(ORDER_UNLOCK_NOT_VERIFIED_MESSAGE);
+        if (withContact && current()) setContactError(ORDER_UNLOCK_NOT_VERIFIED_MESSAGE);
         next = "locked";
       }
     } catch {
@@ -127,16 +136,20 @@ function OrderPage() {
       // instead of leaving the page stuck on "Loading your order" or raising an uncaught error.
       next = "unavailable";
     }
+    // A stale response belongs to a previous order number; drop it instead of showing the wrong order.
+    if (!current()) return next;
     setState(next);
     return next;
   }
 
   async function retryUnavailable() {
     if (retrying || !retryGuard.current.begin()) return;
+    const request = orderRequest.current;
     setRetrying(true);
     try {
     setRetryStatus(RETRYING_STATUS);
-    const next = await load(contact || undefined);
+    const next = await load(contact || undefined, request);
+    if (request !== orderRequest.current) return;
     setRetrying(false);
     setRetryStatus(next === "unavailable" ? ORDER_RETRY_FAILED_STATUS : "");
     // A successful retry replaces the fallback, so move focus to the page heading instead of <body>.
@@ -147,17 +160,36 @@ function OrderPage() {
   }
 
   useEffect(() => {
-    void load();
+    const request = ++orderRequest.current;
+    // The same page component is reused when only the order number in the URL changes, so start the new
+    // order from a clean loading state instead of leaving the previous order (or its contact error) on screen.
+    setOrder(null);
+    setState("loading");
+    setContactError("");
+    setRetrying(false);
+    setRetryStatus("");
+    nepalRequest.current += 1;
+    setNepalPay(null);
+    void load(undefined, request);
     void (async () => {
-      // Guests with only an order access token skip Supabase JS; signed-in owners still get their contact prefilled.
-      const supabase = await loadSupabaseClientIfSession();
-      if (!supabase) return;
-      const { data } = await supabase.auth.getUser();
-      if (!data.user) return;
-      const { data: p } = await supabase.from("profiles").select("phone, delivery_email").eq("id", data.user.id).maybeSingle();
-      const pre = p?.phone || p?.delivery_email || data.user.email || "";
-      if (pre) setContact((c) => c || pre);
+      try {
+        // Guests with only an order access token skip Supabase JS; signed-in owners still get their contact prefilled.
+        const supabase = await loadSupabaseClientIfSession();
+        if (!supabase) return;
+        const { data } = await supabase.auth.getUser();
+        if (!data.user) return;
+        const { data: p } = await supabase.from("profiles").select("phone, delivery_email").eq("id", data.user.id).maybeSingle();
+        const pre = p?.phone || p?.delivery_email || data.user.email || "";
+        if (pre && request === orderRequest.current) setContact((c) => c || pre);
+      } catch {
+        // Prefill is optional; a failed profile read must not raise an unhandled rejection.
+      }
     })();
+    return () => {
+      // Leaving the page, or switching order number, makes every response still in flight stale.
+      orderRequest.current += 1;
+      nepalRequest.current += 1;
+    };
   }, [orderNumber]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -301,7 +333,7 @@ function OrderPage() {
                     ) : (
                       <p className="mt-3">PayID is coming soon and is not open yet. Do not pay: contact support with your order number.</p>
                     )}
-                    <PaymentProofForm orderNumber={order.orderNumber} />
+                    <PaymentProofForm key={order.orderNumber} orderNumber={order.orderNumber} />
                   </>
                 );
               }
@@ -322,7 +354,7 @@ function OrderPage() {
                       <p className="mt-2">{MISSING_PAYMENT_DETAILS}</p>
                     )}
                   </div>
-                  <PaymentProofForm orderNumber={order.orderNumber} />
+                  <PaymentProofForm key={order.orderNumber} orderNumber={order.orderNumber} />
                 </>
               );
             })()}

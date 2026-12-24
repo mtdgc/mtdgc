@@ -50,30 +50,43 @@ function OrdersPage() {
   const [retryStatus, setRetryStatus] = useState("");
   const headingRef = useRef<HTMLHeadingElement>(null);
   const focusHeadingAfterRetry = useRef(false);
+  // Load sequence: a newer load, a retry, or leaving the page bumps it, so a slow earlier response
+  // can never overwrite the newer result (or set state after the page is gone).
+  const ordersRequest = useRef(0);
 
   const load = useCallback(() => {
+    const request = ++ordersRequest.current;
+    const current = () => request === ordersRequest.current;
     setError(false);
     setOrders(null);
     fetchOrders()
-      .then(setOrders)
+      .then((rows) => {
+        if (current()) setOrders(rows);
+      })
       .catch((failure: unknown) => {
         // The failure is mapped to fixed copy; its text is never shown.
         customerSafeErrorMessage(failure, "orders-load");
-        setError(true);
+        if (current()) setError(true);
       });
   }, [fetchOrders]);
 
   useEffect(() => {
     load();
+    return () => {
+      ordersRequest.current += 1;
+    };
   }, [load]);
 
   // Retry keeps the alert and its button mounted, so keyboard focus stays on the button while retrying.
   const retry = useCallback(() => {
     if (retrying) return;
+    const request = ++ordersRequest.current;
+    const current = () => request === ordersRequest.current;
     setRetrying(true);
     setRetryStatus(RETRYING_STATUS);
     fetchOrders()
       .then((rows) => {
+        if (!current()) return;
         setOrders(rows);
         setError(false);
         setRetryStatus("");
@@ -81,10 +94,13 @@ function OrdersPage() {
       })
       .catch((failure: unknown) => {
         customerSafeErrorMessage(failure, "orders-load");
+        if (!current()) return;
         setError(true);
         setRetryStatus(ORDERS_RETRY_FAILED_STATUS);
       })
-      .finally(() => setRetrying(false));
+      .finally(() => {
+        if (current()) setRetrying(false);
+      });
   }, [fetchOrders, retrying]);
 
   // After a successful retry the alert is gone, so move focus to the page heading instead of <body>.
