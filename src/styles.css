@@ -236,8 +236,20 @@ main .bg-card, main .bg-panel { background: var(--glass-bg); border-color: var(-
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .reveal, .ticker { animation: none; }
-  * { scroll-behavior: auto !important; }
+  .reveal, .ticker, .notice-fade { animation: none !important; }
+  /* Every animation and transition becomes effectively instant: pulses, spins, sheets, dialogs and hover movement. */
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
+    scroll-behavior: auto !important;
+  }
+  html { scroll-behavior: auto !important; }
+  .future-card:hover, .future-card:focus-within, .category-tile:hover,
+  .future-card:active, .category-tile:active, button:active { transform: none; }
+  [data-scroll-reveal].reveal-pending { transform: none; }
 }
 
 /* Product tile: one green scanline sweep on hover or focus. */
@@ -403,4 +415,57 @@ footer li a {
   .checkout-inline-action:focus-within {
     display: block;
   }
+}
+
+/*
+ * Printing and saving as PDF (order receipts). Site chrome and interactive controls are left out, the dark
+ * theme is swapped for black text on white so the page stays readable when background colours are not
+ * printed, and long receipt text wraps instead of being clipped. Page headings use <header> too (page
+ * heroes), so only the sticky site header and the notice bar above it are hidden, never content headings.
+ */
+@media print {
+  @page { margin: 14mm; }
+  html, body {
+    background: #fff !important;
+    color: #000 !important;
+    padding: 0 !important;
+  }
+  /* Site chrome: sticky site header, the notice bar just before it, footer, mobile bottom navigation,
+     floating support button and pinned bars. */
+  header.sticky, div:has(+ header.sticky), footer, .mobile-bottom-nav, [data-whatsapp-fab], [data-buy-bar], [data-checkout-bar],
+  [data-sonner-toaster], [role="dialog"], a[href="#main-content"] {
+    display: none !important;
+  }
+  /* Interactive controls are not useful on paper. Receipt copy and print buttons are buttons too. */
+  main button, main form, main input, main textarea, main select, main [role="button"] {
+    display: none !important;
+  }
+  body * {
+    color: #000 !important;
+    background-color: transparent !important;
+    background-image: none !important;
+    border-color: #999 !important;
+    box-shadow: none !important;
+    text-shadow: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    animation: none !important;
+    transition: none !important;
+  }
+  main {
+    max-width: none !important;
+    padding: 0 !important;
+    overflow: visible !important;
+  }
+  main pre, main code {
+    white-space: pre-wrap !important;
+    overflow-wrap: anywhere !important;
+    word-break: break-word !important;
+    overflow: visible !important;
+    max-height: none !important;
+  }
+  main a { text-decoration: none !important; }
+  main img, main svg { max-width: 100% !important; }
+  main section, main li, main pre { break-inside: avoid; }
+  .fixed, .sticky { position: static !important; }
 }

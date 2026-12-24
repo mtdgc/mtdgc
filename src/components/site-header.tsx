@@ -35,7 +35,14 @@ function Notices() {
   const [paused, setPaused] = useState(false);
   const [held, setHeld] = useState(false);
   const [reduced, setReduced] = useState(false);
-  useEffect(() => { setReduced(window.matchMedia("(prefers-reduced-motion: reduce)").matches); }, []);
+  useEffect(() => {
+    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+    setReduced(media.matches);
+    // Follow changes made while the page is open (system setting toggled).
+    const onChange = (event: MediaQueryListEvent) => setReduced(event.matches);
+    media.addEventListener("change", onChange);
+    return () => media.removeEventListener("change", onChange);
+  }, []);
   useEffect(() => {
     if (reduced || paused || held) return;
     const timer = window.setInterval(() => setIndex((i) => (i + 1) % NOTICES.length), 5000);

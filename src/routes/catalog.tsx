@@ -16,6 +16,7 @@ import { listCatalog, type CatalogCategory, type CatalogProduct } from "@/lib/ca
 import { isCatalogUnavailable, loadedCatalogData, loadCatalogListSafely } from "@/lib/catalog-route-resilience";
 import { outageHeaders, outageRobotsMeta } from "@/lib/outage-seo";
 import { catalogFacetOptions, compareCatalogProducts, matchesCatalogFacets, searchScore } from "@/lib/catalog-search";
+import { CATALOG_QUERY_MAX, resolveCatalogCategory, validateCatalogSearch, type CatalogSearch } from "@/lib/catalog-query";
 import { SITE_URL } from "@/lib/format";
 import { availabilityCounts, isComingSoon, isPurchasable, isUnavailable } from "@/lib/product-availability";
 import { breadcrumbLd, itemListLd, canonicalLinks } from "@/lib/seo";
@@ -25,15 +26,7 @@ import { honestCategoryDescription, orderableItemList, orderableSummary } from "
 const DEFAULT_AVAILABILITY = "available";
 
 export const Route = createFileRoute("/catalog")({
-  validateSearch: (search: Record<string, unknown>): { q?: string | undefined; category?: string | undefined; sort?: string | undefined; availability?: string | undefined; price?: string | undefined; platform?: string | undefined; region?: string | undefined } => ({
-    q: typeof search["q"] === "string" ? (search["q"] as string) : undefined,
-    category: typeof search["category"] === "string" ? search["category"] as string : undefined,
-    sort: typeof search["sort"] === "string" ? search["sort"] as string : undefined,
-    availability: typeof search["availability"] === "string" ? search["availability"] as string : undefined,
-    price: typeof search["price"] === "string" ? search["price"] as string : undefined,
-    platform: typeof search["platform"] === "string" ? (search["platform"] as string).slice(0, 80) : undefined,
-    region: typeof search["region"] === "string" ? (search["region"] as string).slice(0, 80) : undefined,
-  }),
+  validateSearch: (search: Record<string, unknown>): CatalogSearch => validateCatalogSearch(search),
   loader: () => loadCatalogListSafely(() => listCatalog()),
   head: ({ loaderData }) => ({
     meta: [
@@ -90,18 +83,19 @@ function CatalogContent({ data }: { data: { products: CatalogProduct[]; categori
   const { products, categories } = data;
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
-  const [query, setQuery] = useState((search.q ?? "").slice(0, 100));
-  const [category, setCategory] = useState(search.category ?? "all");
+  const [query, setQuery] = useState(search.q ?? "");
+  const [category, setCategory] = useState(() => resolveCatalogCategory(search.category, categories.map((item) => item.slug)));
   const sort = SORTS.find((item) => item.id === search.sort)?.id ?? "relevance";
   const [availability, setAvailability] = useState(search.availability ?? DEFAULT_AVAILABILITY);
+  const headingRef = useRef<HTMLHeadingElement>(null);
   const [price, setPrice] = useState(search.price ?? "all");
   const [platform, setPlatform] = useState(search.platform ?? "all");
   const [region, setRegion] = useState(search.region ?? "all");
   const [shown, setShown] = useState(PAGE_SIZE);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const filterButtonRef = useRef<HTMLButtonElement>(null);
-  useEffect(() => { setQuery((search.q ?? "").slice(0, 100)); }, [search.q]);
-  useEffect(() => { setCategory(search.category ?? "all"); }, [search.category]);
+  useEffect(() => { setQuery(search.q ?? ""); }, [search.q]);
+  useEffect(() => { setCategory(resolveCatalogCategory(search.category, categories.map((item) => item.slug))); }, [search.category, categories]);
   useEffect(() => { setAvailability(search.availability ?? DEFAULT_AVAILABILITY); setPrice(search.price ?? "all"); }, [search.availability, search.price]);
   useEffect(() => { setPlatform(search.platform ?? "all"); setRegion(search.region ?? "all"); }, [search.platform, search.region]);
   useEffect(() => { setShown(PAGE_SIZE); }, [query, category, sort, availability, price, platform, region]);
@@ -165,6 +159,22 @@ function CatalogContent({ data }: { data: { products: CatalogProduct[]; categori
     setAvailability(DEFAULT_AVAILABILITY);
     setPrice("all");
     syncUrl({ q: "", category: "all", sort: "relevance", platform: "all", region: "all", availability: DEFAULT_AVAILABILITY, price: "all" });
+  };
+
+  // Clearing removes the button that was pressed, so move keyboard focus to the catalog search box
+  // (or the catalog heading if no search box is visible) instead of dropping it on <body>.
+  const focusAfterClear = () => {
+    window.requestAnimationFrame(() => {
+      const inputs = ["header-search-mobile", "header-search-desktop"]
+        .map((id) => document.getElementById(id))
+        .filter((element): element is HTMLElement => element instanceof HTMLElement && element.getClientRects().length > 0);
+      const target = inputs[0] ?? headingRef.current;
+      target?.focus({ preventScroll: true });
+    });
+  };
+  const clearAllAndFocus = () => {
+    clearAll();
+    focusAfterClear();
   };
 
   const showNotOpen = () => setFilter({ availability: "all" });
@@ -267,7 +277,7 @@ function CatalogContent({ data }: { data: { products: CatalogProduct[]; categori
 
           <div className="min-w-0">
             <div className="grid min-w-0 gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
-              <h1 className="min-w-0 font-display text-[22px] font-semibold md:text-3xl">{activeCategory?.name ?? "Catalog"}</h1>
+              <h1 ref={headingRef} tabIndex={-1} className="min-w-0 font-display text-[22px] font-semibold md:text-3xl">{activeCategory?.name ?? "Catalog"}</h1>
               <span role="status" aria-live="polite" aria-atomic="true" className="min-w-0 pb-1 font-mono text-xs text-muted-foreground">
                 {availability === "available"
                   ? `${counts.available} available now`
@@ -296,7 +306,7 @@ function CatalogContent({ data }: { data: { products: CatalogProduct[]; categori
               </Button>
               {sortSelect}
               {query && (
-                <Button type="button" variant="outline" aria-label="Clear search" onClick={() => { setQuery(""); syncUrl({ q: "", category, sort, availability, price }); }} className="h-11 max-w-full gap-1 rounded-full border-primary/40 bg-primary/10 px-3 text-[13px] text-primary">
+                <Button type="button" variant="outline" aria-label="Clear search" onClick={() => { setQuery(""); syncUrl({ q: "", category, sort, availability, price }); focusAfterClear(); }} className="h-11 max-w-full gap-1 rounded-full border-primary/40 bg-primary/10 px-3 text-[13px] text-primary">
                   <span className="truncate">{query}</span><X className="size-3.5 shrink-0" aria-hidden="true" />
                 </Button>
               )}
@@ -329,11 +339,11 @@ function CatalogContent({ data }: { data: { products: CatalogProduct[]; categori
             ) : notOpenCount > 0 ? (
               <EmptyState icon={PackageOpen} title="Nothing here is open for orders yet" text={`${notOpenCount} ${notOpenCount === 1 ? "listing matches but is" : "listings match but are"} not open for orders yet. ${notOpenCount === 1 ? "It is" : "They are"} labelled coming soon or unavailable and cannot be ordered.`} action={<>
                 <Button variant="outline" size="sm" onClick={showNotOpen}>Show {notOpenCount === 1 ? "that listing" : `those ${notOpenCount} listings`}</Button>
-                <div className="mt-3 flex flex-wrap justify-center gap-3 text-sm"><Button type="button" variant="ghost" size="sm" onClick={clearAll}>See what you can order now</Button><Link to="/track-order" className="inline-flex min-h-11 items-center underline">Track an order</Link><Link to="/support" className="inline-flex min-h-11 items-center underline">Contact support</Link></div>
+                <div className="mt-3 flex flex-wrap justify-center gap-3 text-sm"><Button type="button" variant="ghost" size="sm" onClick={clearAllAndFocus}>See what you can order now</Button><Link to="/track-order" className="inline-flex min-h-11 items-center underline">Track an order</Link><Link to="/support" className="inline-flex min-h-11 items-center underline">Contact support</Link></div>
               </>} />
             ) : (
               <EmptyState icon={SearchX} title="No products match that search" text="Try a different word, or clear the filters." action={<>
-                <div className="flex flex-wrap justify-center gap-2"><Button type="button" variant="ghost" size="sm" onClick={clearAll}>Clear filters</Button><Link to="/track-order" className="inline-flex min-h-11 items-center px-2 text-sm underline">Track an order</Link><Link to="/support" className="inline-flex min-h-11 items-center px-2 text-sm underline">Contact support</Link></div>
+                <div className="flex flex-wrap justify-center gap-2"><Button type="button" variant="ghost" size="sm" onClick={clearAllAndFocus}>Clear filters</Button><Link to="/track-order" className="inline-flex min-h-11 items-center px-2 text-sm underline">Track an order</Link><Link to="/support" className="inline-flex min-h-11 items-center px-2 text-sm underline">Contact support</Link></div>
                 <nav aria-label="Browse product categories" className="mt-3 flex flex-wrap justify-center gap-3 text-sm">
                   {categories.map((item) => <Link key={item.id} to="/categories/$slug" params={{ slug: item.slug }} className="inline-flex min-h-11 items-center text-primary underline">{item.name}</Link>)}
                 </nav>

@@ -13,7 +13,7 @@ export function BottomNav() {
     const input = document.getElementById("header-search-mobile") as HTMLInputElement | null;
     if (input) {
       event.preventDefault();
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
       input.focus();
     }
   };

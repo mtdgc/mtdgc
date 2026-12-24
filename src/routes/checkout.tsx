@@ -295,7 +295,7 @@ function CheckoutPage() {
     setErrors(e);
     if (Object.keys(e).length) return focusFirst(e);
     setStep((s) => Math.min(s + 1, 2));
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
     formRef.current?.focus({ preventScroll: true });
   };
 
