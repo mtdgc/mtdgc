@@ -11,7 +11,8 @@
     "lint": "eslint . --rule \"prettier/prettier: off\"",
     "format": "prettier --write .",
     "test": "bun test",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "check:bundles": "node scripts/check-bundle-isolation.mjs"
   },
   "overrides": {
     "rolldown": "1.2.1"

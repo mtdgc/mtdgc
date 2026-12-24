@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { Button } from "@/components/ui/button";
-import { supabase } from "@/integrations/supabase/client";
+import { getGuestAccessToken, loadSupabaseClientIfSession } from "@/integrations/supabase/lazy-client";
 import { formatMoney, orderStatusLabel, whatsappLink, SITE_URL } from "@/lib/format";
 import { GIFT_CARD_PRICE_DISCLOSURE } from "@/lib/gift-card-pricing";
 import { getOrderForViewer } from "@/lib/orders.functions";
@@ -62,8 +62,8 @@ function OrderPage() {
     let accessToken: string | undefined;
     const key = `mtdgc-order-${orderNumber.toUpperCase()}`;
     try { accessToken = localStorage.getItem(key) ?? sessionStorage.getItem(key) ?? undefined; } catch { /* ignore */ }
-    const { data: s } = await supabase.auth.getSession();
-    const res = await fetchOrder({ data: { orderNumber, accessToken, contact: withContact, bearer: s.session?.access_token } });
+    const bearer = await getGuestAccessToken();
+    const res = await fetchOrder({ data: { orderNumber, accessToken, contact: withContact, bearer } });
     if (res.status === "found") { setOrder(res.order); setState("found"); }
     else setState(res.status === "rate_limited" ? "limited" : "locked");
   }
@@ -71,6 +71,9 @@ function OrderPage() {
   useEffect(() => {
     void load();
     void (async () => {
+      // Guests with only an order access token skip Supabase JS; signed-in owners still get their contact prefilled.
+      const supabase = await loadSupabaseClientIfSession();
+      if (!supabase) return;
       const { data } = await supabase.auth.getUser();
       if (!data.user) return;
       const { data: p } = await supabase.from("profiles").select("phone, delivery_email").eq("id", data.user.id).maybeSingle();

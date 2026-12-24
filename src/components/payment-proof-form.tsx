@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 
 import { Button } from "@/components/ui/button";
-import { supabase } from "@/integrations/supabase/client";
+import { getGuestAccessToken } from "@/integrations/supabase/lazy-client";
 import { reportOrderFlowError } from "@/lib/error-reporting";
 import { submitPaymentProof } from "@/lib/orders.functions";
 
@@ -31,13 +31,13 @@ export function PaymentProofForm({ orderNumber, onDone }: { orderNumber: string;
     try {
       const key = `mtdgc-order-${orderNumber.toUpperCase()}`;
       const token = window.localStorage.getItem(key) ?? window.sessionStorage.getItem(key) ?? "";
-      const { data: s } = await supabase.auth.getSession();
+      const bearer = await getGuestAccessToken();
       const fd = new FormData();
       fd.set("orderNumber", orderNumber);
       fd.set("transactionRef", r);
       fd.set("file", file);
       if (token) fd.set("accessToken", token);
-      if (s.session?.access_token) fd.set("bearer", s.session.access_token);
+      if (bearer) fd.set("bearer", bearer);
       const res = await submit({ data: fd });
       if (res.ok) { setDone(true); onDone?.(); } else setError(res.error);
     } catch (caught) {

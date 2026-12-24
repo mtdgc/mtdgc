@@ -7,7 +7,7 @@ import { LifeBuoy, PackageX, RotateCcw, UserX, type LucideIcon } from "lucide-re
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { Button } from "@/components/ui/button";
-import { supabase } from "@/integrations/supabase/client";
+import { loadSupabaseClientIfSession } from "@/integrations/supabase/lazy-client";
 import { SITE_URL, WHATSAPP_DISPLAY, whatsappLink } from "@/lib/format";
 import { CUSTOMER_CREDENTIAL_WARNING } from "@/lib/supplier-safety";
 import { restoreSupportIssueType, SUPPORT_ISSUE_TYPES, type SupportIssueType } from "@/lib/support-issues";
@@ -82,9 +82,10 @@ function SupportPage() {
       return;
     }
     setStatus("sending");
-    const { data } = await supabase.auth.getUser();
-    const user = data.user;
-    if (!user) {
+    // Signed-out visitors have no stored session, so they get the sign-in prompt without downloading Supabase JS.
+    const supabase = await loadSupabaseClientIfSession();
+    const user = supabase ? (await supabase.auth.getUser()).data.user : null;
+    if (!supabase || !user) {
       try { sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ issueType, orderNumber, description })); } catch { /* ignore */ }
       setStatus("signin");
       return;

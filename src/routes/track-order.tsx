@@ -1,4 +1,4 @@
-import { supabase } from "@/integrations/supabase/client";
+import { getGuestAccessToken, loadSupabaseClientIfSession } from "@/integrations/supabase/lazy-client";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useState } from "react";
@@ -67,6 +67,9 @@ function TrackOrderPage() {
   useEffect(() => {
     let active = true;
     void (async () => {
+      // Signed-out visitors skip Supabase JS; signed-in visitors still get their contact prefilled.
+      const supabase = await loadSupabaseClientIfSession();
+      if (!supabase) return;
       const { data } = await supabase.auth.getUser();
       if (!data.user || !active) return;
       const { data: p } = await supabase.from("profiles").select("phone, delivery_email").eq("id", data.user.id).maybeSingle();
@@ -100,8 +103,8 @@ function TrackOrderPage() {
     setError(null);
     setLoading(true);
     try {
-      const { data: sessionData } = await supabase.auth.getSession();
-      const result = await lookup({ data: { orderNumber: order, contact: who, bearer: sessionData.session?.access_token } });
+      const bearer = await getGuestAccessToken();
+      const result = await lookup({ data: { orderNumber: order, contact: who, bearer } });
       if (result.status === "found") setFound(result.order);
       else if (result.status === "rate_limited") setError(result.message);
       else setError("We could not find an order with that number and contact. Please confirm both and try again, or contact us through the support page.");

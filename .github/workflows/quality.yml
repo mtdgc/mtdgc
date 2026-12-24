@@ -48,3 +48,6 @@ jobs:
           SUPABASE_URL: https://ci-placeholder.invalid
           SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder
           SUPABASE_SERVICE_ROLE_KEY: sb_secret_ci_placeholder
+
+      - name: Bundle isolation guard
+        run: bun run check:bundles

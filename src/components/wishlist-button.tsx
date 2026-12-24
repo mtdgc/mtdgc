@@ -1,19 +1,30 @@
 import { Link } from "@tanstack/react-router";
 import { Heart } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import { supabase } from "@/integrations/supabase/client";
+import { loadSupabaseClient, loadSupabaseClientIfSession, type SupabaseBrowserClient } from "@/integrations/supabase/lazy-client";
 
 export function WishlistButton({ productId }: { productId: string }) {
   const [userId, setUserId] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
   const [ready, setReady] = useState(false);
+  const clientRef = useRef<SupabaseBrowserClient | null>(null);
 
   useEffect(() => {
     let active = true;
-    supabase.auth.getUser().then(async ({ data }) => {
+    void (async () => {
+      // Signed-out visitors see "Sign in to save" without downloading Supabase JS.
+      const supabase = await loadSupabaseClientIfSession();
+      if (!active) return;
+      if (!supabase) {
+        setUserId(null);
+        setReady(true);
+        return;
+      }
+      clientRef.current = supabase;
+      const { data } = await supabase.auth.getUser();
       if (!active) return;
       const uid = data.user?.id ?? null;
       setUserId(uid);
@@ -25,6 +36,8 @@ export function WishlistButton({ productId }: { productId: string }) {
           .maybeSingle();
         if (active) setSaved(Boolean(row));
       }
+      if (active) setReady(true);
+    })().catch(() => {
       if (active) setReady(true);
     });
     return () => {
@@ -47,6 +60,8 @@ export function WishlistButton({ productId }: { productId: string }) {
   async function toggle() {
     if (busy || !userId) return;
     setBusy(true);
+    const supabase = clientRef.current ?? (await loadSupabaseClient());
+    clientRef.current = supabase;
     if (saved) {
       const { error } = await supabase.from("wishlist_items").delete().eq("product_id", productId).eq("user_id", userId);
       if (!error) setSaved(false);

@@ -1,4 +1,4 @@
-import { supabase } from "@/integrations/supabase/client";
+import { loadSupabaseClientIfSession } from "@/integrations/supabase/lazy-client";
 import { createFileRoute, Link, notFound, useNavigate } from "@tanstack/react-router";
 import { canonicalLinks } from "@/lib/seo";
 import { Check, Clock, Globe, MessageCircle, ShieldCheck, ShoppingBag, Zap } from "lucide-react";
@@ -163,6 +163,9 @@ function ProductPage() {
     for (const r of safeRequirements) if (saved[r]) initial[r] = saved[r];
     setFields(requiredProductFields(safeRequirements, initial));
     void (async () => {
+      // Signed-out visitors skip Supabase JS; only a stored session (or auth callback) loads it.
+      const supabase = await loadSupabaseClientIfSession();
+      if (!supabase) return;
       const { data } = await supabase.auth.getUser();
       if (!data.user) return;
       const { data: p } = await supabase.from("profiles").select("delivery_email").eq("id", data.user.id).maybeSingle();

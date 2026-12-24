@@ -7,7 +7,7 @@ import { contactKind } from "@/lib/product-help";
 import { validateCheckoutContact } from "@/lib/customer-contact";
 import { GIFT_CARD_PRICE_DISCLOSURE, isGiftCardCategory } from "@/lib/gift-card-pricing";
 
-import { supabase } from "@/integrations/supabase/client";
+import { getGuestAccessToken, loadSupabaseClientIfSession } from "@/integrations/supabase/lazy-client";
 import { getPaymentSettings, placeOrder } from "@/lib/orders.functions";
 import { checkoutErrorMessage } from "@/lib/checkout-error";
 import { reportOrderFlowError } from "@/lib/error-reporting";
@@ -154,7 +154,10 @@ function CheckoutPage() {
     if (saved.recipientContact) setRecipientContact(saved.recipientContact);
     if (saved.giftNote) setGiftNote(saved.giftNote);
     restored.current = true;
-    supabase.auth.getSession().then(async ({ data }) => {
+    // Signed-out shoppers skip Supabase JS; signed-in shoppers still get their details prefilled.
+    void loadSupabaseClientIfSession().then(async (supabase) => {
+      if (!supabase) return;
+      const { data } = await supabase.auth.getSession();
       const user = data.session?.user;
       if (!user) return;
       const { data: profile } = await supabase.from("profiles").select("display_name, phone, delivery_email").eq("id", user.id).maybeSingle();
@@ -267,7 +270,7 @@ function CheckoutPage() {
     setSending(true);
     setPlaceError(null);
     try {
-      const { data: sess } = await supabase.auth.getSession();
+      const bearer = await getGuestAccessToken();
       const result = await placeOrderFn({
         data: {
           name: name.trim(),
@@ -278,7 +281,7 @@ function CheckoutPage() {
           recipientName: selectedJourney === "au_to_np_gift" ? recipientName.trim() : undefined,
           recipientContact: selectedJourney === "au_to_np_gift" ? recipientContact.trim() : undefined,
           giftNote: selectedJourney === "au_to_np_gift" ? giftNote.trim() : undefined,
-          bearer: sess.session?.access_token,
+          bearer,
           detailsConfirmed,
           lines: lines.map((l) => ({
             sku: l.sku,
