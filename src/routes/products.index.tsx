@@ -3,12 +3,14 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { PackageOpen } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
 import { StorefrontError, StorefrontLoading } from "@/components/storefront-state";
+import { StorefrontUnavailable } from "@/components/storefront-unavailable";
 
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { Button } from "@/components/ui/button";
 import { listCatalog } from "@/lib/catalog.functions";
+import { isCatalogUnavailable, loadedCatalogData, loadCatalogListSafely } from "@/lib/catalog-route-resilience";
 import { SITE_URL } from "@/lib/format";
 import { availabilityCounts } from "@/lib/product-availability";
 import { breadcrumbLd, itemListLd, canonicalLinks } from "@/lib/seo";
@@ -16,7 +18,7 @@ import { orderableItemList } from "@/lib/storefront-lists";
 import { OrderableListing } from "@/components/orderable-listing";
 
 export const Route = createFileRoute("/products/")({
-  loader: () => listCatalog(),
+  loader: () => loadCatalogListSafely(() => listCatalog()),
   head: ({ loaderData }) => ({
     meta: [
       { title: "All digital products for Nepal and Australia, prices in NPR | MTDGC" },
@@ -40,7 +42,7 @@ export const Route = createFileRoute("/products/")({
     ],
     links: canonicalLinks(`${SITE_URL}/products`),
     scripts: [
-      itemListLd("MTDGC Products", "/products", "Digital goods sold by MTDGC in NPR.", orderableItemList(loaderData?.products ?? [])),
+      itemListLd("MTDGC Products", "/products", "Digital goods sold by MTDGC in NPR.", orderableItemList(loadedCatalogData(loaderData)?.products ?? [])),
       breadcrumbLd([{ name: "Home", path: "/" }, { name: "Products", path: "/products" }]),
     ],
   }),
@@ -50,7 +52,9 @@ export const Route = createFileRoute("/products/")({
 });
 
 function ProductsIndexPage() {
-  const { products, categories } = Route.useLoaderData();
+  const data = Route.useLoaderData();
+  if (isCatalogUnavailable(data)) return <StorefrontUnavailable />;
+  const { products, categories } = data;
 
   return (
     <div className="min-h-screen bg-background font-body text-foreground antialiased">

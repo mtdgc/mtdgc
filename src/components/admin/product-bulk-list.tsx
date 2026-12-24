@@ -108,7 +108,7 @@ export function ProductBulkList({ products, onEdit, onArchive, onReload }: Props
 
   return (
     <div className="mt-2">
-      <div className="sticky top-0 z-20 -mx-1 flex flex-wrap items-center gap-2 border-b border-border bg-background/95 px-1 py-2 backdrop-blur">
+      <div className="sticky top-32 z-20 -mx-1 flex flex-wrap items-center gap-2 border-b border-border bg-background/95 px-1 py-2 backdrop-blur">
         <label className="flex min-h-11 items-center gap-2 text-sm">
           <input ref={selectAllRef} type="checkbox" className="size-5" checked={allSelected} onChange={toggleAll} aria-label="Select all products" />
           {selected.size ? `${selected.size} of ${products.length} selected` : `Select all (${products.length})`}

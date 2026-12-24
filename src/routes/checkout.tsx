@@ -531,7 +531,7 @@ function CheckoutPage() {
         ) : (
           <div className="mt-5 grid gap-5 md:grid-cols-[minmax(0,1fr)_340px] md:items-start">
             {/* Order summary: collapsible on phones, sticky on desktop */}
-            <aside className="md:sticky md:top-24 md:order-2" aria-label="Order summary">
+            <aside className="md:sticky md:top-32 md:order-2" aria-label="Order summary">
               <details className="group rounded-2xl border border-border bg-card md:hidden">
                 <summary className="flex cursor-pointer list-none items-center justify-between gap-3 p-4">
                   <span className="font-display text-sm font-medium">Order summary <span className="text-muted-foreground">({itemCount} {itemCount === 1 ? "item" : "items"})</span></span>

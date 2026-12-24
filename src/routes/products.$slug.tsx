@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { StorefrontError, StorefrontLoading } from "@/components/storefront-state";
+import { StorefrontUnavailable } from "@/components/storefront-unavailable";
 import { ProductArt } from "@/components/product-art";
 import { ProductRegionNotice } from "@/components/product-region-notice";
 import { TopupWarning } from "@/components/topup-warning";
@@ -16,7 +17,8 @@ import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { Button } from "@/components/ui/button";
 import { WishlistButton } from "@/components/wishlist-button";
-import { getProductBySlug } from "@/lib/catalog.functions";
+import { getProductBySlug, type CatalogProduct, type PublicReview } from "@/lib/catalog.functions";
+import { isCatalogUnavailable, loadedCatalogData, loadCatalogSlugSafely } from "@/lib/catalog-route-resilience";
 import { productListingSeo } from "@/lib/listing-seo";
 import { isSampleListing, PRICE_COMING_SOON, pricesHidden } from "@/lib/price-visibility";
 import { availabilityLabel, isPurchasable, isPurchasableVariant, lowestPurchasableVariant, purchasableVariants, selectProductVariant } from "@/lib/product-availability";
@@ -43,17 +45,21 @@ export const Route = createFileRoute("/products/$slug")({
   validateSearch: (search: Record<string, unknown>): { plan?: string | undefined } => ({
     plan: typeof search['plan'] === "string" ? search['plan'] : undefined,
   }),
-  loader: async ({ params }) => {
+  loader: ({ params }) => loadCatalogSlugSafely(async () => {
     const result = await getProductBySlug({ data: { slug: params.slug } });
     const product = result.product;
     if (!product) throw notFound();
     return { product, related: result.related, explore: result.explore, reviews: result.reviews };
-  },
+  }),
   head: ({ loaderData }) => {
-    if (!loaderData?.product) {
+    const loaded = loadedCatalogData(loaderData);
+    if (isCatalogUnavailable(loaderData)) {
+      return { meta: [{ title: "Product unavailable | MTDGC" }, { name: "robots", content: "noindex" }] };
+    }
+    if (!loaded?.product) {
       return { meta: [{ title: "Product not found | MTDGC" }, { name: "robots", content: "noindex" }] };
     }
-    const product = loaderData.product;
+    const product = loaded.product;
     const { url, title, description } = productListingSeo(product, isPurchasable(product));
     const image = product.image_url ? (product.image_url.startsWith("http") ? product.image_url : `${SITE_URL}${product.image_url}`) : undefined;
     return {
@@ -83,7 +89,7 @@ export const Route = createFileRoute("/products/$slug")({
       scripts: [
         {
           type: "application/ld+json",
-          children: serializeJsonLd(productJsonLd(product, url, loaderData.reviews)),
+          children: serializeJsonLd(productJsonLd(product, url, loaded.reviews)),
         },
         {
           type: "application/ld+json",
@@ -106,7 +112,13 @@ export const Route = createFileRoute("/products/$slug")({
 });
 
 function ProductPage() {
-  const { product, related, explore, reviews } = Route.useLoaderData();
+  const data = Route.useLoaderData();
+  if (isCatalogUnavailable(data)) return <StorefrontUnavailable title="This product could not load" />;
+  return <ProductContent data={data} />;
+}
+
+function ProductContent({ data }: { data: { product: CatalogProduct; related: CatalogProduct[]; explore: CatalogProduct[]; reviews: PublicReview[] } }) {
+  const { product, related, explore, reviews } = data;
   // Related rails only hold orderable products; when none share this category, say so plainly.
   const relatedTitle = related.every((item) => item.category?.slug === product.category?.slug) ? "More like this" : "You can order these now";
   const { add, setDrawerOpen } = useCart();

@@ -1,6 +1,6 @@
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { Gamepad2, Gift, LayoutGrid, Menu, MessageCircle, MonitorCog, Pause, Play, Repeat, Search, ShoppingBag, UserRound, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Wordmark } from "@/components/brand/wordmark";
 import { Button } from "@/components/ui/button";
@@ -100,6 +100,7 @@ function HeaderSearch({ id, className = "" }: { id: string; className?: string }
 export function SiteHeader() {
   const { count, setDrawerOpen } = useCart();
   const [menuOpen, setMenuOpen] = useState(false);
+  const menuTriggerRef = useRef<HTMLButtonElement>(null);
   const guides = useLinkableGuides();
   const wa = whatsappLink(SUPPORT_MESSAGE);
 
@@ -108,7 +109,7 @@ export function SiteHeader() {
       <Notices />
       <header className="sticky top-0 z-30 border-b border-border bg-background/90 backdrop-blur-xl print:hidden">
         <div className="mx-auto flex h-14 max-w-6xl items-center gap-1 px-2 md:h-16 md:gap-4 md:px-4">
-          <Button variant="ghost" size="icon" className="md:hidden" aria-label="Open menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}>
+          <Button ref={menuTriggerRef} variant="ghost" size="icon" className="md:hidden" aria-label="Open menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}>
             <Menu className="size-5" />
           </Button>
           {/* Accessible name comes from the visible wordmark text, plus "home". Below 400px the decorative glyph is hidden so WhatsApp and the cart fit. */}
@@ -188,7 +189,15 @@ export function SiteHeader() {
       </header>
 
       <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
-        <SheetContent side="left" className="w-[86%] max-w-sm overflow-y-auto border-border bg-background p-0 [&>button]:hidden">
+        <SheetContent
+            side="left"
+            className="w-[86%] max-w-sm overflow-y-auto border-border bg-background p-0 [&>button]:hidden"
+            // The menu is opened by a plain button, not a SheetTrigger, so return focus to that button on close (Escape or Close menu).
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              menuTriggerRef.current?.focus();
+            }}
+          >
           <div className="flex h-14 items-center justify-between border-b border-border px-4">
             <SheetTitle asChild><span><Wordmark /></span></SheetTitle>
             <Button variant="ghost" size="icon" aria-label="Close menu" onClick={() => setMenuOpen(false)}><X className="size-5" /></Button>

@@ -100,7 +100,7 @@ describe("Product JSON-LD for products that cannot be ordered", () => {
 describe("product page and sitemap use the shared helpers", () => {
   test("the product route builds JSON-LD and price meta through product-seo", () => {
     const route = read("routes/products.$slug.tsx");
-    assert.match(route, /serializeJsonLd\(productJsonLd\(product, url, loaderData\.reviews\)\)/);
+    assert.match(route, /serializeJsonLd\(productJsonLd\(product, url, loaded.reviews\)\)/);
     assert.match(route, /\.\.\.productPriceMeta\(product\)/);
     assert.equal(route.includes('"@type": "Offer"'), false);
     assert.equal(route.includes("product:price:amount"), false);

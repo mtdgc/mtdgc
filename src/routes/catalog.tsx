@@ -5,13 +5,15 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { EmptyState } from "@/components/empty-state";
 import { StorefrontError, StorefrontLoading } from "@/components/storefront-state";
+import { StorefrontUnavailable } from "@/components/storefront-unavailable";
 import { ProductCard } from "@/components/product-card";
 import { lowestPrice } from "@/lib/product-card";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { Button } from "@/components/ui/button";
-import { listCatalog } from "@/lib/catalog.functions";
+import { listCatalog, type CatalogCategory, type CatalogProduct } from "@/lib/catalog.functions";
+import { isCatalogUnavailable, loadedCatalogData, loadCatalogListSafely } from "@/lib/catalog-route-resilience";
 import { catalogFacetOptions, compareCatalogProducts, matchesCatalogFacets, searchScore } from "@/lib/catalog-search";
 import { SITE_URL } from "@/lib/format";
 import { availabilityCounts, isComingSoon, isPurchasable, isUnavailable } from "@/lib/product-availability";
@@ -31,7 +33,7 @@ export const Route = createFileRoute("/catalog")({
     platform: typeof search["platform"] === "string" ? (search["platform"] as string).slice(0, 80) : undefined,
     region: typeof search["region"] === "string" ? (search["region"] as string).slice(0, 80) : undefined,
   }),
-  loader: () => listCatalog(),
+  loader: () => loadCatalogListSafely(() => listCatalog()),
   head: ({ loaderData }) => ({
     meta: [
       { title: "Catalog | MTDGC, Matrix Digital Goods & Commerce" },
@@ -55,7 +57,7 @@ export const Route = createFileRoute("/catalog")({
     ],
     links: canonicalLinks(`${SITE_URL}/catalog`),
     scripts: [
-      itemListLd("MTDGC Catalog", "/catalog", "Digital goods sold by MTDGC in NPR.", orderableItemList(loaderData?.products ?? [])),
+      itemListLd("MTDGC Catalog", "/catalog", "Digital goods sold by MTDGC in NPR.", orderableItemList(loadedCatalogData(loaderData)?.products ?? [])),
       breadcrumbLd([{ name: "Home", path: "/" }, { name: "Catalog", path: "/catalog" }]),
     ],
   }),
@@ -76,7 +78,13 @@ const SORTS = [
 const PAGE_SIZE = 12;
 
 function CatalogPage() {
-  const { products, categories } = Route.useLoaderData();
+  const data = Route.useLoaderData();
+  if (isCatalogUnavailable(data)) return <StorefrontUnavailable title="The catalog could not load" />;
+  return <CatalogContent data={data} />;
+}
+
+function CatalogContent({ data }: { data: { products: CatalogProduct[]; categories: CatalogCategory[] } }) {
+  const { products, categories } = data;
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const [query, setQuery] = useState((search.q ?? "").slice(0, 100));
@@ -229,7 +237,7 @@ function CatalogPage() {
         <div className="md:grid md:grid-cols-[220px_minmax(0,1fr)] md:gap-8">
           {/* Desktop sidebar */}
           <aside className="hidden md:block">
-            <div className="sticky top-32 space-y-6">
+            <div className="sticky top-32 max-h-[calc(100dvh-9rem)] space-y-6 overflow-y-auto overscroll-contain">
               <nav aria-label="Catalog categories">
                 <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">Categories</p>
                 <ul className="mt-2 space-y-0.5">

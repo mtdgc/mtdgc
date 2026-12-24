@@ -3,19 +3,21 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { PackageOpen } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
 import { StorefrontError, StorefrontLoading } from "@/components/storefront-state";
+import { StorefrontUnavailable } from "@/components/storefront-unavailable";
 
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { Button } from "@/components/ui/button";
 import { listCatalog } from "@/lib/catalog.functions";
+import { isCatalogUnavailable, loadedCatalogData, loadCatalogListSafely } from "@/lib/catalog-route-resilience";
 import { SITE_URL } from "@/lib/format";
 import { availabilityCounts } from "@/lib/product-availability";
 import { breadcrumbLd, itemListLd, canonicalLinks } from "@/lib/seo";
 import { honestCategoryDescription } from "@/lib/storefront-lists";
 
 export const Route = createFileRoute("/categories/")({
-  loader: () => listCatalog(),
+  loader: () => loadCatalogListSafely(() => listCatalog()),
   head: ({ loaderData }) => ({
     meta: [
       { title: "Shop by category | MTDGC, Matrix Digital Goods & Commerce" },
@@ -36,7 +38,7 @@ export const Route = createFileRoute("/categories/")({
     ],
     links: canonicalLinks(`${SITE_URL}/categories`),
     scripts: [
-      itemListLd("MTDGC Categories", "/categories", "Digital goods sold by MTDGC in NPR.", (loaderData?.categories ?? []).map((c) => ({ name: c.name, path: `/categories/${c.slug}` }))),
+      itemListLd("MTDGC Categories", "/categories", "Digital goods sold by MTDGC in NPR.", (loadedCatalogData(loaderData)?.categories ?? []).map((c) => ({ name: c.name, path: `/categories/${c.slug}` }))),
       breadcrumbLd([{ name: "Home", path: "/" }, { name: "Categories", path: "/categories" }]),
     ],
   }),
@@ -46,7 +48,9 @@ export const Route = createFileRoute("/categories/")({
 });
 
 function CategoriesIndexPage() {
-  const { products, categories } = Route.useLoaderData();
+  const data = Route.useLoaderData();
+  if (isCatalogUnavailable(data)) return <StorefrontUnavailable title="Categories could not load" />;
+  const { products, categories } = data;
 
   return (
     <div className="min-h-screen bg-background font-body text-foreground antialiased">
@@ -65,7 +69,7 @@ function CategoriesIndexPage() {
               return (
                 <li key={category.slug} className="rounded-lg border border-border p-4">
                   <h2 className="font-display text-lg font-medium">
-                    <Link to="/categories/$slug" params={{ slug: category.slug }} className="hover:text-primary">
+                    <Link to="/categories/$slug" params={{ slug: category.slug }} className="inline-flex min-h-11 items-center hover:text-primary">
                       {category.name}
                       <span className="ml-2 text-sm text-muted-foreground">({counts.available} available now)</span>
                     </Link>

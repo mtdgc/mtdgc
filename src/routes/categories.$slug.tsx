@@ -4,6 +4,7 @@ import { canonicalLinks, serializeJsonLd } from "@/lib/seo";
 import { PackageOpen } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
 import { StorefrontError, StorefrontLoading } from "@/components/storefront-state";
+import { StorefrontUnavailable } from "@/components/storefront-unavailable";
 
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { ResellerNotice } from "@/components/reseller-notice";
@@ -11,6 +12,7 @@ import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { Button } from "@/components/ui/button";
 import { getCategoryBySlug, listCatalog } from "@/lib/catalog.functions";
+import { isCatalogUnavailable, loadedCatalogData, loadCatalogSlugSafely } from "@/lib/catalog-route-resilience";
 import { SITE_URL } from "@/lib/format";
 import { categoryListingSeo } from "@/lib/listing-seo";
 import { availabilityCounts } from "@/lib/product-availability";
@@ -18,18 +20,22 @@ import { honestCategoryDescription, orderableItemList } from "@/lib/storefront-l
 import { OrderableListing } from "@/components/orderable-listing";
 
 export const Route = createFileRoute("/categories/$slug")({
-  loader: async ({ params }) => {
+  loader: ({ params }) => loadCatalogSlugSafely(async () => {
     const result = await getCategoryBySlug({ data: { slug: params.slug } });
     if (!result.category) throw notFound();
     const catalog = await listCatalog();
     return { ...result, categories: catalog.categories };
-  },
+  }),
   head: ({ loaderData }) => {
-    if (!loaderData?.category) {
+    const loaded = loadedCatalogData(loaderData);
+    if (isCatalogUnavailable(loaderData)) {
+      return { meta: [{ title: "Category unavailable | MTDGC" }, { name: "robots", content: "noindex" }] };
+    }
+    if (!loaded?.category) {
       return { meta: [{ title: "Category not found | MTDGC" }, { name: "robots", content: "noindex" }] };
     }
-    const category = loaderData.category;
-    const { url, title, description } = categoryListingSeo(category, orderableItemList(loaderData.products).length);
+    const category = loaded.category;
+    const { url, title, description } = categoryListingSeo(category, orderableItemList(loaded.products).length);
     const shareSlug = ["game-top-ups", "gift-cards", "subscriptions"].includes(category.slug) ? category.slug : "mtdgc";
     const shareImage = `${SITE_URL}/og/${shareSlug}.png`;
     return {
@@ -71,12 +77,12 @@ export const Route = createFileRoute("/categories/$slug")({
             description,
             url,
             // Only products that can be ordered now are listed as this page's items.
-            ...(orderableItemList(loaderData.products).length
+            ...(orderableItemList(loaded.products).length
               ? {
                   mainEntity: {
                     "@type": "ItemList",
-                    numberOfItems: orderableItemList(loaderData.products).length,
-                    itemListElement: orderableItemList(loaderData.products).map((p, i) => ({
+                    numberOfItems: orderableItemList(loaded.products).length,
+                    itemListElement: orderableItemList(loaded.products).map((p, i) => ({
                       "@type": "ListItem",
                       position: i + 1,
                       name: p.name,
@@ -105,7 +111,9 @@ const CATEGORY_INTROS: Record<string, string> = {
 };
 
 function CategoryPage() {
-  const { category, products, categories } = Route.useLoaderData();
+  const data = Route.useLoaderData();
+  if (isCatalogUnavailable(data)) return <StorefrontUnavailable title="This category could not load" />;
+  const { category, products, categories } = data;
   if (!category) return null;
   const counts = availabilityCounts(products);
 
