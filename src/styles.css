@@ -10,6 +10,19 @@
 @font-face { font-family: "JetBrains Mono"; font-style: normal; font-weight: 500; font-display: swap; src: url("/fonts/jetbrains-mono-latin-500-normal.woff2") format("woff2"); }
 @font-face { font-family: "JetBrains Mono"; font-style: normal; font-weight: 700; font-display: swap; src: url("/fonts/jetbrains-mono-latin-700-normal.woff2") format("woff2"); }
 
+/* Metric-matched stand-in shown while Space Grotesk downloads, so the swap does not shift layout.
+   Arial, Liberation Sans and Arimo share metrics; size-adjust scales them toward Space Grotesk's width. */
+@font-face {
+  font-family: "Space Grotesk Fallback";
+  font-display: swap;
+  src: local("Arial"), local("Liberation Sans"), local("Arimo");
+  font-weight: 100 900;
+  size-adjust: 110%;
+  ascent-override: 90.99%;
+  descent-override: 27%;
+  line-gap-override: 0%;
+}
+
 @custom-variant dark (&:is(.dark *));
 
 /*
@@ -78,8 +91,8 @@
   --color-deal: var(--deal);
   --color-warn: var(--warn);
   --color-matrix: var(--matrix);
-  --font-display: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
-  --font-body: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Space Grotesk", "Space Grotesk Fallback", ui-sans-serif, system-ui, sans-serif;
+  --font-body: "Space Grotesk", "Space Grotesk Fallback", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
@@ -548,3 +561,16 @@ footer li a {
     padding-right: 0 !important;
   }
 }
+
+/* Keep ch-based measure widths stable across the web-font swap: ch follows the active font's 0 width,
+   so pin each to Space Grotesk's 0 width (0.641em at 400, 0.648em at 700). */
+.max-w-\[15ch\] { max-width: 9.72em; }
+@media (width >= 48rem) { .md\:max-w-\[18ch\] { max-width: 11.664em; } }
+.max-w-\[34ch\] { max-width: 21.794em; }
+.max-w-\[40ch\] { max-width: 25.64em; }
+.max-w-\[46ch\] { max-width: 29.486em; }
+.max-w-\[56ch\] { max-width: 35.896em; }
+.max-w-\[60ch\] { max-width: 38.46em; }
+.max-w-\[62ch\] { max-width: 39.742em; }
+.max-w-\[68ch\] { max-width: 43.588em; }
+.max-w-\[70ch\] { max-width: 44.87em; }
