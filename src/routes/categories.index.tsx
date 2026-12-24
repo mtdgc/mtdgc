@@ -11,6 +11,7 @@ import { SiteHeader } from "@/components/site-header";
 import { Button } from "@/components/ui/button";
 import { listCatalog } from "@/lib/catalog.functions";
 import { isCatalogUnavailable, loadedCatalogData, loadCatalogListSafely } from "@/lib/catalog-route-resilience";
+import { outageHeaders, outageRobotsMeta } from "@/lib/outage-seo";
 import { SITE_URL } from "@/lib/format";
 import { availabilityCounts } from "@/lib/product-availability";
 import { breadcrumbLd, itemListLd, canonicalLinks } from "@/lib/seo";
@@ -35,6 +36,7 @@ export const Route = createFileRoute("/categories/")({
       { property: "og:url", content: `${SITE_URL}/categories` },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
+      ...outageRobotsMeta(isCatalogUnavailable(loaderData)),
     ],
     links: canonicalLinks(`${SITE_URL}/categories`),
     scripts: [
@@ -42,6 +44,7 @@ export const Route = createFileRoute("/categories/")({
       breadcrumbLd([{ name: "Home", path: "/" }, { name: "Categories", path: "/categories" }]),
     ],
   }),
+  headers: ({ loaderData }) => outageHeaders(isCatalogUnavailable(loaderData)),
   component: CategoriesIndexPage,
   pendingComponent: StorefrontLoading,
   errorComponent: StorefrontError,

@@ -4,6 +4,7 @@ import { ChevronDown, MessageCircle } from "lucide-react";
 import { useMemo } from "react";
 
 import { BuyerProtection } from "@/components/buyer-protection";
+import { CatalogUnavailableSection } from "@/components/catalog-unavailable-section";
 import { HeroCarousel } from "@/components/home/hero-carousel";
 import { buildSlides } from "@/components/home/hero-slides";
 import { CategoryRail, ProductRail, SectionHeader, SeeAll } from "@/components/home/rails";
@@ -14,6 +15,8 @@ import { SiteHeader } from "@/components/site-header";
 import { Button } from "@/components/ui/button";
 import { BRAND_DESCRIPTION, BRAND_FULL_NAME, BRAND_NAME, BRAND_TAGLINE } from "@/lib/brand";
 import { listCatalog } from "@/lib/catalog.functions";
+import { isCatalogUnavailable, loadedCatalogData, loadCatalogListSafely } from "@/lib/catalog-route-resilience";
+import { outageHeaders, outageRobotsMeta } from "@/lib/outage-seo";
 import type { CatalogCategory, CatalogProduct } from "@/lib/catalog.functions";
 import { SITE_URL, whatsappLink } from "@/lib/format";
 import { LANDINGS } from "@/lib/landings";
@@ -62,6 +65,8 @@ export const Route = createFileRoute("/")({
       { name: "twitter:image", content: `${SITE_URL}/og/mtdgc.png` },
       { name: "twitter:title", content: `${BRAND_NAME} | ${BRAND_FULL_NAME}` },
       { name: "twitter:description", content: BRAND_DESCRIPTION },
+      // A home page rendered without its catalog during an outage stays out of search results.
+      ...outageRobotsMeta(isCatalogUnavailable(loaderData)),
     ],
     links: canonicalLinks(`${SITE_URL}/`),
     scripts: [
@@ -71,7 +76,7 @@ export const Route = createFileRoute("/")({
           "@context": "https://schema.org",
           "@type": "ItemList",
           name: "Featured products from MTDGC",
-          itemListElement: orderableOnly(loaderData?.products ?? [])
+          itemListElement: orderableOnly(loadedCatalogData(loaderData)?.products ?? [])
             .sort(byRank)
             .map((p, i) => ({
               "@type": "ListItem",
@@ -84,13 +89,10 @@ export const Route = createFileRoute("/")({
       faqLd(FAQS.map(([q, a]) => ({ q, a }))),
     ],
   }),
-  loader: async () => {
-    try {
-      return await listCatalog();
-    } catch {
-      return { products: [] as CatalogProduct[], categories: [] as CatalogCategory[] };
-    }
-  },
+  // A database outage or missing configuration returns { unavailable: true } so the static home sections
+  // still render with a safe unavailable catalog notice instead of an empty shop or a 500.
+  loader: () => loadCatalogListSafely(() => listCatalog()),
+  headers: ({ loaderData }) => outageHeaders(isCatalogUnavailable(loaderData)),
   component: Index,
 });
 
@@ -123,13 +125,16 @@ function PromoTile({ title, body, products, category }: { title: string; body: s
 }
 
 function Index() {
-  const initial = Route.useLoaderData();
-  const { data } = useQuery({
+  const loaderData = Route.useLoaderData();
+  const initial = loadedCatalogData(loaderData);
+  const { data, refetch } = useQuery({
     queryKey: ["catalog"],
     queryFn: () => listCatalog(),
-    initialData: initial,
+    ...(initial ? { initialData: initial } : {}),
     staleTime: 60_000,
   });
+  // Unavailable only while neither the server loader nor a later client fetch has catalog data.
+  const catalogUnavailable = isCatalogUnavailable(loaderData) && !data;
 
   const products = useMemo(() => data?.products ?? [], [data]);
   const categories = useMemo(() => data?.categories ?? [], [data]);
@@ -161,13 +166,13 @@ function Index() {
             <h1 className="mt-1.5 font-display text-[22px] font-semibold leading-[1.15] tracking-tight md:text-4xl">{BRAND_TAGLINE.replace(/\.$/, "")}</h1>
             <p className="mt-2 max-w-[40ch] text-sm leading-snug text-foreground/85">{homePriceLine(isPayIdEnabled())}</p>
           </header>
-          <nav aria-label="Popular guides" className="mt-3 flex gap-2 overflow-x-auto pb-1">
+          {!catalogUnavailable && <nav aria-label="Popular guides" className="mt-3 flex gap-2 overflow-x-auto pb-1">
             {guides.map((landing) => (
               <Link key={landing.slug} to="/guides/$slug" params={{ slug: landing.slug }} className="shrink-0 rounded-full border border-border bg-card px-3 py-1.5 font-display text-xs text-foreground/85">
                 {landing.h1}
               </Link>
             ))}
-          </nav>
+          </nav>}
 
           <div className="mt-3 grid gap-3 md:mt-4 md:grid-cols-[2fr_1fr]">
             {slides.length > 0 && <HeroCarousel slides={slides} />}
@@ -177,6 +182,8 @@ function Index() {
             </div>
           </div>
         </div>
+
+        {catalogUnavailable && <CatalogUnavailableSection onRecovered={() => refetch()} />}
 
         {/* Real trust, before the shelves: verified-then-delivered, NPR with an A$ guide, order tracking, WhatsApp help, how you pay. */}
         <TrustBand className="pt-4 md:pt-6" />

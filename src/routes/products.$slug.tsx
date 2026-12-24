@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { WishlistButton } from "@/components/wishlist-button";
 import { getProductBySlug, type CatalogProduct, type PublicReview } from "@/lib/catalog.functions";
 import { isCatalogUnavailable, loadedCatalogData, loadCatalogSlugSafely } from "@/lib/catalog-route-resilience";
+import { outageHeaders, outageRobotsMeta } from "@/lib/outage-seo";
 import { productListingSeo } from "@/lib/listing-seo";
 import { isSampleListing, PRICE_COMING_SOON, pricesHidden } from "@/lib/price-visibility";
 import { availabilityLabel, isPurchasable, isPurchasableVariant, lowestPurchasableVariant, purchasableVariants, selectProductVariant } from "@/lib/product-availability";
@@ -54,7 +55,7 @@ export const Route = createFileRoute("/products/$slug")({
   head: ({ loaderData }) => {
     const loaded = loadedCatalogData(loaderData);
     if (isCatalogUnavailable(loaderData)) {
-      return { meta: [{ title: "Product unavailable | MTDGC" }, { name: "robots", content: "noindex" }] };
+      return { meta: [{ title: "Product unavailable | MTDGC" }, ...outageRobotsMeta(true)] };
     }
     if (!loaded?.product) {
       return { meta: [{ title: "Product not found | MTDGC" }, { name: "robots", content: "noindex" }] };
@@ -106,6 +107,7 @@ export const Route = createFileRoute("/products/$slug")({
       ],
     };
   },
+  headers: ({ loaderData }) => outageHeaders(isCatalogUnavailable(loaderData)),
   component: ProductPage,
   pendingComponent: StorefrontLoading,
   errorComponent: StorefrontError,

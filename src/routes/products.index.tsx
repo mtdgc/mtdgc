@@ -11,6 +11,7 @@ import { SiteHeader } from "@/components/site-header";
 import { Button } from "@/components/ui/button";
 import { listCatalog } from "@/lib/catalog.functions";
 import { isCatalogUnavailable, loadedCatalogData, loadCatalogListSafely } from "@/lib/catalog-route-resilience";
+import { outageHeaders, outageRobotsMeta } from "@/lib/outage-seo";
 import { SITE_URL } from "@/lib/format";
 import { availabilityCounts } from "@/lib/product-availability";
 import { breadcrumbLd, itemListLd, canonicalLinks } from "@/lib/seo";
@@ -38,6 +39,7 @@ export const Route = createFileRoute("/products/")({
       { name: "twitter:card", content: "summary_large_image" },
       { property: "og:image", content: `${SITE_URL}/og/mtdgc.png` },
       { property: "og:image:alt", content: "MTDGC, the digital marketplace for Nepal and Australia" },
+      ...outageRobotsMeta(isCatalogUnavailable(loaderData)),
       { name: "twitter:image", content: `${SITE_URL}/og/mtdgc.png` },
     ],
     links: canonicalLinks(`${SITE_URL}/products`),
@@ -46,6 +48,7 @@ export const Route = createFileRoute("/products/")({
       breadcrumbLd([{ name: "Home", path: "/" }, { name: "Products", path: "/products" }]),
     ],
   }),
+  headers: ({ loaderData }) => outageHeaders(isCatalogUnavailable(loaderData)),
   component: ProductsIndexPage,
   pendingComponent: StorefrontLoading,
   errorComponent: StorefrontError,

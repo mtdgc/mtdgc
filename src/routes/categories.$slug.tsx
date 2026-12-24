@@ -13,6 +13,7 @@ import { SiteHeader } from "@/components/site-header";
 import { Button } from "@/components/ui/button";
 import { getCategoryBySlug, listCatalog } from "@/lib/catalog.functions";
 import { isCatalogUnavailable, loadedCatalogData, loadCatalogSlugSafely } from "@/lib/catalog-route-resilience";
+import { outageHeaders, outageRobotsMeta } from "@/lib/outage-seo";
 import { SITE_URL } from "@/lib/format";
 import { categoryListingSeo } from "@/lib/listing-seo";
 import { availabilityCounts } from "@/lib/product-availability";
@@ -29,7 +30,7 @@ export const Route = createFileRoute("/categories/$slug")({
   head: ({ loaderData }) => {
     const loaded = loadedCatalogData(loaderData);
     if (isCatalogUnavailable(loaderData)) {
-      return { meta: [{ title: "Category unavailable | MTDGC" }, { name: "robots", content: "noindex" }] };
+      return { meta: [{ title: "Category unavailable | MTDGC" }, ...outageRobotsMeta(true)] };
     }
     if (!loaded?.category) {
       return { meta: [{ title: "Category not found | MTDGC" }, { name: "robots", content: "noindex" }] };
@@ -96,6 +97,7 @@ export const Route = createFileRoute("/categories/$slug")({
       ],
     };
   },
+  headers: ({ loaderData }) => outageHeaders(isCatalogUnavailable(loaderData)),
   component: CategoryPage,
   pendingComponent: StorefrontLoading,
   errorComponent: StorefrontError,
