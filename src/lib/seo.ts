@@ -3,8 +3,21 @@ import { SITE_URL } from "@/lib/format";
 
 const abs = (path: string) => (path.startsWith("http") ? path : `${SITE_URL}${path}`);
 
+/**
+ * Serialize JSON-LD for an inline script. Escapes "<", ">", "&" and the line separators so
+ * catalog text can never close the script element or break parsing, while staying valid JSON.
+ */
+export function serializeJsonLd(data: unknown): string {
+  return JSON.stringify(data)
+    .replace(/</g, "\\u003c")
+    .replace(/>/g, "\\u003e")
+    .replace(/&/g, "\\u0026")
+    .replace(/\u2028/g, "\\u2028")
+    .replace(/\u2029/g, "\\u2029");
+}
+
 export function ldScript(data: Record<string, unknown>) {
-  return { type: "application/ld+json", children: JSON.stringify({ "@context": "https://schema.org", ...data }) };
+  return { type: "application/ld+json", children: serializeJsonLd({ "@context": "https://schema.org", ...data }) };
 }
 
 export function breadcrumbLd(items: { name: string; path: string }[]) {

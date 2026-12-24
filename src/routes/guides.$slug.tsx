@@ -12,7 +12,7 @@ import type { CatalogProduct } from "@/lib/catalog.functions";
 import { SITE_URL } from "@/lib/format";
 import { getLanding, landingForPayId, LANDINGS, landingPath, type Landing } from "@/lib/landings";
 import { isPayIdEnabled } from "@/lib/payments";
-import { breadcrumbLd, faqLd, pageLd, canonicalLinks } from "@/lib/seo";
+import { breadcrumbLd, faqLd, pageLd, canonicalLinks, serializeJsonLd } from "@/lib/seo";
 import { orderableFirst, orderableOnly } from "@/lib/storefront-lists";
 
 function matchingProducts(landing: Landing, products: CatalogProduct[]) {
@@ -81,7 +81,7 @@ export const Route = createFileRoute("/guides/$slug")({
         ...(orderableOnly(products).length
           ? [{
               type: "application/ld+json",
-              children: JSON.stringify({
+              children: serializeJsonLd({
                 "@context": "https://schema.org",
                 "@type": "ItemList",
                 name: landing.h1,

@@ -743,6 +743,10 @@ export const listAdminAuditLogs = createServerFn({ method: "POST" })
     if (data.action) query = query.eq("action", data.action);
     if (data.query) {
       const term = sanitizeAuditSearchTerm(data.query);
+      if (!term) {
+        // Punctuation-only search: nothing is searchable, so return no rows rather than every row.
+        return { entries: [] as AdminAuditLogRow[], total: 0, tableReady: true };
+      }
       if (term) {
         query = query.or(
           `summary.ilike.%${term}%,actor_email.ilike.%${term}%,action.ilike.%${term}%,entity_id.ilike.%${term}%`,

@@ -9,19 +9,23 @@ import { SiteHeader } from "@/components/site-header";
 import { Button } from "@/components/ui/button";
 import { BRAND_DESCRIPTION, BRAND_FULL_NAME, BRAND_NAME, BRAND_TAGLINE, organizationJson } from "@/lib/brand";
 import { SITE_URL, WHATSAPP_DISPLAY, whatsappLink } from "@/lib/format";
-import { breadcrumbLd, ldScript, pageLd, canonicalLinks } from "@/lib/seo";
+import { breadcrumbLd, pageLd, canonicalLinks } from "@/lib/seo";
 import { isPayIdEnabled } from "@/lib/payments";
 import { GIFT_NOT_REMITTANCE, marketJourneyCopy, marketPricingLine } from "@/lib/trust-copy";
+
+/** About-page description, distinct from the home page description. Uses only facts stated on the page. */
+const ABOUT_DESCRIPTION =
+  "About MTDGC, Matrix Digital Goods & Commerce: an independent reseller of game top-ups and gift cards for customers in Nepal and Australia, with NPR checkout, payment verification before delivery, and support on WhatsApp.";
 
 export const Route = createFileRoute("/about")({
   head: () => ({
     meta: [
       { title: `About ${BRAND_NAME} | ${BRAND_FULL_NAME}` },
-      { name: "description", content: BRAND_DESCRIPTION },
+      { name: "description", content: ABOUT_DESCRIPTION },
       { property: "og:title", content: `About ${BRAND_NAME} | ${BRAND_FULL_NAME}` },
-      { property: "og:description", content: BRAND_DESCRIPTION },
+      { property: "og:description", content: ABOUT_DESCRIPTION },
       { name: "twitter:title", content: `About ${BRAND_NAME} | ${BRAND_FULL_NAME}` },
-      { name: "twitter:description", content: BRAND_DESCRIPTION },
+      { name: "twitter:description", content: ABOUT_DESCRIPTION },
       { property: "og:url", content: `${SITE_URL}/about` },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -31,9 +35,8 @@ export const Route = createFileRoute("/about")({
     ],
     links: canonicalLinks(`${SITE_URL}/about`),
     scripts: [
-      pageLd("AboutPage", `About ${BRAND_NAME}`, "/about", BRAND_DESCRIPTION, { mainEntity: organizationJson() }),
+      pageLd("AboutPage", `About ${BRAND_NAME}`, "/about", ABOUT_DESCRIPTION, { mainEntity: organizationJson() }),
       breadcrumbLd([{ name: "Home", path: "/" }, { name: "About", path: "/about" }]),
-      ldScript(organizationJson()),
     ],
   }),
   component: AboutPage,

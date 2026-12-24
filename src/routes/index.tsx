@@ -18,7 +18,7 @@ import type { CatalogCategory, CatalogProduct } from "@/lib/catalog.functions";
 import { SITE_URL, whatsappLink } from "@/lib/format";
 import { LANDINGS } from "@/lib/landings";
 import { bestDeal } from "@/lib/pricing";
-import { canonicalLinks, faqLd } from "@/lib/seo";
+import { canonicalLinks, faqLd, serializeJsonLd } from "@/lib/seo";
 import { DELIVERY_RESULT, DELIVERY_TIMING, PAYMENT_STEPS } from "@/lib/customer-copy";
 import { availabilityTier, categoriesByOrderable, guidesWithOrderable, orderableOnly } from "@/lib/storefront-lists";
 import { isPayIdEnabled } from "@/lib/payments";
@@ -67,7 +67,7 @@ export const Route = createFileRoute("/")({
     scripts: [
       {
         type: "application/ld+json",
-        children: JSON.stringify({
+        children: serializeJsonLd({
           "@context": "https://schema.org",
           "@type": "ItemList",
           name: "Featured products from MTDGC",

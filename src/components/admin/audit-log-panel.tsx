@@ -11,6 +11,7 @@ import {
   AUDIT_LOG_QUERY_MAX,
   canLoadMoreAuditLogs,
   clampAuditLogOffset,
+  isPunctuationOnlyAuditSearch,
   mergeAuditLogPages,
   prepareAuditLogQuery,
 } from "@/lib/admin-list-filters";
@@ -133,6 +134,7 @@ export function AuditLogPanel() {
   };
 
   const hasFilters = Boolean(entityType || appliedQuery);
+  const punctuationOnlySearch = isPunctuationOnlyAuditSearch(appliedQuery);
   const canLoadMore = tableReady && canLoadMoreAuditLogs(entries.length, total);
 
   return (
@@ -213,6 +215,13 @@ export function AuditLogPanel() {
           )}
         </div>
       </form>
+
+      {punctuationOnlySearch && (
+        <p role="status" className="mt-4 text-sm text-muted-foreground">
+          This search only contains punctuation that audit search ignores, so it matches no entries.
+          Try a word, email, action, or ID.
+        </p>
+      )}
 
       {error && (
         <p role="alert" className="mt-4 text-sm text-destructive">

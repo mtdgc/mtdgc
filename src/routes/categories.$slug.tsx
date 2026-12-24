@@ -1,5 +1,5 @@
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
-import { canonicalLinks } from "@/lib/seo";
+import { canonicalLinks, serializeJsonLd } from "@/lib/seo";
 
 import { PackageOpen } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
@@ -52,11 +52,11 @@ export const Route = createFileRoute("/categories/$slug")({
       scripts: [
         {
           type: "application/ld+json",
-          children: JSON.stringify({
+          children: serializeJsonLd({
             "@context": "https://schema.org",
             "@type": "BreadcrumbList",
             itemListElement: [
-              { "@type": "ListItem", position: 1, name: "Home", item: SITE_URL },
+              { "@type": "ListItem", position: 1, name: "Home", item: `${SITE_URL}/` },
               { "@type": "ListItem", position: 2, name: "Catalog", item: `${SITE_URL}/catalog` },
               { "@type": "ListItem", position: 3, name: category.name, item: url },
             ],
@@ -64,7 +64,7 @@ export const Route = createFileRoute("/categories/$slug")({
         },
         {
           type: "application/ld+json",
-          children: JSON.stringify({
+          children: serializeJsonLd({
             "@context": "https://schema.org",
             "@type": "CollectionPage",
             name: category.name,

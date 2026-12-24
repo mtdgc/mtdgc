@@ -7,7 +7,7 @@ import { HelpCircle } from "lucide-react";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { SITE_URL } from "@/lib/format";
-import { breadcrumbLd, pageLd, canonicalLinks } from "@/lib/seo";
+import { breadcrumbLd, pageLd, canonicalLinks, serializeJsonLd } from "@/lib/seo";
 import { AUD_PAYMENT_NOTE, DELIVERY_RESULT, DELIVERY_TIMING, PAYMENT_STEPS } from "@/lib/customer-copy";
 import { isPayIdEnabled } from "@/lib/payments";
 import { GIFT_NOT_REMITTANCE, marketJourneyCopy, ORDER_RECEIPT_SUMMARY, ORDER_TRACKING_TIMELINE } from "@/lib/trust-copy";
@@ -88,7 +88,7 @@ export const Route = createFileRoute("/faq")({
       breadcrumbLd([{ name: "Home", path: "/" }, { name: "FAQ", path: "/faq" }]),
       {
         type: "application/ld+json",
-        children: JSON.stringify({
+        children: serializeJsonLd({
           "@context": "https://schema.org",
           "@type": "FAQPage",
           mainEntity: FAQS.map(([question, answer]) => ({

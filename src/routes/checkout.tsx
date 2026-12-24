@@ -10,7 +10,7 @@ import { GIFT_CARD_PRICE_DISCLOSURE, isGiftCardCategory } from "@/lib/gift-card-
 import { getGuestAccessToken, loadSupabaseClientIfSession } from "@/integrations/supabase/lazy-client";
 import { getPaymentSettings, placeOrder } from "@/lib/orders.functions";
 import { checkoutErrorMessage } from "@/lib/checkout-error";
-import { clearEditedCheckoutFieldError } from "@/lib/checkout-field-errors";
+import { clearEditedCheckoutFieldError, revalidateCheckoutFieldOnBlur } from "@/lib/checkout-field-errors";
 import { reportOrderFlowError } from "@/lib/error-reporting";
 import { PaymentProofForm } from "@/components/payment-proof-form";
 import { TopupWarning } from "@/components/topup-warning";
@@ -138,6 +138,8 @@ function CheckoutPage() {
   const formRef = useRef<HTMLDivElement>(null);
   const restored = useRef(false);
   const submissionGuard = useRef(createSubmissionGuard());
+  // Fields that failed Continue/Submit (or a blur check) at least once; only these get gentle blur re-validation.
+  const failedOnce = useRef(new Set<string>());
   const placeOrderFn = useServerFn(placeOrder);
   const loadPay = useServerFn(getPaymentSettings);
   const [pay, setPay] = useState<Awaited<ReturnType<typeof getPaymentSettings>> | null>(null);
@@ -252,6 +254,7 @@ function CheckoutPage() {
     }
     setPlaceError(null);
     const e = step === 0 ? { ...validateContact(), ...validateGift(), ...validateDelivery() } : {};
+    for (const id of Object.keys(e)) failedOnce.current.add(id);
     setErrors(e);
     if (Object.keys(e).length) return focusFirst(e);
     setStep((s) => Math.min(s + 1, 2));
@@ -263,6 +266,7 @@ function CheckoutPage() {
     if (sending || submissionGuard.current.pending()) return;
     const e = { ...validateContact(), ...validateGift(), ...validateDelivery() };
     if (Object.keys(e).length) {
+      for (const id of Object.keys(e)) failedOnce.current.add(id);
       setErrors(e);
       setStep(0);
       return focusFirst(e);
@@ -340,6 +344,21 @@ function CheckoutPage() {
   // Editing a field clears that field's inline error right away; Continue and Submit still validate every field.
   const clearFieldError = (id: string, contact?: { phone: string; email: string }) =>
     setErrors((prev) => clearEditedCheckoutFieldError(prev, id, contact));
+
+  // Gentle blur re-check: only fields that already failed once, or a non-empty malformed email/mobile.
+  const revalidateOnBlur = (id: string, value: string, contact?: { phone: string; email: string }) => {
+    const detailKey = lines.flatMap((line) => Object.keys(line.fields ?? {}).map((key) => [fieldId(line.sku, key), key, line.fields?.[key] ?? ""] as const)).find(([fid]) => fid === id);
+    const currentErrors: Errors = detailKey
+      ? (() => { const error = validateProductIdentifier(detailKey[1], value); return error ? { [id]: error } : {}; })()
+      : id.startsWith("co-recipient-") || id === "co-gift-note"
+        ? validateGift()
+        : validateContact();
+    setErrors((prev) => {
+      const next = revalidateCheckoutFieldOnBlur(prev, id, { value, currentErrors, failedOnce: failedOnce.current, contact });
+      if (next[id]) failedOnce.current.add(id);
+      return next;
+    });
+  };
 
   const err = (id: string) =>
     errors[id] ? <span id={`${id}-error`} className="mt-1 block text-xs text-destructive">{errors[id]}</span> : null;
@@ -534,7 +553,7 @@ function CheckoutPage() {
                     <div>
                       <label htmlFor="co-name" className="block">
                         <span className="font-display text-xs text-muted-foreground">Full name</span>
-                        <input {...aria("co-name")} value={name} maxLength={80} autoComplete="name" onChange={(e) => { setName(e.target.value); clearFieldError("co-name"); }} />
+                        <input {...aria("co-name")} value={name} maxLength={80} autoComplete="name" onChange={(e) => { setName(e.target.value); clearFieldError("co-name"); }} onBlur={(e) => revalidateOnBlur("co-name", e.target.value)} />
                       </label>
                       {err("co-name")}
                     </div>
@@ -542,14 +561,14 @@ function CheckoutPage() {
                       <div>
                         <label htmlFor="co-phone" className="block">
                           <span className="font-display text-xs text-muted-foreground">Mobile number</span>
-                          <input {...aria("co-phone")} value={phone} maxLength={24} autoComplete="tel" inputMode="tel" placeholder="98XXXXXXXX" onChange={(e) => { setPhone(e.target.value); clearFieldError("co-phone", { phone: e.target.value, email }); }} />
+                          <input {...aria("co-phone")} value={phone} maxLength={24} autoComplete="tel" inputMode="tel" placeholder="98XXXXXXXX" onChange={(e) => { setPhone(e.target.value); clearFieldError("co-phone", { phone: e.target.value, email }); }} onBlur={(e) => revalidateOnBlur("co-phone", e.target.value, { phone: e.target.value, email })} />
                         </label>
                         {err("co-phone")}
                       </div>
                       <div>
                         <label htmlFor="co-email" className="block">
                           <span className="font-display text-xs text-muted-foreground">Email</span>
-                          <input {...aria("co-email")} value={email} type="email" maxLength={120} autoComplete="email" placeholder="you@example.com" onChange={(e) => { setEmail(e.target.value); clearFieldError("co-email", { phone, email: e.target.value }); }} />
+                          <input {...aria("co-email")} value={email} type="email" maxLength={120} autoComplete="email" placeholder="you@example.com" onChange={(e) => { setEmail(e.target.value); clearFieldError("co-email", { phone, email: e.target.value }); }} onBlur={(e) => revalidateOnBlur("co-email", e.target.value, { phone, email: e.target.value })} />
                         </label>
                         {err("co-email")}
                       </div>
@@ -570,6 +589,7 @@ function CheckoutPage() {
                               maxLength={80}
                               placeholder="e.g. Sita Sharma"
                               onChange={(e) => { setRecipientName(e.target.value); clearFieldError("co-recipient-name"); }}
+                              onBlur={(e) => revalidateOnBlur("co-recipient-name", e.target.value)}
                             />
                           </label>
                           {err("co-recipient-name")}
@@ -583,6 +603,7 @@ function CheckoutPage() {
                               maxLength={120}
                               placeholder="+977 98XXXXXXXX or email"
                               onChange={(e) => { setRecipientContact(e.target.value); clearFieldError("co-recipient-contact"); }}
+                              onBlur={(e) => revalidateOnBlur("co-recipient-contact", e.target.value)}
                             />
                           </label>
                           {err("co-recipient-contact")}
@@ -603,6 +624,7 @@ function CheckoutPage() {
                             rows={2}
                             placeholder="Add a short message for the recipient in Nepal"
                             onChange={(e) => { setGiftNote(e.target.value); clearFieldError("co-gift-note"); }}
+                            onBlur={(e) => revalidateOnBlur("co-gift-note", e.target.value)}
                             className={`mt-1 w-full rounded-lg border bg-background/60 p-3 font-display text-[15px] outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 ${errors["co-gift-note"] ? "border-destructive" : "border-border"}`}
                           />
                         </label>
@@ -626,7 +648,7 @@ function CheckoutPage() {
                                 <div key={key}>
                                   <label htmlFor={id} className="mt-1 block first:mt-0">
                                     <span className="font-display text-xs text-muted-foreground">{key}</span>
-                                    <input {...aria(id)} maxLength={120} value={value} onChange={(e) => { updateFields(line.sku, { ...line.fields, [key]: e.target.value }); clearFieldError(id); }} />
+                                    <input {...aria(id)} maxLength={120} value={value} onChange={(e) => { updateFields(line.sku, { ...line.fields, [key]: e.target.value }); clearFieldError(id); }} onBlur={(e) => revalidateOnBlur(id, e.target.value)} />
                                   </label>
                                   {err(id)}
                                 </div>

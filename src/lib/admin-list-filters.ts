@@ -1,3 +1,5 @@
+import { sanitizeAuditSearchTerm } from "@/lib/admin-audit";
+
 /** Shared helpers for admin order search, dispute status filters and audit-log pagination. */
 
 /** Largest audit-log offset the server accepts (listAdminAuditLogs schema). */
@@ -65,4 +67,14 @@ export function mergeAuditLogPages<T extends { id: string }>(previous: readonly 
     merged.push(row);
   }
   return merged;
+}
+
+/**
+ * True when a non-empty audit-log search has no searchable characters left after the server
+ * strips filter punctuation (, ( ) % * _ \). Such a search must match nothing instead of
+ * silently dropping the filter and listing every audit row.
+ */
+export function isPunctuationOnlyAuditSearch(raw: string | null | undefined): boolean {
+  const prepared = prepareAuditLogQuery(raw);
+  return prepared.length > 0 && sanitizeAuditSearchTerm(prepared).length === 0;
 }

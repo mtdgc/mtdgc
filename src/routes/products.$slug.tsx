@@ -1,6 +1,6 @@
 import { loadSupabaseClientIfSession } from "@/integrations/supabase/lazy-client";
 import { createFileRoute, Link, notFound, useNavigate } from "@tanstack/react-router";
-import { canonicalLinks } from "@/lib/seo";
+import { canonicalLinks, serializeJsonLd } from "@/lib/seo";
 import { Check, Clock, Globe, MessageCircle, ShieldCheck, ShoppingBag, Zap } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
@@ -89,7 +89,7 @@ export const Route = createFileRoute("/products/$slug")({
       scripts: [
         {
           type: "application/ld+json",
-          children: JSON.stringify({
+          children: serializeJsonLd({
             "@context": "https://schema.org",
             "@type": "Product",
             name: product.name,
@@ -126,10 +126,10 @@ export const Route = createFileRoute("/products/$slug")({
         },
         {
           type: "application/ld+json",
-          children: JSON.stringify({
+          children: serializeJsonLd({
             "@context": "https://schema.org", "@type": "BreadcrumbList",
             itemListElement: [
-              { "@type": "ListItem", position: 1, name: "Home", item: SITE_URL },
+              { "@type": "ListItem", position: 1, name: "Home", item: `${SITE_URL}/` },
               { "@type": "ListItem", position: 2, name: "Catalog", item: `${SITE_URL}/catalog` },
               ...(product.category ? [{ "@type": "ListItem", position: 3, name: product.category.name, item: `${SITE_URL}/categories/${product.category.slug}` }] : []),
               { "@type": "ListItem", position: product.category ? 4 : 3, name: product.name, item: url },
