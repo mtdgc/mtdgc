@@ -283,7 +283,7 @@ function Index() {
             </div>
             <Button asChild variant="primary" size="sm" className="ml-auto">
               {whatsappLink() ? (
-                <a href={whatsappLink()!} target="_blank" rel="noopener noreferrer">Message</a>
+                <a href={whatsappLink()!} target="_blank" rel="noopener noreferrer" aria-label="Message MTDGC support on WhatsApp (opens in a new tab)">Message</a>
               ) : (
                 <Link to="/support">Get help</Link>
               )}

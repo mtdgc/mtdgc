@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { AdminLoadError } from "@/components/admin/admin-load-error";
 import { useFocusHeadingAfterRetry, type AdminRetryOutcome } from "@/components/admin/admin-retry";
 import { Button } from "@/components/ui/button";
-import { orderStatusLabel } from "@/lib/format";
+import { adminOrderStatusLabel } from "@/lib/order-transitions";
 import { matchesOrderReferenceSearch } from "@/lib/admin-list-filters";
 import { DASHBOARD_FILTERS, dashboardMetrics, matchesDashboardFilter, sortFulfilmentQueue, type DashboardFilter, type DashboardOrder } from "@/lib/order-dashboard";
 
@@ -46,8 +46,8 @@ export function OrderDashboardPanel({ orders, error, days, onPeriodChange, onSel
       <label className="mt-3 block text-sm">Search order reference<input value={query} onChange={(event) => setQuery(event.target.value)} maxLength={40} className="mt-1 min-h-11 w-full rounded-md border border-input bg-card px-3 text-base" /></label>
       <p role="status" className="mt-2 text-sm text-muted-foreground">{visible.length} matching orders</p>
       {visible.length === 0 ? <p className="mt-3 text-sm text-muted-foreground">No orders match this period and filter.</p> : <>
-        <ul className="mt-3 divide-y divide-border md:hidden">{visible.map((order) => <li key={order.id} className="py-3"><Button variant="ghost" className="min-h-11 max-w-full break-all whitespace-normal text-left" onClick={() => onSelectOrder(order.id)}>{order.order_number}</Button><p className="text-sm">{orderStatusLabel(order.status)}</p><time className="text-xs text-muted-foreground" dateTime={order.created_at}>{new Date(order.created_at).toLocaleString()}</time>{order.topUp && <p className="mt-1 text-sm text-warn">Player details: check before irreversible fulfilment.</p>}</li>)}</ul>
-        <div className="max-w-full overflow-x-auto"><table className="mt-3 hidden w-full table-fixed text-left text-sm md:table"><thead><tr className="border-b border-border"><th className="py-3">Order</th><th>Status</th><th>Created</th><th>Risk check</th></tr></thead><tbody>{visible.map((order) => <tr key={order.id} className="border-b border-border"><td className="py-2"><Button variant="ghost" className="min-h-11 max-w-full break-all whitespace-normal text-left" onClick={() => onSelectOrder(order.id)}>{order.order_number}</Button></td><td>{orderStatusLabel(order.status)}</td><td>{new Date(order.created_at).toLocaleString()}</td><td>{order.topUp ? <span className="text-warn">Check player details</span> : "Not stated"}</td></tr>)}</tbody></table></div>
+        <ul className="mt-3 divide-y divide-border md:hidden">{visible.map((order) => <li key={order.id} className="py-3"><Button variant="ghost" className="min-h-11 max-w-full break-all whitespace-normal text-left" onClick={() => onSelectOrder(order.id)}>{order.order_number}</Button><p className="text-sm">{adminOrderStatusLabel(order.status)}</p><time className="text-xs text-muted-foreground" dateTime={order.created_at}>{new Date(order.created_at).toLocaleString()}</time>{order.topUp && <p className="mt-1 text-sm text-warn">Player details: check before irreversible fulfilment.</p>}</li>)}</ul>
+        <div className="max-w-full overflow-x-auto"><table className="mt-3 hidden w-full table-fixed text-left text-sm md:table"><thead><tr className="border-b border-border"><th className="py-3">Order</th><th>Status</th><th>Created</th><th>Risk check</th></tr></thead><tbody>{visible.map((order) => <tr key={order.id} className="border-b border-border"><td className="py-2"><Button variant="ghost" className="min-h-11 max-w-full break-all whitespace-normal text-left" onClick={() => onSelectOrder(order.id)}>{order.order_number}</Button></td><td>{adminOrderStatusLabel(order.status)}</td><td>{new Date(order.created_at).toLocaleString()}</td><td>{order.topUp ? <span className="text-warn">Check player details</span> : "Not stated"}</td></tr>)}</tbody></table></div>
       </>}
     </>}
   </section>;

@@ -7,7 +7,7 @@ import { Breadcrumbs } from "@/components/breadcrumbs";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { Button } from "@/components/ui/button";
-import { ORDER_STEPS, orderStepIndex, orderStatusLabel, stepTime, formatMoney, SITE_URL } from "@/lib/format";
+import { ORDER_STEPS, orderStepIndex, orderStatusLabel, orderStatusTone, orderStatusToneClass, stepTime, formatMoney, SITE_URL } from "@/lib/format";
 import { GIFT_CARD_PRICE_DISCLOSURE } from "@/lib/gift-card-pricing";
 import { listMyOrders } from "@/lib/orders.functions";
 import { EmptyState } from "@/components/empty-state";
@@ -141,7 +141,7 @@ function OrdersPage() {
                         {new Date(order.createdAt).toLocaleDateString("en-GB")} · {formatMoney(order.totalMinor, order.currency)}
                       </p>
                     </div>
-                    <span className="rounded bg-secondary px-2 py-0.5 font-display text-[10px] uppercase tracking-[0.1em]">
+                    <span data-order-status-badge data-status-tone={orderStatusTone(order.status)} className={"rounded border px-2 py-0.5 font-display text-[10px] uppercase tracking-[0.1em] " + orderStatusToneClass(order.status)}>
                       {orderStatusLabel(order.status)}
                     </span>
                   </div>

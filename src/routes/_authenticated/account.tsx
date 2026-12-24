@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { customerFailureMessage } from "@/lib/offline-errors";
 import { createSubmissionGuard } from "@/lib/submission-guard";
-import { formatMoney, orderStatusLabel, SITE_URL } from "@/lib/format";
+import { formatMoney, orderStatusLabel, orderStatusTone, orderStatusToneClass, SITE_URL } from "@/lib/format";
 import {
   ACCOUNT_LOAD_FAILED_MESSAGE,
   PROFILE_FIELD_IDS,
@@ -314,7 +314,7 @@ function AccountPage() {
                     <div className="min-w-0 flex-1">
                       <p className="break-words font-display text-sm font-medium underline-offset-2 hover:underline">{order.order_number}</p>
                       <p className="text-xs text-muted-foreground">
-                        {new Date(order.created_at).toLocaleDateString("en-GB")} · {orderStatusLabel(order.status)}
+                        {new Date(order.created_at).toLocaleDateString("en-GB")} · <span data-order-status-badge data-status-tone={orderStatusTone(order.status)} className={"inline-block rounded-full border px-2 py-0.5 font-display text-[10px] " + orderStatusToneClass(order.status)}>{orderStatusLabel(order.status)}</span>
                       </p>
                       {gift && (
                         <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs" data-gift-badge>

@@ -26,7 +26,7 @@ describe("MT-0106 canonical customer order status labels", () => {
     }
   });
 
-  test("keeps an unknown future status visible rather than hiding it", () => {
-    assert.equal(orderStatusLabel("future_status"), "future_status");
+  test("keeps an unknown future status visible as plain words, never raw snake_case", () => {
+    assert.equal(orderStatusLabel("future_status"), "Future status");
   });
 });

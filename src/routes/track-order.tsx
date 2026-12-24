@@ -12,7 +12,7 @@ import { OrderTimelineReceipt } from "@/components/order-timeline-receipt";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { Button } from "@/components/ui/button";
-import { ORDER_NOTICE, ORDER_STEPS, orderStepIndex, orderStatusLabel, stepTime, formatMoney, SITE_URL, WHATSAPP_DISPLAY, whatsappLink } from "@/lib/format";
+import { ORDER_NOTICE, ORDER_STEPS, orderStepIndex, orderStatusLabel, orderStatusTone, orderStatusToneClass, stepTime, formatMoney, SITE_URL, WHATSAPP_DISPLAY, whatsappLink, whatsappOrderSupportMessage } from "@/lib/format";
 import { GIFT_CARD_PRICE_DISCLOSURE } from "@/lib/gift-card-pricing";
 import { lookupOrder } from "@/lib/orders.functions";
 import { reportOrderFlowError } from "@/lib/error-reporting";
@@ -236,7 +236,7 @@ function TrackOrderPage() {
             <p className="text-sm text-muted-foreground">
               Need help with this order?{" "}
               <a
-                href={whatsappLink(normalizeOrderReference(orderNumber) ? `Hi MTDGC, I need help with order ${normalizeOrderReference(orderNumber)}` : "Hi MTDGC, I need help")!}
+                href={whatsappLink(whatsappOrderSupportMessage(orderNumber))!}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex min-h-11 items-center text-primary underline"
@@ -252,7 +252,7 @@ function TrackOrderPage() {
           <section role="status" className="mt-8 rounded-lg border border-input bg-card p-4 md:max-w-xl">
             <h2 className="font-display text-lg font-medium">Order {found.orderNumber}</h2>
             <p className="text-xs text-muted-foreground">
-              Placed {new Date(found.createdAt).toLocaleDateString("en-GB")} · {formatMoney(found.totalMinor, found.currency)} · Status: {orderStatusLabel(found.status)}
+              Placed {new Date(found.createdAt).toLocaleDateString("en-GB")} · {formatMoney(found.totalMinor, found.currency)} · Status: <span data-order-status-badge data-status-tone={orderStatusTone(found.status)} className={"inline-block rounded-full border px-2 py-0.5 font-display text-[11px] " + orderStatusToneClass(found.status)}>{orderStatusLabel(found.status)}</span>
             </p>
             <OrderNextStep status={found.status} currency={found.currency} />
             {(found.marketJourney ?? inferOrderMarketJourney({ currency: found.currency })) === "au_to_np_gift" && found.recipientName && (

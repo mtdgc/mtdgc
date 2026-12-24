@@ -7,7 +7,7 @@ import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { Button } from "@/components/ui/button";
 import { getGuestAccessToken, loadSupabaseClientIfSession } from "@/integrations/supabase/lazy-client";
-import { formatMoney, orderStatusLabel, whatsappLink, SITE_URL } from "@/lib/format";
+import { formatMoney, orderStatusLabel, orderStatusTone, orderStatusToneClass, whatsappLink, whatsappOrderSupportMessage, SITE_URL } from "@/lib/format";
 import { GIFT_CARD_PRICE_DISCLOSURE } from "@/lib/gift-card-pricing";
 import { getOrderForViewer, getPaymentSettings } from "@/lib/orders.functions";
 import { PaymentProofForm } from "@/components/payment-proof-form";
@@ -276,7 +276,7 @@ function OrderPage() {
             {whatsappLink() && (
               <p className="text-sm text-muted-foreground print:hidden">
                 <a
-                  href={whatsappLink(orderNumber ? `Hi MTDGC, I need help with order ${orderNumber}` : "Hi MTDGC, I need help with my order")!}
+                  href={whatsappLink(whatsappOrderSupportMessage(orderNumber))!}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex min-h-11 items-center text-primary underline"
@@ -290,7 +290,7 @@ function OrderPage() {
         {state === "found" && order && (
           <section className="mt-5 rounded-lg border border-input bg-card p-5 text-sm">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="font-display">Status: <strong>{orderStatusLabel(order.status)}</strong></p>
+              <p className="flex flex-wrap items-center gap-2 font-display">Status: <span data-order-status-badge data-status-tone={orderStatusTone(order.status)} className={"rounded-full border px-2.5 py-0.5 text-xs font-medium " + orderStatusToneClass(order.status)}>{orderStatusLabel(order.status)}</span></p>
               <span className="rounded-full border border-border bg-secondary/70 px-2.5 py-0.5 font-mono text-[10px] uppercase tracking-[0.08em] text-foreground">
                 {getMarketJourneyMeta(order.marketJourney ?? inferOrderMarketJourney({ currency: order.currency })).shortBadge}
               </span>
@@ -363,7 +363,7 @@ function OrderPage() {
               <p className="text-sm text-muted-foreground print:hidden">
                 Need help with this order?{" "}
                 <a
-                  href={whatsappLink(`Hi MTDGC, I need help with order ${order.orderNumber}`)!}
+                  href={whatsappLink(whatsappOrderSupportMessage(order.orderNumber))!}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex min-h-11 items-center text-primary underline"

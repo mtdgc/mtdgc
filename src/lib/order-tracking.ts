@@ -315,6 +315,26 @@ export function buildOrderTimeline(order: OrderTimelineInput): OrderTimelineStep
     ];
   }
 
+  if (status !== "pending" && status !== "pending_payment") {
+    // An unrecognised status is never shown as "waiting for payment": that could prompt a payment that is not due.
+    return [
+      {
+        id: "placed",
+        label: "Order placed",
+        description: "Your order reference was recorded.",
+        state: "completed",
+        at: placedAt,
+      },
+      {
+        id: "status",
+        label: orderStatusLabel(status),
+        description: "This order has a status that cannot be shown here. Contact support with your order number to confirm where it is. Do not pay again without checking.",
+        state: "attention",
+        at: null,
+      },
+    ];
+  }
+
   return [
     {
       id: "placed",

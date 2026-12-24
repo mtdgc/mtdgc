@@ -1,3 +1,4 @@
+import { isSupportedOrderReference, normalizeOrderReference } from "@/lib/order-reference";
 export function formatNpr(minor: number): string {
   return `Rs ${(minor / 100).toLocaleString("en-NP", { maximumFractionDigits: 0 })}`;
 }
@@ -78,6 +79,18 @@ export function publicDeliveryMethod(value: string | null | undefined): string {
 export const WHATSAPP_NUMBER: string = "9779740204403";
 export const WHATSAPP_DISPLAY = "+977 9740204403";
 export const SUPPORT_MESSAGE = "Hi MTDGC, I need help";
+
+/**
+ * Prefilled WhatsApp support text for an order. The order reference is included only when it is a
+ * supported MTDGC reference, so anything else typed or pasted into the order number field (an email,
+ * a phone number, free text) is never copied into the wa.me query string.
+ */
+export function whatsappOrderSupportMessage(orderNumber?: string | null): string {
+  const reference = typeof orderNumber === "string" ? normalizeOrderReference(orderNumber) : "";
+  return reference && isSupportedOrderReference(reference)
+    ? `Hi MTDGC, I need help with order ${reference}`
+    : SUPPORT_MESSAGE;
+}
 
 export function whatsappLink(message?: string): string | null {
   if (!WHATSAPP_NUMBER) return null;
@@ -169,7 +182,7 @@ export const ORDER_STEPS: Array<{ title: string; body: string; statuses: string[
 export const ORDER_NOTICE: Record<string, string> = {
   pending: "Waiting for payment.",
   pending_payment: "Waiting for payment.",
-  rejected: "We could not match the payment. See the note and upload a new proof if asked.",
+  rejected: "We could not match the payment. Contact support with your order number, and upload a new proof only if asked.",
   cancelled: "This order was cancelled.",
   refunded: "This order was refunded.",
 };
@@ -195,9 +208,57 @@ export function orderStatusLabel(status: string): string {
       return "Cancelled";
     case "refunded":
       return "Refunded";
-    default:
-      return status;
+    default: {
+      // Never show a raw snake_case value: show an unrecognised status as plain words.
+      const words = typeof status === "string" ? status.replaceAll("_", " ").replace(/\s+/g, " ").trim() : "";
+      if (!words) return "Unknown";
+      return words.charAt(0).toUpperCase() + words.slice(1);
+    }
   }
+}
+
+export type OrderStatusTone = "waiting" | "review" | "progress" | "done" | "attention" | "neutral";
+
+/** Visual tone for an order status badge, defined for every one of the 13 order statuses. */
+export function orderStatusTone(status: string): OrderStatusTone {
+  switch (status) {
+    case "pending":
+    case "pending_payment":
+      return "waiting";
+    case "payment_submitted":
+    case "paid":
+      return "review";
+    case "verified":
+    case "processing":
+      return "progress";
+    case "delivered":
+    case "fulfilled":
+    case "completed":
+      return "done";
+    case "rejected":
+    case "failed":
+    case "cancelled":
+      return "attention";
+    case "refunded":
+    default:
+      return "neutral";
+  }
+}
+
+// The site theme is always dark and <html> has no .dark class, so dark: variants never apply:
+// badge text uses the light -300 shades, which stay at or above 4.5:1 on every surface.
+const ORDER_STATUS_TONE_CLASS: Readonly<Record<OrderStatusTone, string>> = {
+  waiting: "border-amber-500/40 bg-amber-500/15 text-amber-300",
+  review: "border-sky-500/40 bg-sky-500/15 text-sky-300",
+  progress: "border-primary/40 bg-primary/15 text-foreground",
+  done: "border-emerald-500/40 bg-emerald-500/15 text-emerald-300",
+  attention: "border-destructive/40 bg-destructive/10 text-red-300",
+  neutral: "border-border bg-secondary text-foreground",
+};
+
+/** Tailwind classes for an order status badge. */
+export function orderStatusToneClass(status: string): string {
+  return ORDER_STATUS_TONE_CLASS[orderStatusTone(status)];
 }
 
 /** Latest time an order entered any status belonging to the given step. */

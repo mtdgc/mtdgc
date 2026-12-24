@@ -337,7 +337,9 @@ describe("#48 WhatsApp support links on order pages", () => {
       const anchors = source.match(/<a\s[^>]*whatsappLink\([\s\S]*?>/g) ?? [];
       assert.ok(anchors.length >= 1, name);
       for (const a of anchors) assert.match(a, /rel="noopener noreferrer"/, name);
-      assert.match(source, /I need help with order \$\{/, name);
+      // The order reference is added by whatsappOrderSupportMessage, which only includes supported references.
+      assert.match(source, /whatsappOrderSupportMessage\(/, name);
+      assert.doesNotMatch(source, /I need help with order \$\{/, name);
     }
   });
 });
