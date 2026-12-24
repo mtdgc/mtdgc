@@ -16,9 +16,37 @@ export function formatMoney(minor: number, currency?: string | null): string {
  */
 export const NPR_PER_AUD_GUIDE = 90;
 
+/**
+ * Rounds an AUD amount up to the next A$0.50 step, so a converted guide never sits below the raw conversion.
+ * Amounts already on a A$0.50 step stay as they are. Values a hair above a step (within 1e-9, floating-point
+ * noise such as 0.1 + 0.2) are treated as being on that step.
+ */
+export function roundUpAudHalfDollar(aud: number): number {
+  if (!Number.isFinite(aud)) return aud;
+  return Math.ceil(aud * 2 - 1e-9) / 2;
+}
+
+/**
+ * Converts an NPR amount in paisa (100 paisa = Rs 1) to the AUD guide, rounded up to the next A$0.50.
+ * 0.50 AUD = NPR_PER_AUD_GUIDE * 50 paisa, so integer paisa use exact integer arithmetic and never drift.
+ */
+export function nprMinorToAudGuide(nprMinor: number): number {
+  if (!Number.isFinite(nprMinor)) return nprMinor;
+  if (Number.isInteger(nprMinor) && Number.isSafeInteger(nprMinor)) {
+    const paisaPerHalfAud = NPR_PER_AUD_GUIDE * 50;
+    const halves = Math.floor(nprMinor / paisaPerHalfAud) + (nprMinor % paisaPerHalfAud === 0 ? 0 : 1);
+    return halves / 2;
+  }
+  return roundUpAudHalfDollar(nprMinor / 100 / NPR_PER_AUD_GUIDE);
+}
+
+/**
+ * Display-only AUD guide, rounded up to the next A$0.50 or whole dollar (Rs 155 shows as A$2.00).
+ * Checkout, carts and stored prices stay exact in NPR.
+ */
 export function formatAudGuide(nprMinor: number): string | null {
   if (!Number.isFinite(nprMinor) || nprMinor <= 0) return null;
-  const aud = nprMinor / 100 / NPR_PER_AUD_GUIDE;
+  const aud = nprMinorToAudGuide(nprMinor);
   return `≈ A$${aud.toFixed(2)} guide`;
 }
 
