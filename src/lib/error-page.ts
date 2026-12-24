@@ -30,6 +30,9 @@ export function renderErrorPage(): string {
       h1 { font-size: 1.25rem; margin: 0 0 0.5rem; }
       p { color: #a9b8ae; margin: 0 0 1.5rem; }
       .actions { display: flex; gap: 0.5rem; justify-content: center; flex-wrap: wrap; }
+      .skip { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+      .skip:focus { position: fixed; left: .75rem; top: .75rem; width: auto; height: auto; clip: auto; display: inline-flex; align-items: center; min-height: 44px; padding: .5rem 1rem; border-radius: .5rem; background: #36f593; color: #07140d; text-decoration: none; z-index: 100; }
+      main:focus { outline: none; }
       a, button { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; padding: 0.5rem 1rem; border-radius: 0.5rem; font: inherit; cursor: pointer; text-decoration: none; border: 1px solid transparent; }
       .primary { background: #36f593; color: #07140d; font-weight: 600; }
       .secondary { background: #101b14; color: #f4fff8; border-color: #294334; }
@@ -37,7 +40,8 @@ export function renderErrorPage(): string {
     </style>
   </head>
   <body>
-    <div class="card">
+    <a class="skip" href="#main-content">Skip to main content</a>
+    <main id="main-content" tabindex="-1" class="card">
       <div class="brand" aria-label="MTDGC, Matrix Digital Goods &amp; Commerce">
         <svg viewBox="0 0 32 32" role="img" aria-label="MTDGC 5 by 5 emerald M" shape-rendering="geometricPrecision">${cells}</svg>
         <span class="brand-copy">
@@ -50,8 +54,9 @@ export function renderErrorPage(): string {
       <div class="actions">
         <button type="button" class="primary" onclick="location.reload()">Try again</button>
         <a class="secondary" href="/">Go home</a>
+        <a class="secondary" href="/support">Contact support</a>
       </div>
-    </div>
+    </main>
   </body>
 </html>`;
 }

@@ -50,6 +50,22 @@ export const PRIVATE_NO_STORE_CACHE = "private, no-store";
 
 const NO_STORE_PREFIXES = ["/checkout", "/cart", "/account", "/admin", "/auth", "/order", "/orders", "/wishlist"];
 
+/**
+ * Path used to classify a request. The router matches routes case-insensitively and ignores trailing
+ * spaces, so /Cart, /ADMIN and /cart%20 serve the same private page as /cart. Percent-encoding is decoded
+ * when valid, trailing whitespace removed and the path lowercased before the private/public checks, so
+ * those variants get the same private, no-store and noindex headers.
+ */
+export function normalizeRoutePathForHeaders(pathname: string): string {
+  let path = pathname;
+  try {
+    path = decodeURIComponent(pathname);
+  } catch {
+    // Malformed percent-encoding: classify the raw path.
+  }
+  return path.replace(/\s+$/u, "").toLowerCase();
+}
+
 export function isPrivateNoStorePath(pathname: string): boolean {
   return NO_STORE_PREFIXES.some((prefix) => matchesPrefix(pathname, prefix));
 }
@@ -74,7 +90,7 @@ export type HtmlCacheDecision =
   | { kind: "unchanged" };
 
 export function decideHtmlCache(request: Request, response: Response): HtmlCacheDecision {
-  const { pathname } = new URL(request.url);
+  const pathname = normalizeRoutePathForHeaders(new URL(request.url).pathname);
   const isHtml = (response.headers.get("content-type") ?? "").includes("text/html");
   if (!isHtml) return { kind: "unchanged" };
   if (isPrivatePath(pathname)) {

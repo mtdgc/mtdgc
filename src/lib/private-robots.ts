@@ -1,3 +1,5 @@
+import { normalizeRoutePathForHeaders } from "./html-cache";
+
 // Private and transactional routes that must stay out of search results.
 //
 // /account, /orders, /wishlist and /admin sit under the client-only _authenticated layout (ssr: false),
@@ -26,7 +28,8 @@ export function isPrivateNoindexPath(pathname: string): boolean {
 }
 
 export function applyPrivateRobotsHeader(request: Request, response: Response): Response {
-  const { pathname } = new URL(request.url);
+  // Case variants and trailing spaces (/Cart, /ADMIN, /cart%20) render the same private route.
+  const pathname = normalizeRoutePathForHeaders(new URL(request.url).pathname);
   if (!isPrivateNoindexPath(pathname)) return response;
   const isHtml = (response.headers.get("content-type") ?? "").includes("text/html");
   if (!isHtml || response.headers.has("x-robots-tag")) return response;

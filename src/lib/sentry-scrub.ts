@@ -18,8 +18,34 @@ const PAYMENT_REF =
   /\b(ref(?:erence)?|transaction(?:\s+(?:id|ref|reference|code))?|txn|utr)(\s*(?:no\.?|number|id|code)?\s*[:#=]?\s*)([A-Za-z0-9-]*\d[A-Za-z0-9-]{3,})/gi;
 
 /** Replace emails, tokens, order references and long digit runs inside free text. */
+/**
+ * Percent-encoded text ("bob%40example.com", "https%3A%2F%2Fhost%2Forder%2FMT...%3Ftoken%3D...") hides
+ * emails, order references and query strings from the patterns below. Decode up to twice before scrubbing;
+ * malformed escapes are left as they are.
+ */
+export function decodePercentEscapes(value: string): string {
+  let current = value;
+  for (let i = 0; i < 2 && /%[0-9a-f]{2}/i.test(current); i += 1) {
+    try {
+      const decoded = decodeURIComponent(current);
+      if (decoded === current) break;
+      current = decoded;
+    } catch {
+      // Malformed escape: decode only the safe, meaningful escapes.
+      current = current
+        .replace(/%40/gi, "@")
+        .replace(/%3f/gi, "?")
+        .replace(/%23/gi, "#")
+        .replace(/%3d/gi, "=")
+        .replace(/%26/gi, "&");
+      break;
+    }
+  }
+  return current;
+}
+
 export function scrubText(value: string): string {
-  return value
+  return decodePercentEscapes(value)
     .replace(BEARER, `Bearer ${REDACTED}`)
     .replace(UPLOAD_FILE, "[file]")
     .replace(PAYMENT_REF, (_match, word: string, gap: string) => `${word}${gap}[ref]`)
@@ -33,11 +59,13 @@ export function scrubText(value: string): string {
 /** Keep the path shape only: no query string or hash, and no order reference in /order/... paths. */
 export function scrubUrl(value: string): string {
   let url: URL | null = null;
+  const decoded = decodePercentEscapes(value);
   try {
-    url = new URL(value, "https://mtdgc.invalid");
+    url = new URL(decoded, "https://mtdgc.invalid");
   } catch {
-    return scrubText(value.split(/[?#]/)[0] ?? "");
+    return scrubText(decoded.split(/[?#]/)[0] ?? "");
   }
+  value = decoded;
   const absolute = /^[a-z][a-z0-9+.-]*:/i.test(value);
   let path = url.pathname.replace(/^\/order\/[^/]+/i, "/order/[id]");
   path = scrubText(path);
@@ -48,6 +76,13 @@ export function scrubUrl(value: string): string {
 const SENSITIVE_KEY =
   /name|email|e-mail|phone|mobile|contact|player|nickname|user_?id|zone|server|token|bearer|authori[sz]ation|cookie|password|otp|pin|secret|transaction|\bref\b|reference|file|fields|note|order_?number|ordernumber|access|body|data|payload|form|cart|lines|address|ip/i;
 const URL_KEY = /^(url|from|to|route|pathname|path|href|referer|referrer|http\.url|http\.target)$/i;
+/**
+ * Query-string and fragment fields (Sentry span attributes "url.query", "url.fragment", breadcrumb or
+ * request "query_string"). They hold auth codes, access tokens and contact details, and the SDK attaches
+ * URL fragments even when query collection is off (OAuth callbacks carry tokens in the hash).
+ */
+const QUERY_OR_FRAGMENT_KEY =
+  /^(?:(?:url|http|http\.request|http\.response)\.)?(?:query|query_string|fragment|hash)$|^(?:search|request\.query_string)$/i;
 const SAFE_KEYS = new Set([
   "source",
   "type",
@@ -105,6 +140,7 @@ function scrubValue(value: unknown, key: string, depth: number, parent = ""): un
     return depth < 6 && typeof value === "object" ? scrubObject(value, depth + 1, key) : value;
   }
   if (URL_KEY.test(key) && typeof value === "string") return scrubUrl(value);
+  if (QUERY_OR_FRAGMENT_KEY.test(key)) return REDACTED;
   if (key && SENSITIVE_KEY.test(key)) return REDACTED;
   if (typeof value === "string") return scrubUrlsInText(value);
   if (typeof value === "object") return depth < 6 ? scrubObject(value, depth + 1) : REDACTED;
@@ -122,7 +158,8 @@ function scrubObject<T>(value: T, depth = 0, parent = ""): T {
 
 /** Scrub URLs that appear inside text (for example "GET https://host/order/MT...?contact=..."), then the text itself. */
 function scrubUrlsInText(value: string): string {
-  const withUrls = value.replace(
+  // Decode first so percent-encoded URLs and query strings are recognised and stripped too.
+  const withUrls = decodePercentEscapes(value).replace(
     /(?:https?:\/\/[^\s"'<>]+|\/order\/[^\s"'<>]+|\/[^\s"'<>?#]*\?[^\s"'<>]+)/gi,
     (match) => scrubUrl(match),
   );
@@ -159,8 +196,19 @@ type ScrubbableEvent = {
   tags?: Record<string, unknown>;
   user?: unknown;
   spans?: Array<{ description?: string; data?: Record<string, unknown>; [key: string]: unknown }>;
+  logentry?: { message?: string; params?: unknown[]; [key: string]: unknown };
+  fingerprint?: unknown[];
+  threads?: { values?: Array<{ stacktrace?: { frames?: Frame[] }; [key: string]: unknown }>; [key: string]: unknown };
   [key: string]: unknown;
 };
+
+function scrubFrames(frames: Frame[]): Frame[] {
+  return frames.map(({ vars: _vars, ...frame }) => ({
+    ...frame,
+    ...(typeof frame.filename === "string" ? { filename: scrubUrl(frame.filename) } : {}),
+    ...(typeof frame.abs_path === "string" ? { abs_path: scrubUrl(frame.abs_path) } : {}),
+  }));
+}
 
 export function scrubBreadcrumb<T extends object>(input: T): T {
   const out: Crumb = { ...(input as Crumb) };
@@ -193,15 +241,7 @@ export function scrubEvent<T extends object>(event: T): T {
           ? {
               stacktrace: {
                 ...value.stacktrace,
-                frames: value.stacktrace.frames.map(({ vars: _vars, ...frame }) => ({
-                  ...frame,
-                  ...(typeof frame.filename === "string"
-                    ? { filename: scrubUrl(frame.filename) }
-                    : {}),
-                  ...(typeof frame.abs_path === "string"
-                    ? { abs_path: scrubUrl(frame.abs_path) }
-                    : {}),
-                })),
+                frames: scrubFrames(value.stacktrace.frames),
               },
             }
           : {}),
@@ -220,6 +260,26 @@ export function scrubEvent<T extends object>(event: T): T {
         : {}),
       ...(span.data ? { data: scrubObject(span.data) } : {}),
     }));
+  if (out.logentry && typeof out.logentry === "object") {
+    const entry = { ...out.logentry };
+    if (typeof entry.message === "string") entry.message = scrubUrlsInText(entry.message);
+    if (Array.isArray(entry.params))
+      entry.params = entry.params.map((param) => (typeof param === "string" ? scrubUrlsInText(param) : param));
+    out.logentry = entry;
+  }
+  if (Array.isArray(out.fingerprint))
+    out.fingerprint = out.fingerprint.map((part) => (typeof part === "string" ? scrubUrlsInText(part) : part));
+  if (out.threads?.values) {
+    out.threads = {
+      ...out.threads,
+      values: out.threads.values.map((thread) => ({
+        ...thread,
+        ...(thread.stacktrace?.frames
+          ? { stacktrace: { ...thread.stacktrace, frames: scrubFrames(thread.stacktrace.frames) } }
+          : {}),
+      })),
+    };
+  }
   delete out.user;
   return out as T;
 }
