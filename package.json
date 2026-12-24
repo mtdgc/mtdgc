@@ -12,7 +12,8 @@
     "format": "prettier --write .",
     "test": "bun test",
     "typecheck": "tsc --noEmit",
-    "check:bundles": "node scripts/check-bundle-isolation.mjs"
+    "check:bundles": "node scripts/check-bundle-isolation.mjs",
+    "check:outage": "node scripts/check-outage-http.mjs"
   },
   "overrides": {
     "rolldown": "1.2.1"

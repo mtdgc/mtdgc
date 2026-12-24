@@ -51,3 +51,6 @@ jobs:
 
       - name: Bundle isolation guard
         run: bun run check:bundles
+
+      - name: Outage HTTP contract
+        run: bun run check:outage

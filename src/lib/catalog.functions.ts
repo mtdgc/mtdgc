@@ -9,6 +9,7 @@ import { LANDINGS } from "@/lib/landings";
 import { guidesWithOrderable, orderableOnly } from "@/lib/storefront-lists";
 import { isValidCatalogSlug } from "@/lib/server-input-validation";
 import { safeCatalogServerErrors } from "@/lib/safe-server-errors";
+import { CATALOG_DB_TIMEOUT_MS, withDbTimeout } from "@/lib/db-timeout";
 
 export type Variant = {
   id: string;
@@ -166,18 +167,18 @@ export function parseSlugInput(data: { slug: string }): { slug: string } {
 
 function loadCatalog() {
   if (catalogFixtureEnabled()) return fixtureCatalog();
-  return cached("catalog", async () => {
+  return cached("catalog", () => withDbTimeout(async (signal) => {
   const supabase = publicClient();
   const [products, categories] = await Promise.all([
-    supabase.from("products").select(PRODUCT_SELECT).eq("is_published", true),
-    supabase.from("categories").select("id, slug, name, description, is_published, sort_order").eq("is_published", true).order("sort_order"),
+    supabase.from("products").select(PRODUCT_SELECT).eq("is_published", true).abortSignal(signal),
+    supabase.from("categories").select("id, slug, name, description, is_published, sort_order").eq("is_published", true).order("sort_order").abortSignal(signal),
   ]);
   if (products.error || categories.error) throw new Error("Could not load the catalog.");
   return {
     products: (products.data ?? []).map((row) => shape(row as RawProduct)),
     categories: (categories.data ?? []) as CatalogCategory[],
   };
-  });
+  }, { timeoutMs: CATALOG_DB_TIMEOUT_MS }));
 }
 
 export const listCatalog = createServerFn({ method: "GET" }).middleware([safeCatalogServerErrors]).handler(() => loadCatalog());
@@ -193,26 +194,28 @@ export const getProductBySlug = createServerFn({ method: "GET" })
   .validator(parseSlugInput)
   .handler(({ data }) => {
     if (catalogFixtureEnabled()) return fixtureProduct(data.slug);
-    return cached(`product:${data.slug}`, async () => {
+    return cached(`product:${data.slug}`, () => withDbTimeout(async (signal) => {
     const supabase = publicClient();
     const { data: row, error } = await supabase
       .from("products")
       .select(PRODUCT_SELECT)
       .eq("slug", data.slug)
       .eq("is_published", true)
+      .abortSignal(signal)
       .maybeSingle();
     if (error) throw new Error("Could not load this product.");
     if (!row) return { product: null, related: [] as CatalogProduct[], explore: [] as CatalogProduct[], reviews: [] as PublicReview[] };
 
     const product = shape(row as RawProduct);
     const [{ data: relatedRows }, { data: reviewRows }] = await Promise.all([
-      supabase.from("products").select(PRODUCT_SELECT).eq("is_published", true).neq("slug", data.slug).limit(100),
+      supabase.from("products").select(PRODUCT_SELECT).eq("is_published", true).neq("slug", data.slug).limit(100).abortSignal(signal),
       supabase
         .from("reviews")
         .select("id, rating, body, created_at, is_verified_purchase")
         .eq("product_id", product.id)
         .eq("is_approved", true)
-        .order("created_at", { ascending: false }),
+        .order("created_at", { ascending: false })
+        .abortSignal(signal),
     ]);
     // Related and explore rails only suggest products that can be ordered now.
     const others = orderableOnly((relatedRows ?? []).map((r) => shape(r as RawProduct)))
@@ -225,7 +228,7 @@ export const getProductBySlug = createServerFn({ method: "GET" })
       explore: sameCategory.length ? otherCategories.slice(0, 4) : [],
       reviews: (reviewRows ?? []) as PublicReview[],
     };
-    });
+    }, { timeoutMs: CATALOG_DB_TIMEOUT_MS }));
   });
 
 export const getCategoryBySlug = createServerFn({ method: "GET" })
@@ -233,12 +236,14 @@ export const getCategoryBySlug = createServerFn({ method: "GET" })
   .validator(parseSlugInput)
   .handler(async ({ data }) => {
     if (catalogFixtureEnabled()) return fixtureCategory(data.slug);
+    return withDbTimeout(async (signal) => {
     const supabase = publicClient();
     const { data: category, error } = await supabase
       .from("categories")
       .select("id, slug, name, description, is_published, sort_order")
       .eq("slug", data.slug)
       .eq("is_published", true)
+      .abortSignal(signal)
       .maybeSingle();
     if (error) throw new Error("Could not load this category.");
     if (!category) return { category: null, products: [] as CatalogProduct[] };
@@ -246,10 +251,12 @@ export const getCategoryBySlug = createServerFn({ method: "GET" })
       .from("products")
       .select(PRODUCT_SELECT)
       .eq("is_published", true)
-      .eq("category_id", category.id);
+      .eq("category_id", category.id)
+      .abortSignal(signal);
     if (rowsError) throw new Error("Could not load this category.");
     return {
       category: category as CatalogCategory,
       products: (rows ?? []).map((r) => shape(r as RawProduct)),
     };
+    }, { timeoutMs: CATALOG_DB_TIMEOUT_MS });
   });
