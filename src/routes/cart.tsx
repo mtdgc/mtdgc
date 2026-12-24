@@ -8,6 +8,7 @@ import { SiteHeader } from "@/components/site-header";
 import { Button } from "@/components/ui/button";
 import { MAX_QTY, useCart } from "@/lib/cart";
 import { requirementHelp } from "@/lib/product-help";
+import { orderDetailInputAttrs } from "@/lib/order-detail-input";
 import { formatMoney, SITE_URL } from "@/lib/format";
 import { cartCurrency, lineCurrency } from "@/lib/checkout-region";
 import { MixedCartRecovery } from "@/components/mixed-cart-recovery";
@@ -91,7 +92,7 @@ function CartPage() {
                             const id = `cart-${line.sku}-${key.replace(/\W+/g, "-")}`;
                             return <label key={key} htmlFor={id} className="block font-display text-xs text-muted-foreground">
                               {key}
-                              <input id={id} value={value} aria-describedby={`${id}-help`} onChange={(event) => updateFields(line.sku, { ...line.fields, [key]: event.target.value })} className="mt-1 min-h-11 w-full rounded-md border border-border bg-card px-2 text-sm text-foreground focus:border-primary focus:outline-none" />
+                              <input id={id} value={value} maxLength={120} {...orderDetailInputAttrs(key)} aria-describedby={`${id}-help`} onChange={(event) => updateFields(line.sku, { ...line.fields, [key]: event.target.value })} className="mt-1 min-h-11 w-full rounded-md border border-border bg-card px-2 text-sm text-foreground focus:border-primary focus:outline-none" />
                               <span id={`${id}-help`} className="mt-1 block font-body text-xs">{requirementHelp(key)}</span>
                             </label>;
                           })}

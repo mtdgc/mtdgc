@@ -193,7 +193,8 @@ describe("market journey and trust copy", () => {
   });
 
   test("keeps the earlier guide wording while PayID is off", () => {
-    assert.match(brandDescription(false), /Australian dollar guide/);
+    assert.match(brandDescription(false), /approximate AUD conversion/);
+    assert.doesNotMatch(brandDescription(false), /guide/i);
     assert.match(homePriceLine(false), /Australian dollar guide/);
     const australia = LANDINGS.find((landing) => landing.slug === "game-top-up-australia")!;
     assert.equal(landingForPayId(australia, false), australia);

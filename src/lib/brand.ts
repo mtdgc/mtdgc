@@ -7,12 +7,12 @@ export const BRAND_FULL_NAME = "Matrix Digital Goods & Commerce";
 export const BRAND_TAGLINE = "Game top-ups and gift cards for Nepal and Australia.";
 
 const BRAND_DESCRIPTION_GUIDE =
-  "MTDGC (Matrix Digital Goods & Commerce) sells game top-ups and gift cards online for Nepal and Australia. Prices are in NPR, with an Australian dollar guide. You order on this site and receive your item after payment is verified. Other listings are labelled coming soon until they open for orders.";
+  "MTDGC (Matrix Digital Goods & Commerce) sells game top-ups and gift cards online for Nepal and Australia. Prices are in NPR, with an approximate AUD conversion. You order on this site and receive your item after payment is verified. Other listings are labelled coming soon until they open for orders.";
 
 const BRAND_DESCRIPTION_PAYID =
   "MTDGC (Matrix Digital Goods & Commerce) sells game top-ups and gift cards online for Nepal and Australia. Nepal orders are paid in NPR, and Australian orders in AUD by PayID. You order on this site and receive your item after payment is verified. Other listings are labelled coming soon until they open for orders.";
 
-/** Brand description that matches the PayID setting: AUD is a guide only while PayID is off. */
+/** Brand description that matches the PayID setting: AUD is shown as an approximate conversion while PayID is off. */
 export function brandDescription(payIdEnabled: boolean): string {
   return payIdEnabled ? BRAND_DESCRIPTION_PAYID : BRAND_DESCRIPTION_GUIDE;
 }

@@ -249,7 +249,7 @@ function OrderPage() {
                   // Editing the field clears its error straight away; View order still validates.
                   if (contactError) setContactError("");
                 }}
-                autoComplete="email"
+                autoComplete="off"
                 autoCapitalize="none"
                 spellCheck={false}
                 maxLength={120}

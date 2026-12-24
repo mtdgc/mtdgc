@@ -4,6 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { contactKind } from "@/lib/product-help";
+import { orderDetailInputAttrs } from "@/lib/order-detail-input";
 import { validateCheckoutContact } from "@/lib/customer-contact";
 import { GIFT_CARD_PRICE_DISCLOSURE, isGiftCardCategory } from "@/lib/gift-card-pricing";
 
@@ -620,7 +621,7 @@ function CheckoutPage() {
                     <div>
                       <label htmlFor="co-name" className="block">
                         <span className="font-display text-xs text-muted-foreground">Full name</span>
-                        <input {...aria("co-name")} value={name} maxLength={80} autoComplete="name" onChange={(e) => { setName(e.target.value); clearFieldError("co-name"); }} onBlur={(e) => revalidateOnBlur("co-name", e.target.value)} />
+                        <input {...aria("co-name")} value={name} maxLength={80} autoComplete="name" autoCapitalize="words" onChange={(e) => { setName(e.target.value); clearFieldError("co-name"); }} onBlur={(e) => revalidateOnBlur("co-name", e.target.value)} />
                       </label>
                       {err("co-name")}
                     </div>
@@ -720,7 +721,7 @@ function CheckoutPage() {
                                 <div key={key}>
                                   <label htmlFor={id} className="mt-1 block first:mt-0">
                                     <span className="font-display text-xs text-muted-foreground">{key}</span>
-                                    <input {...aria(id)} maxLength={120} value={value} onChange={(e) => { updateFields(line.sku, { ...line.fields, [key]: e.target.value }); clearFieldError(id); }} onBlur={(e) => revalidateOnBlur(id, e.target.value)} />
+                                    <input {...aria(id)} {...orderDetailInputAttrs(key)} maxLength={120} value={value} onChange={(e) => { updateFields(line.sku, { ...line.fields, [key]: e.target.value }); clearFieldError(id); }} onBlur={(e) => revalidateOnBlur(id, e.target.value)} />
                                   </label>
                                   {err(id)}
                                 </div>

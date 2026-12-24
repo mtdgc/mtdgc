@@ -98,6 +98,9 @@ function HeaderSearch({ id, className = "" }: { id: string; className?: string }
         id={id}
         type="search"
         enterKeyHint="search"
+        autoComplete="off"
+        autoCapitalize="none"
+        spellCheck={false}
         value={query}
         onChange={(event) => setQuery(event.target.value)}
         placeholder="Search games and gift cards"

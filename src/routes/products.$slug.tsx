@@ -32,6 +32,7 @@ import { enabledProviders, isPayIdEnabled } from "@/lib/payments";
 import { compareAt } from "@/lib/pricing";
 import { GIFT_CARD_PRICE_DISCLOSURE, isGiftCardCategory } from "@/lib/gift-card-pricing";
 import { productFaqs, requirementHelp } from "@/lib/product-help";
+import { orderDetailInputAttrs } from "@/lib/order-detail-input";
 import { productJsonLd, productPriceMeta } from "@/lib/product-seo";
 import { ApprovedReviews } from "@/components/approved-reviews";
 import { ResellerNotice } from "@/components/reseller-notice";
@@ -385,10 +386,11 @@ function ProductContent({ data }: { data: { product: CatalogProduct; related: Ca
                           id={id}
                           required
                           maxLength={120}
+                          {...orderDetailInputAttrs(requirement)}
                           aria-invalid={invalidFields.includes(requirement)}
                           aria-describedby={[help ? `${id}-help` : "", invalidFields.includes(requirement) ? `${id}-error` : ""].filter(Boolean).join(" ") || undefined}
                           value={fields[requirement] ?? ""}
-                          onChange={(event) => { const v = event.target.value; setFields((current) => ({ ...current, [requirement]: v })); const storedAll = safeStorageGetJson<unknown>("local", "mtdgc-fields-v1", {}); const all: Record<string, unknown> = storedAll && typeof storedAll === "object" && !Array.isArray(storedAll) ? { ...(storedAll as Record<string, unknown>) } : {}; all[requirement] = v; safeStorageSet("local", "mtdgc-fields-v1", JSON.stringify(all)); }}
+                          onChange={(event) => { const v = event.target.value; setFields((current) => ({ ...current, [requirement]: v })); const storedAll = safeStorageGetJson<unknown>("local", "mtdgc-fields-v1", {}); const all: Record<string, unknown> = storedAll && typeof storedAll === "object" && !Array.isArray(storedAll) ? { ...(storedAll as Record<string, unknown>) } : {}; all[requirement] = v; safeStorageSet("local", "mtdgc-fields-v1", JSON.stringify(all)); if (invalidFields.includes(requirement)) { setInvalidFields((current) => current.filter((label) => label !== requirement)); if (error?.startsWith("Please check:")) setError(null); } }}
                           className="mt-1 h-11 w-full rounded-xl border border-border bg-secondary px-3 font-mono text-sm outline-none focus:border-primary aria-[invalid=true]:border-destructive"
                         />
                         {help && <p id={`${id}-help`} className="mt-1 text-xs text-muted-foreground">{help}</p>}

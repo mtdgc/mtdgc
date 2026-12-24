@@ -256,7 +256,7 @@ function AccountPage() {
             <div>
             <label htmlFor={PROFILE_FIELD_IDS.displayName} className="block">
               <span className="font-display text-xs text-muted-foreground">Display name</span>
-              <input ref={displayNameRef} id={PROFILE_FIELD_IDS.displayName} name="displayName" value={displayName} maxLength={MAX_PROFILE_DISPLAY_NAME_LENGTH} autoComplete="name" aria-invalid={fieldErrors.displayName ? true : undefined} aria-describedby={fieldErrors.displayName ? profileFieldErrorId("displayName") : undefined} onChange={(event) => editField("displayName", event.target.value)} className="mt-1 min-h-11 w-full rounded-md border border-input bg-card px-3 font-display text-base focus:border-primary aria-[invalid=true]:border-destructive" />
+              <input ref={displayNameRef} id={PROFILE_FIELD_IDS.displayName} name="displayName" value={displayName} maxLength={MAX_PROFILE_DISPLAY_NAME_LENGTH} autoComplete="name" autoCapitalize="words" aria-invalid={fieldErrors.displayName ? true : undefined} aria-describedby={fieldErrors.displayName ? profileFieldErrorId("displayName") : undefined} onChange={(event) => editField("displayName", event.target.value)} className="mt-1 min-h-11 w-full rounded-md border border-input bg-card px-3 font-display text-base focus:border-primary aria-[invalid=true]:border-destructive" />
             </label>
             {fieldErrors.displayName && <p id={profileFieldErrorId("displayName")} className="mt-1 text-sm text-destructive">{fieldErrors.displayName}</p>}
             </div>
