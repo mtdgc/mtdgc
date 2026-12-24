@@ -167,16 +167,31 @@ describe("/order/$orderNumber live-region and focus management", () => {
     assert.match(orderPage, /<p role="status" aria-live="polite" aria-atomic="true" className="sr-only">\{orderPageStatusAnnouncement\(state\)\}<\/p>/);
   });
 
-  test("focus moves to the fallback heading only after a user-initiated retry or unlock submit", () => {
+  test("focus moves to the fallback heading only after a user-initiated unlock submit ends unavailable", () => {
     assert.match(orderPage, /const userActed = useRef\(false\)/);
     assert.match(orderPage, /if \(state === "unavailable" && userActed\.current\) \{\s*userActed\.current = false;\s*unavailableHeading\.current\?\.focus\(\);/);
     assert.match(orderPage, /<h2 ref=\{unavailableHeading\} id="order-unavailable-heading" tabIndex=\{-1\}/);
-    // Retry and unlock submit mark the action as user initiated.
-    assert.match(orderPage, /userActed\.current = true; setBusy\(true\); setState\("loading"\)/);
+    // The unlock submit marks the action as user initiated.
     assert.match(orderPage, /setContactError\(""\);\s*userActed\.current = true;/);
     // The initial load effect never marks a user action.
     const initial = orderPage.slice(orderPage.indexOf("  useEffect(() => {\n    void load();"), orderPage.indexOf("}, [orderNumber]);"));
     assert.ok(initial.length > 0);
     assert.doesNotMatch(initial, /userActed/);
+  });
+
+  test("the unavailable fallback uses the focus-safe Retry button and a polite retry status", () => {
+    assert.match(orderPage, /<FocusSafeRetryButton retrying=\{retrying\} onRetry=\{\(\) => \{ void retryUnavailable\(\); \}\} statusId="order-retry-status" label="Try again" \/>/);
+    assert.match(orderPage, /<RetryStatus id="order-retry-status" message=\{retryStatus\} \/>/);
+    // The fallback and its button stay mounted while retrying, so focus never drops to <body>.
+    const start = orderPage.indexOf("async function retryUnavailable");
+    const retry = orderPage.slice(start, orderPage.indexOf("useEffect(() => {", start));
+    assert.ok(start > 0 && retry.length > 0);
+    assert.doesNotMatch(retry, /setState\("loading"\)|userActed/);
+    assert.match(retry, /setRetryStatus\(RETRYING_STATUS\)/);
+    assert.match(retry, /setRetryStatus\(next === "unavailable" \? ORDER_RETRY_FAILED_STATUS : ""\)/);
+    // A retry never renders a native disabled button.
+    const fallback = orderPage.slice(orderPage.indexOf('state === "unavailable" && ('), orderPage.indexOf('state === "found" && order'));
+    assert.ok(fallback.length > 0);
+    assert.doesNotMatch(fallback, /disabled=\{busy\}/);
   });
 });

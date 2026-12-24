@@ -14,6 +14,10 @@ export type CartLine = {
 };
 
 export const MAX_QTY = 10;
+/** Upper bound on distinct cart lines restored from browser storage. */
+export const MAX_CART_LINES = 50;
+/** Browser storage key for the cart. */
+export const CART_STORAGE_KEY = "mtdgc.cart.v1";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -39,7 +43,7 @@ export function parseStoredCart(raw: string | null): CartLine[] {
 
   if (!Array.isArray(parsed)) return [];
 
-  return parsed.flatMap((value): CartLine[] => {
+  const lines = parsed.flatMap((value): CartLine[] => {
     if (!isRecord(value)) return [];
 
     const { sku, productSlug, productName, variantName, priceMinor } = value;
@@ -89,4 +93,59 @@ export function parseStoredCart(raw: string | null): CartLine[] {
       ...(fields && Object.keys(fields).length ? { fields } : {}),
     }];
   });
+
+  return mergeDuplicateLines(lines).slice(0, MAX_CART_LINES);
+}
+
+/**
+ * Two stored entries with the same SKU would share one React key and one set of quantity controls,
+ * so they are merged into the first entry with the quantities added (still capped at MAX_QTY).
+ */
+function mergeDuplicateLines(lines: CartLine[]): CartLine[] {
+  const merged: CartLine[] = [];
+  const indexBySku = new Map<string, number>();
+  for (const line of lines) {
+    const at = indexBySku.get(line.sku);
+    if (at === undefined) {
+      indexBySku.set(line.sku, merged.length);
+      merged.push(line);
+    } else {
+      const existing = merged[at]!;
+      merged[at] = { ...existing, quantity: Math.min(MAX_QTY, existing.quantity + line.quantity) };
+    }
+  }
+  return merged;
+}
+
+type ReadableStorage = Pick<Storage, "getItem">;
+type WritableStorage = Pick<Storage, "setItem">;
+
+/**
+ * Read the saved cart without ever throwing. Accessing window.localStorage itself can throw a
+ * SecurityError when storage is blocked, and getItem can throw in restricted browsers, so the
+ * storage getter is called inside the try block and any failure restores an empty cart.
+ */
+export function readStoredCart(getStorage: () => ReadableStorage | null | undefined): CartLine[] {
+  try {
+    const storage = getStorage();
+    if (!storage) return [];
+    return parseStoredCart(storage.getItem(CART_STORAGE_KEY));
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Save the cart without ever throwing. Returns false when storage is unavailable or full
+ * (SecurityError, QuotaExceededError), so the in-memory cart keeps working for this visit.
+ */
+export function writeStoredCart(getStorage: () => WritableStorage | null | undefined, lines: CartLine[]): boolean {
+  try {
+    const storage = getStorage();
+    if (!storage) return false;
+    storage.setItem(CART_STORAGE_KEY, JSON.stringify(lines));
+    return true;
+  } catch {
+    return false;
+  }
 }

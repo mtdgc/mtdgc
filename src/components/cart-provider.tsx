@@ -9,9 +9,8 @@ import {
   setCartLineQuantity,
   type CartContextValue,
 } from "@/lib/cart";
-import { parseStoredCart, type CartLine } from "@/lib/cart-storage";
+import { CART_STORAGE_KEY, parseStoredCart, readStoredCart, writeStoredCart, type CartLine } from "@/lib/cart-storage";
 
-const STORAGE_KEY = "mtdgc.cart.v1";
 
 export function CartProvider({ children }: { children: ReactNode }) {
   const [lines, setLines] = useState<CartLine[]>([]);
@@ -20,17 +19,14 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const [announcement, setAnnouncement] = useState("");
 
   useEffect(() => {
-    try {
-      setLines(parseStoredCart(window.localStorage.getItem(STORAGE_KEY)));
-    } catch {
-      // ignore unreadable storage
-    }
+    // readStoredCart never throws, even when accessing localStorage is blocked.
+    setLines(readStoredCart(() => window.localStorage));
     setHydrated(true);
   }, []);
 
   useEffect(() => {
     const sync = (event: StorageEvent) => {
-      if (event.key !== STORAGE_KEY && event.key !== null) return;
+      if (event.key !== CART_STORAGE_KEY && event.key !== null) return;
       setLines(parseStoredCart(event.newValue));
     };
     window.addEventListener("storage", sync);
@@ -39,11 +35,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!hydrated) return;
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(lines));
-    } catch {
-      // storage can be unavailable in private modes
-    }
+    // storage can be unavailable or full in private or restricted modes; the in-memory cart still works
+    writeStoredCart(() => window.localStorage, lines);
   }, [lines, hydrated]);
 
   const add = useCallback((line: Omit<CartLine, "quantity">, quantity = 1) => {

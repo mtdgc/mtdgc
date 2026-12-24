@@ -12,6 +12,8 @@ import { GIFT_CARD_PRICE_DISCLOSURE } from "@/lib/gift-card-pricing";
 import { getOrderForViewer } from "@/lib/orders.functions";
 import { PaymentProofForm } from "@/components/payment-proof-form";
 import { OrderLoading } from "@/components/order-loading";
+import { FocusSafeRetryButton, RetryStatus } from "@/components/focus-safe-retry";
+import { ORDER_RETRY_FAILED_STATUS, RETRYING_STATUS } from "@/lib/customer-safe-errors";
 import { OrderNextStep } from "@/components/order-next-step";
 import { OrderTimelineReceipt } from "@/components/order-timeline-receipt";
 import { PayIdInstructions } from "@/components/payid-instructions";
@@ -67,32 +69,51 @@ function OrderPage() {
   const [contact, setContact] = useState("");
   const [contactError, setContactError] = useState("");
   const [busy, setBusy] = useState(false);
+  // True while the customer is retrying from the unavailable fallback. The fallback and its Retry button
+  // stay mounted during the retry, so keyboard focus stays on the button instead of dropping to <body>.
+  const [retrying, setRetrying] = useState(false);
+  const [retryStatus, setRetryStatus] = useState("");
   const contactInput = useRef<HTMLInputElement>(null);
   const unavailableHeading = useRef<HTMLHeadingElement>(null);
+  const pageHeading = useRef<HTMLHeadingElement>(null);
   // True once the customer has submitted the unlock form or pressed Try again; only then may the
   // unavailable fallback take focus, so the initial page load never steals focus.
   const userActed = useRef(false);
 
-  async function load(withContact?: string) {
+  async function load(withContact?: string): Promise<OrderPageState> {
+    let next: OrderPageState;
     try {
       let accessToken: string | undefined;
       const key = `mtdgc-order-${orderNumber}`;
       try { accessToken = localStorage.getItem(key) ?? sessionStorage.getItem(key) ?? undefined; } catch { /* ignore */ }
       const bearer = await getGuestAccessToken();
       const res = await fetchOrder({ data: { orderNumber, accessToken, contact: withContact, bearer } });
-      if (res.status === "found") { setOrder(res.order); setState("found"); }
-      else if (res.status === "rate_limited") setState("limited");
-      else if (res.status === "unavailable") setState("unavailable");
+      if (res.status === "found") { setOrder(res.order); next = "found"; }
+      else if (res.status === "rate_limited") next = "limited";
+      else if (res.status === "unavailable") next = "unavailable";
       else {
         // After a submitted contact that did not unlock the order, explain why the form is still shown.
         if (withContact) setContactError(ORDER_UNLOCK_NOT_VERIFIED_MESSAGE);
-        setState("locked");
+        next = "locked";
       }
     } catch {
       // Network failures, rejected input or unexpected server errors fall back to the support state
       // instead of leaving the page stuck on "Loading your order" or raising an uncaught error.
-      setState("unavailable");
+      next = "unavailable";
     }
+    setState(next);
+    return next;
+  }
+
+  async function retryUnavailable() {
+    if (retrying) return;
+    setRetrying(true);
+    setRetryStatus(RETRYING_STATUS);
+    const next = await load(contact || undefined);
+    setRetrying(false);
+    setRetryStatus(next === "unavailable" ? ORDER_RETRY_FAILED_STATUS : "");
+    // A successful retry replaces the fallback, so move focus to the page heading instead of <body>.
+    if (next !== "unavailable") window.setTimeout(() => pageHeading.current?.focus(), 0);
   }
 
   useEffect(() => {
@@ -138,7 +159,7 @@ function OrderPage() {
     <div className="min-h-screen bg-background font-body text-foreground antialiased">
       <SiteHeader />
       <main id="main-content" tabIndex={-1} className="mx-auto max-w-2xl px-4 pb-28 pt-8 focus:outline-none">
-        <h1 className="font-display text-2xl font-medium break-words">{orderNumber ? `Order ${orderNumber}` : "Your order"}</h1>
+        <h1 ref={pageHeading} tabIndex={-1} className="font-display text-2xl font-medium break-words focus:outline-none">{orderNumber ? `Order ${orderNumber}` : "Your order"}</h1>
         <p role="status" aria-live="polite" aria-atomic="true" className="sr-only">{orderPageStatusAnnouncement(state)}</p>
         {state === "loading" && <OrderLoading />}
         {(state === "locked" || state === "limited") && (
@@ -180,12 +201,11 @@ function OrderPage() {
             <h2 ref={unavailableHeading} id="order-unavailable-heading" tabIndex={-1} className="font-display text-base font-medium focus:outline-none">Order details unavailable</h2>
             <p>We could not load this order right now. Please try again in a few minutes, or contact support with your order number.</p>
             <div className="flex flex-wrap gap-2 print:hidden">
-              <Button type="button" className="min-h-11" disabled={busy} onClick={async () => { if (busy) return; userActed.current = true; setBusy(true); setState("loading"); await load(contact || undefined); setBusy(false); }}>
-                {busy ? "Checking" : "Try again"}
-              </Button>
+              <FocusSafeRetryButton retrying={retrying} onRetry={() => { void retryUnavailable(); }} statusId="order-retry-status" label="Try again" />
               <Button asChild variant="outline" className="min-h-11"><Link to="/track-order" search={orderNumber ? { order: orderNumber } : {}}>{orderNumber ? "Track this order" : "Track an order"}</Link></Button>
               <Button asChild variant="outline" className="min-h-11"><Link to="/support">Contact support</Link></Button>
             </div>
+            <RetryStatus id="order-retry-status" message={retryStatus} />
             {whatsappLink() && (
               <p className="text-sm text-muted-foreground print:hidden">
                 <a

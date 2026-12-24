@@ -10,6 +10,7 @@ export const WISHLIST_RETRY_FAILED_STATUS = "Your saved products still could not
 export const WISHLIST_REMOVE_FAILED_MESSAGE = "That product could not be removed. Please try again.";
 export const ACCOUNT_RETRY_FAILED_STATUS = "Your account details still could not be loaded. Please try again.";
 export const RETRYING_STATUS = "Retrying.";
+export const ORDER_RETRY_FAILED_STATUS = "This order still could not be loaded. Please try again.";
 export const RETRY_SUCCEEDED_STATUS = "Loaded.";
 
 export type CustomerErrorContext = "orders-load" | "wishlist-load" | "wishlist-remove" | "account-load";
