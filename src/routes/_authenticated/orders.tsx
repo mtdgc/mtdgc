@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { canonicalLinks } from "@/lib/seo";
 import { useServerFn } from "@tanstack/react-start";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { SiteFooter } from "@/components/site-footer";
@@ -11,6 +11,12 @@ import { ORDER_STEPS, orderStepIndex, orderStatusLabel, stepTime, formatMoney, S
 import { GIFT_CARD_PRICE_DISCLOSURE } from "@/lib/gift-card-pricing";
 import { listMyOrders } from "@/lib/orders.functions";
 import { EmptyState } from "@/components/empty-state";
+import { FocusSafeRetryButton, RetryStatus } from "@/components/focus-safe-retry";
+import {
+  ORDERS_RETRY_FAILED_STATUS,
+  RETRYING_STATUS,
+  customerSafeErrorMessage,
+} from "@/lib/customer-safe-errors";
 import { OrderNextStep } from "@/components/order-next-step";
 import { Package } from "lucide-react";
 
@@ -39,31 +45,69 @@ function OrdersPage() {
   const fetchOrders = useServerFn(listMyOrders);
   const [orders, setOrders] = useState<Order[] | null>(null);
   const [error, setError] = useState(false);
+  const [retrying, setRetrying] = useState(false);
+  const [retryStatus, setRetryStatus] = useState("");
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const focusHeadingAfterRetry = useRef(false);
 
   const load = useCallback(() => {
     setError(false);
     setOrders(null);
     fetchOrders()
       .then(setOrders)
-      .catch(() => setError(true));
+      .catch((failure: unknown) => {
+        // The failure is mapped to fixed copy; its text is never shown.
+        customerSafeErrorMessage(failure, "orders-load");
+        setError(true);
+      });
   }, [fetchOrders]);
 
-  useEffect(load, [load]);
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  // Retry keeps the alert and its button mounted, so keyboard focus stays on the button while retrying.
+  const retry = useCallback(() => {
+    if (retrying) return;
+    setRetrying(true);
+    setRetryStatus(RETRYING_STATUS);
+    fetchOrders()
+      .then((rows) => {
+        setOrders(rows);
+        setError(false);
+        setRetryStatus("");
+        focusHeadingAfterRetry.current = true;
+      })
+      .catch((failure: unknown) => {
+        customerSafeErrorMessage(failure, "orders-load");
+        setError(true);
+        setRetryStatus(ORDERS_RETRY_FAILED_STATUS);
+      })
+      .finally(() => setRetrying(false));
+  }, [fetchOrders, retrying]);
+
+  // After a successful retry the alert is gone, so move focus to the page heading instead of <body>.
+  useEffect(() => {
+    if (!focusHeadingAfterRetry.current || error || orders === null) return;
+    focusHeadingAfterRetry.current = false;
+    headingRef.current?.focus();
+  }, [error, orders]);
 
   return (
     <div className="min-h-screen bg-background font-body text-foreground antialiased">
       <SiteHeader />
       <main id="main-content" tabIndex={-1} className="focus:outline-none mx-auto max-w-4xl px-4 pb-28 pt-6">
         <Breadcrumbs items={[{ label: "Home", to: "/" }, { label: "Account", to: "/account" }, { label: "Orders" }]} />
-        <h1 className="font-display text-[26px] font-medium md:text-4xl">Your orders</h1>
+        <h1 ref={headingRef} tabIndex={-1} className="font-display text-[26px] font-medium focus:outline-none md:text-4xl">Your orders</h1>
         <p className="mt-2 text-sm text-muted-foreground">Orders you place while signed in are listed here with their current status.</p>
         {error ? (
-          <div role="alert" className="mt-6 rounded-lg border border-glass-border bg-glass-bg p-4 text-sm">
-            <p>We could not load your orders.</p>
-            <Button className="mt-3 min-h-11" variant="outline" onClick={load}>Try again</Button>
+          <div role="alert" className="mt-6 rounded-lg border border-glass-border bg-glass-bg p-4 text-sm" data-orders-load-error>
+            <p>{customerSafeErrorMessage(null, "orders-load")}</p>
+            <FocusSafeRetryButton retrying={retrying} onRetry={retry} statusId="orders-retry-status" label="Try again" className="mt-3" />
+            <RetryStatus id="orders-retry-status" message={retryStatus} />
           </div>
         ) : orders === null ? (
-          <p className="mt-6 text-sm text-muted-foreground">Loading your orders.</p>
+          <p role="status" className="mt-6 text-sm text-muted-foreground">Loading your orders.</p>
         ) : orders.length === 0 ? (
           <EmptyState icon={Package} title="No orders on this account yet" text="When you place an order it will be listed here." action={<Button asChild className="min-h-11"><Link to="/catalog">Browse the catalog</Link></Button>} />
         ) : (

@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { canonicalLinks } from "@/lib/seo";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { SiteFooter } from "@/components/site-footer";
@@ -10,6 +10,12 @@ import { supabase } from "@/integrations/supabase/client";
 import { SITE_URL } from "@/lib/format";
 import { availabilityLabel, isPurchasable } from "@/lib/product-availability";
 import { EmptyState } from "@/components/empty-state";
+import { FocusSafeRetryButton, RetryStatus } from "@/components/focus-safe-retry";
+import {
+  RETRYING_STATUS,
+  WISHLIST_RETRY_FAILED_STATUS,
+  customerSafeErrorMessage,
+} from "@/lib/customer-safe-errors";
 import { Heart } from "lucide-react";
 
 type Row = { product_id: string; products: { slug: string; name: string; summary: string; image_url: string | null; status: string; tags: string[]; currency: string; product_variants: { sku: string; name: string; status: string; price_minor: number; currency: string }[] } | null };
@@ -37,23 +43,62 @@ function WishlistPage() {
   const [rows, setRows] = useState<Row[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [retrying, setRetrying] = useState(false);
+  const [retryStatus, setRetryStatus] = useState("");
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const focusHeadingAfterRetry = useRef(false);
 
-  const load = useCallback(async () => {
-    setError(null);
-    setRows(null);
-    try {
-      const { data, error: loadError } = await supabase
+  const fetchRows = async () => {
+    const { data, error: loadError } = await supabase
       .from("wishlist_items")
       .select("product_id, products(slug, name, summary, image_url, status, tags, currency, product_variants(sku, name, status, price_minor, currency))")
       .order("created_at", { ascending: false });
-      if (loadError) throw loadError;
-      setRows((data ?? []) as unknown as Row[]);
-    } catch {
-      setError("Your saved products could not be loaded. Please try again.");
+    if (loadError) throw loadError;
+    return (data ?? []) as unknown as Row[];
+  };
+
+  const load = useCallback(async () => {
+    setError(null);
+    setLoadFailed(false);
+    setRows(null);
+    try {
+      setRows(await fetchRows());
+    } catch (failure) {
+      setError(customerSafeErrorMessage(failure, "wishlist-load"));
+      setLoadFailed(true);
     }
   }, []);
 
   useEffect(() => { void load(); }, [load]);
+
+  // Retry keeps the alert and its button mounted, so keyboard focus stays on the button while retrying.
+  const retry = async () => {
+    if (retrying) return;
+    setRetrying(true);
+    setRetryStatus(RETRYING_STATUS);
+    try {
+      const next = await fetchRows();
+      setRows(next);
+      setError(null);
+      setLoadFailed(false);
+      setRetryStatus("");
+      focusHeadingAfterRetry.current = true;
+    } catch (failure) {
+      setError(customerSafeErrorMessage(failure, "wishlist-load"));
+      setLoadFailed(true);
+      setRetryStatus(WISHLIST_RETRY_FAILED_STATUS);
+    } finally {
+      setRetrying(false);
+    }
+  };
+
+  // After a successful retry the alert is gone, so move focus to the page heading instead of <body>.
+  useEffect(() => {
+    if (!focusHeadingAfterRetry.current || rows === null) return;
+    focusHeadingAfterRetry.current = false;
+    headingRef.current?.focus();
+  }, [rows]);
 
   async function remove(productId: string) {
     if (removing) return;
@@ -63,8 +108,8 @@ function WishlistPage() {
       const { error: removeError } = await supabase.from("wishlist_items").delete().eq("product_id", productId);
       if (removeError) throw removeError;
       setRows((current) => current?.filter((row) => row.product_id !== productId) ?? null);
-    } catch {
-      setError("That product could not be removed. Please try again.");
+    } catch (failure) {
+      setError(customerSafeErrorMessage(failure, "wishlist-remove"));
     } finally {
       setRemoving(null);
     }
@@ -75,8 +120,18 @@ function WishlistPage() {
       <SiteHeader />
       <main id="main-content" tabIndex={-1} className="focus:outline-none mx-auto max-w-4xl px-4 pb-28 pt-6">
         <Breadcrumbs items={[{ label: "Home", to: "/" }, { label: "Account", to: "/account" }, { label: "Wishlist" }]} />
-        <h1 className="font-display text-[26px] font-medium md:text-4xl">Your wishlist</h1>
-        {error && <div role="alert" className="mt-6 text-sm text-destructive"><p>{error}</p>{rows === null && <Button variant="outline" className="mt-3 min-h-11" onClick={() => void load()}>Try again</Button>}</div>}
+        <h1 ref={headingRef} tabIndex={-1} className="font-display text-[26px] font-medium focus:outline-none md:text-4xl">Your wishlist</h1>
+        {error && (
+          <div role="alert" className="mt-6 text-sm text-destructive" data-wishlist-error>
+            <p>{error}</p>
+            {rows === null && loadFailed && (
+              <>
+                <FocusSafeRetryButton retrying={retrying} onRetry={() => void retry()} statusId="wishlist-retry-status" label="Try again" className="mt-3" />
+                <RetryStatus id="wishlist-retry-status" message={retryStatus} />
+              </>
+            )}
+          </div>
+        )}
         {rows === null ? (
           !error && <p role="status" className="mt-6 text-sm text-muted-foreground">Loading your saved products.</p>
         ) : rows.length === 0 ? (
@@ -99,9 +154,9 @@ function WishlistPage() {
                     <p className="mt-1 text-xs text-muted-foreground">{availabilityLabel({ ...row.products, variants: row.products.product_variants ?? [] })}</p>
                     <Button asChild variant="outline" className="mt-2 min-h-11"><Link to="/products/$slug" params={{ slug: row.products.slug }}>{isPurchasable({ ...row.products, variants: row.products.product_variants ?? [] }) ? "Choose option and order details" : "View product details"}</Link></Button>
                   </div>
-                  <Button className="min-h-11 shrink-0" variant="ghost" size="sm" disabled={removing !== null} onClick={() => remove(row.product_id)}>{removing === row.product_id ? "Removing" : "Remove"}</Button>
+                  <Button variant="ghost" size="sm" aria-disabled={removing !== null || undefined} aria-busy={removing === row.product_id || undefined} className={removing !== null ? "min-h-11 shrink-0 cursor-not-allowed opacity-60" : "min-h-11 shrink-0"} onClick={() => { if (removing !== null) return; void remove(row.product_id); }}>{removing === row.product_id ? "Removing" : "Remove"}</Button>
                 </li>
-              ) : <li key={row.product_id} className="border-b border-border py-3 text-sm"><p className="text-muted-foreground">This saved product is no longer available.</p><Button variant="ghost" className="mt-2 min-h-11" disabled={removing !== null} onClick={() => remove(row.product_id)}>Remove</Button></li>,
+              ) : <li key={row.product_id} className="border-b border-border py-3 text-sm"><p className="text-muted-foreground">This saved product is no longer available.</p><Button variant="ghost" aria-disabled={removing !== null || undefined} aria-busy={removing === row.product_id || undefined} className={removing !== null ? "mt-2 min-h-11 cursor-not-allowed opacity-60" : "mt-2 min-h-11"} onClick={() => { if (removing !== null) return; void remove(row.product_id); }}>{removing === row.product_id ? "Removing" : "Remove"}</Button></li>,
             )}
           </ul>
         )}

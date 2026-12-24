@@ -89,9 +89,9 @@ function HowItWorksPage() {
             {DELIVERY_RESULT}
           </p>
           <p className="mt-3 text-sm">
-            <Link to="/policies/delivery" className="text-primary">Read the delivery policy</Link>
+            <Link to="/policies/delivery" className="inline-flex min-h-11 items-center text-primary">Read the delivery policy</Link>
             {" · "}
-            <Link to="/policies/refunds" className="text-primary">Read the refund policy</Link>
+            <Link to="/policies/refunds" className="inline-flex min-h-11 items-center text-primary">Read the refund policy</Link>
           </p>
         </section>
 

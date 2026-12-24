@@ -17,6 +17,8 @@ import {
   type ProfileField,
   type ProfileFieldErrors,
 } from "@/lib/account-form";
+import { FocusSafeRetryButton, RetryStatus } from "@/components/focus-safe-retry";
+import { ACCOUNT_RETRY_FAILED_STATUS, RETRYING_STATUS } from "@/lib/customer-safe-errors";
 import { MAX_PROFILE_DISPLAY_NAME_LENGTH, MAX_PROFILE_EMAIL_LENGTH, MAX_PROFILE_PHONE_LENGTH } from "@/lib/server-input-validation";
 
 export const Route = createFileRoute("/_authenticated/account")({
@@ -59,20 +61,43 @@ function AccountPage() {
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [fieldErrors, setFieldErrors] = useState<ProfileFieldErrors>({});
   const [validationFailed, setValidationFailed] = useState(false);
+  const [retrying, setRetrying] = useState(false);
+  const [retryStatus, setRetryStatus] = useState("");
+  const retryingLoad = useRef(false);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const focusHeadingAfterRetry = useRef(false);
   const displayNameRef = useRef<HTMLInputElement>(null);
   const phoneRef = useRef<HTMLInputElement>(null);
   const deliveryEmailRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
-    setLoadError(false);
+    // A retry keeps the error alert and its Retry button mounted, so keyboard focus stays on the button.
+    const isRetry = retryingLoad.current;
+    if (isRetry) {
+      setRetrying(true);
+      setRetryStatus(RETRYING_STATUS);
+    } else {
+      setLoading(true);
+      setLoadError(false);
+    }
+    const finish = (failed: boolean) => {
+      if (!active) return;
+      setLoadError(failed);
+      setLoading(false);
+      if (isRetry) {
+        retryingLoad.current = false;
+        setRetrying(false);
+        setRetryStatus(failed ? ACCOUNT_RETRY_FAILED_STATUS : "");
+        if (!failed) focusHeadingAfterRetry.current = true;
+      }
+    };
     (async () => {
      try {
       const { data: userData } = await supabase.auth.getUser();
       const user = userData.user;
       if (!user) {
-        if (active) setLoading(false);
+        finish(false);
         return;
       }
       if (active) setEmail(user.email ?? "");
@@ -94,13 +119,10 @@ function AccountPage() {
       setWishlist((wishRows.data ?? []) as unknown as WishRow[]);
       setTickets((ticketRows.data ?? []) as TicketRow[]);
       // A failed read must not look like an empty account.
-      if ([profile, orderRows, wishRows, ticketRows].some((result) => result.error)) setLoadError(true);
-      setLoading(false);
+      finish([profile, orderRows, wishRows, ticketRows].some((result) => result.error));
      } catch {
       // Never surface raw client, configuration or database error text.
-      if (!active) return;
-      setLoadError(true);
-      setLoading(false);
+      finish(true);
      }
     })();
     return () => {
@@ -108,7 +130,18 @@ function AccountPage() {
     };
   }, [loadAttempt]);
 
-  const retryLoad = useCallback(() => setLoadAttempt((n) => n + 1), []);
+  const retryLoad = useCallback(() => {
+    if (retryingLoad.current) return;
+    retryingLoad.current = true;
+    setLoadAttempt((n) => n + 1);
+  }, []);
+
+  // After a successful retry the alert is gone, so move focus to the page heading instead of <body>.
+  useEffect(() => {
+    if (!focusHeadingAfterRetry.current || loadError || retrying) return;
+    focusHeadingAfterRetry.current = false;
+    headingRef.current?.focus();
+  }, [loadError, retrying]);
 
   const editField = (field: ProfileField, value: string) => {
     if (field === "displayName") setDisplayName(value);
@@ -165,14 +198,15 @@ function AccountPage() {
       <SiteHeader />
       <main id="main-content" tabIndex={-1} className="focus:outline-none mx-auto max-w-4xl px-4 pb-16 pt-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="font-display text-[26px] font-medium md:text-4xl">Your account</h1>
+          <h1 ref={headingRef} tabIndex={-1} className="font-display text-[26px] font-medium focus:outline-none md:text-4xl">Your account</h1>
           <Button type="button" variant="outline" className="min-h-11" onClick={signOut}>Sign out</Button>
         </div>
         <p className="mt-2 text-sm text-muted-foreground">{email}</p>
         {loadError && (
           <div className="mt-4 rounded-xl border border-border bg-background/40 p-4 text-sm" data-account-load-error>
             <p role="alert" className="font-display font-medium">{ACCOUNT_LOAD_FAILED_MESSAGE}</p>
-            <Button type="button" variant="outline" className="mt-3 min-h-11" onClick={retryLoad}>Retry</Button>
+            <FocusSafeRetryButton retrying={retrying} onRetry={retryLoad} statusId="account-retry-status" className="mt-3" />
+            <RetryStatus id="account-retry-status" message={retryStatus} />
           </div>
         )}
         <nav aria-label="Account pages" className="mt-4 flex flex-wrap gap-4">
@@ -220,6 +254,8 @@ function AccountPage() {
           <h2 className="font-display text-lg font-medium">Order history</h2>
           {loading ? (
             <p role="status" className="mt-2 text-sm text-muted-foreground">Loading your orders.</p>
+          ) : loadError ? (
+            <p className="mt-2 text-sm text-muted-foreground">Your order history is unavailable right now.</p>
           ) : orders.length === 0 ? (
             <p className="mt-2 text-sm text-muted-foreground">
               No orders on your account yet. Orders you place at checkout while signed in appear here.
@@ -243,7 +279,11 @@ function AccountPage() {
 
         <section className="mt-10">
           <h2 className="font-display text-lg font-medium">Wishlist</h2>
-          {wishlist.length === 0 ? (
+          {loading ? (
+            <p role="status" className="mt-2 text-sm text-muted-foreground">Loading your wishlist.</p>
+          ) : loadError ? (
+            <p className="mt-2 text-sm text-muted-foreground">Your wishlist is unavailable right now.</p>
+          ) : wishlist.length === 0 ? (
             <p className="mt-2 text-sm text-muted-foreground">
               Nothing saved yet. Save a product from its page to find it again quickly.
             </p>
@@ -264,7 +304,11 @@ function AccountPage() {
 
         <section className="mt-10">
           <h2 className="font-display text-lg font-medium">Support requests</h2>
-          {tickets.length === 0 ? (
+          {loading ? (
+            <p role="status" className="mt-2 text-sm text-muted-foreground">Loading your support requests.</p>
+          ) : loadError ? (
+            <p className="mt-2 text-sm text-muted-foreground">Your support requests are unavailable right now.</p>
+          ) : tickets.length === 0 ? (
             <p className="mt-2 text-sm text-muted-foreground">
               No support requests yet. You can raise one from the <Link to="/support" className="inline-flex min-h-11 items-center text-primary">support page</Link>.
             </p>

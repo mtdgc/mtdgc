@@ -85,10 +85,10 @@ function AboutPage() {
         <section className="mt-10" aria-labelledby="what-we-sell">
           <h2 id="what-we-sell" className="font-display text-lg font-medium">What {BRAND_NAME} sells</h2>
           <ul className="mt-3 space-y-2 text-sm text-foreground/85">
-            <li><Link to="/categories/$slug" params={{ slug: "game-top-ups" }} className="text-primary">Game top-ups</Link>: in-game currency and passes, credited with the player details on the listing.</li>
-            <li><Link to="/categories/$slug" params={{ slug: "gift-cards" }} className="text-primary">Gift cards</Link>: digital codes and wallet balance, with the region stated on the listing.</li>
-            <li><Link to="/categories/$slug" params={{ slug: "subscriptions" }} className="text-primary">Subscriptions</Link>: planned. None are open for orders yet; listings say so on their pages.</li>
-            <li><Link to="/catalog" className="text-primary">Full catalog</Link>: what you can order now, with other listings labelled until they open.</li>
+            <li><Link to="/categories/$slug" params={{ slug: "game-top-ups" }} className="inline-flex min-h-11 items-center text-primary">Game top-ups</Link>: in-game currency and passes, credited with the player details on the listing.</li>
+            <li><Link to="/categories/$slug" params={{ slug: "gift-cards" }} className="inline-flex min-h-11 items-center text-primary">Gift cards</Link>: digital codes and wallet balance, with the region stated on the listing.</li>
+            <li><Link to="/categories/$slug" params={{ slug: "subscriptions" }} className="inline-flex min-h-11 items-center text-primary">Subscriptions</Link>: planned. None are open for orders yet; listings say so on their pages.</li>
+            <li><Link to="/catalog" className="inline-flex min-h-11 items-center text-primary">Full catalog</Link>: what you can order now, with other listings labelled until they open.</li>
           </ul>
         </section>
 

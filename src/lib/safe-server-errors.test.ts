@@ -276,9 +276,10 @@ describe("server routes outside *.functions.ts never leak configuration or datab
   });
 
   test("sitemap.xml guards its database reads and falls back to valid static XML", () => {
-    assert.match(sitemap, /if \(url && key\) \{\s*try \{/);
+    assert.match(sitemap, /if \(url && key\) \{[\s\S]*?\n\s*try \{/);
     assert.match(sitemap, /\} catch \{[\s\S]*?urls\.splice\(staticCount\);[\s\S]*?guidePaths = LANDING_PATHS;/);
-    assert.match(sitemap, /body = await buildSitemap\(\);\s*\} catch \{\s*(?:\/\/[^\n]*\n\s*)*body = staticSitemap\(\);/);
+    assert.match(sitemap, /const result = await buildSitemap\(timeoutMs\);[\s\S]*?\} catch \{\s*(?:\/\/[^\n]*\n\s*)*body = staticSitemap\(\);\s*fallback = true;/);
+    assert.match(sitemap, /GET: \(\) => sitemapResponse\(\)/);
     assert.doesNotMatch(sitemap, /SERVICE_ROLE/);
     // Reading configuration is fine; putting its names into thrown errors, logs or responses is not.
     assert.doesNotMatch(sitemap, /(?:throw|new Response|console\.\w+)[^\n]*SUPABASE_/);

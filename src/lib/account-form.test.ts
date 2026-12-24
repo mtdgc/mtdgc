@@ -80,10 +80,11 @@ describe("/account accessibility markup", () => {
   });
 
   test("load failures show a generic alert with a 44px Retry button instead of an empty account", () => {
-    assert.match(account, /if \(\[profile, orderRows, wishRows, ticketRows\]\.some\(\(result\) => result\.error\)\) setLoadError\(true\);/);
-    assert.match(account, /\} catch \{\s*(?:\/\/[^\n]*\n\s*)*if \(!active\) return;\s*setLoadError\(true\);/);
+    assert.match(account, /finish\(\[profile, orderRows, wishRows, ticketRows\]\.some\(\(result\) => result\.error\)\);/);
+    assert.match(account, /const finish = \(failed: boolean\) => \{\s*if \(!active\) return;\s*setLoadError\(failed\);/);
+    assert.match(account, /\} catch \{\s*(?:\/\/[^\n]*\n\s*)*finish\(true\);/);
     assert.match(account, /<p role="alert" className="font-display font-medium">\{ACCOUNT_LOAD_FAILED_MESSAGE\}<\/p>/);
-    assert.match(account, /<Button type="button" variant="outline" className="mt-3 min-h-11" onClick={retryLoad}>Retry<\/Button>/);
+    assert.match(account, /<FocusSafeRetryButton retrying={retrying} onRetry={retryLoad} statusId="account-retry-status" className="mt-3" \/>/);
     assert.doesNotMatch(account, /\.error\.message|error\.message/);
   });
 
@@ -94,7 +95,7 @@ describe("/account accessibility markup", () => {
     }
     assert.match(account, /<Button type="submit" className="min-h-11"/);
     assert.match(account, /<p role="status" className="mt-2 text-sm text-muted-foreground">Loading your orders\.<\/p>/);
-    assert.match(account, /<h1 className="font-display/);
+    assert.match(account, /<h1 ref={headingRef} tabIndex={-1} className="font-display/);
   });
 
   test("signed-out visitors are redirected to sign in with a way back", () => {
