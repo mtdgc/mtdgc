@@ -1,6 +1,8 @@
 import { NPR_PER_AUD_GUIDE } from "@/lib/format";
 import { roundMoney2 } from "@/lib/money";
 import { findUnsafeCustomerRequirement, UNSAFE_CUSTOMER_REQUIREMENT_MESSAGE } from "@/lib/supplier-safety";
+import { RAW_TEXT_SLACK, sanitizeCustomerText } from "@/lib/customer-text";
+import { priceMinorInNprEquivalent } from "@/lib/product-availability";
 
 export const SUPPLIER_STATUSES = ["active", "paused", "archived"] as const;
 export type SupplierStatus = (typeof SUPPLIER_STATUSES)[number];
@@ -188,11 +190,33 @@ export interface NormalizedSupplierInput {
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function normalizeOptionalText(value: string | null | undefined, maxLen: number): string | null {
-  if (typeof value !== "string") return null;
-  const trimmed = value.trim();
-  if (!trimmed) return null;
-  return trimmed.slice(0, maxLen);
+type OptionalText = { ok: true; value: string | null } | { ok: false };
+
+/**
+ * Cleans optional admin text like the server does (invisible/control characters removed, trimmed) and
+ * rejects text over the stored limit instead of silently cutting it, so the form can show the problem.
+ */
+function normalizeOptionalText(value: string | null | undefined, maxLen: number, options: { multiline?: boolean } = {}): OptionalText {
+  if (typeof value !== "string") return { ok: true, value: null };
+  if (value.length > maxLen + RAW_TEXT_SLACK) return { ok: false };
+  const cleaned = sanitizeCustomerText(value, options);
+  if (cleaned.length > maxLen) return { ok: false };
+  return { ok: true, value: cleaned || null };
+}
+
+/**
+ * Sell prices for unit-economics margin maths. NPR options use their NPR price, with the converted AUD
+ * amount alongside. AUD-priced options are stored in AUD cents, so their NPR sell price is the NPR
+ * equivalent at the reading rate and the AUD sell price is the stored AUD amount itself.
+ */
+export function economicsSellPrices(priceMinor: number, currency: string | null | undefined): { sellPriceNpr: number; sellPriceAud: number | null } {
+  const minor = Number.isFinite(priceMinor) ? priceMinor : 0;
+  if (currency === "AUD") {
+    const sellPriceAud = minor / 100;
+    return { sellPriceNpr: priceMinorInNprEquivalent(minor, "AUD") / 100, sellPriceAud: sellPriceAud > 0 ? sellPriceAud : null };
+  }
+  const sellPriceNpr = minor / 100;
+  return { sellPriceNpr, sellPriceAud: sellPriceNpr > 0 ? sellPriceNpr / NPR_PER_AUD_GUIDE : null };
 }
 
 export function validateSupplierInput(
@@ -202,8 +226,9 @@ export function validateSupplierInput(
     return { ok: false, error: SUPPLIER_CREDENTIALS_ERROR };
   }
 
-  const name = typeof input.name === "string" ? input.name.trim() : "";
-  if (name.length < 2 || name.length > 120) {
+  const nameRaw = typeof input.name === "string" ? input.name : "";
+  const name = sanitizeCustomerText(nameRaw);
+  if (name.length < 2 || name.length > 120 || nameRaw.length > 120 + RAW_TEXT_SLACK) {
     return { ok: false, error: "Supplier name must be between 2 and 120 characters." };
   }
 
@@ -224,9 +249,15 @@ export function validateSupplierInput(
     return { ok: false, error: "Supplier ID must be a valid UUID." };
   }
 
-  const contactChannel = normalizeOptionalText(input.contactChannel, 200);
-  const leadTimeNote = normalizeOptionalText(input.leadTimeNote, 200);
-  const notes = normalizeOptionalText(input.notes, 1000);
+  const contactChannelResult = normalizeOptionalText(input.contactChannel, 200);
+  if (!contactChannelResult.ok) return { ok: false, error: "Contact channel must be 200 characters or fewer." };
+  const leadTimeResult = normalizeOptionalText(input.leadTimeNote, 200, { multiline: true });
+  if (!leadTimeResult.ok) return { ok: false, error: "Lead-time note must be 200 characters or fewer." };
+  const notesResult = normalizeOptionalText(input.notes, 1000, { multiline: true });
+  if (!notesResult.ok) return { ok: false, error: "Notes must be 1000 characters or fewer." };
+  const contactChannel = contactChannelResult.value;
+  const leadTimeNote = leadTimeResult.value;
+  const notes = notesResult.value;
 
   const unsafeField = findUnsafeCustomerRequirement([name, contactChannel, leadTimeNote, notes].filter((v): v is string => typeof v === "string"));
   if (unsafeField) {
@@ -314,8 +345,12 @@ export function validateUnitEconomicsInput(
     return { ok: false, error: "Fixed fee in NPR must be a non-negative number." };
   }
 
-  const supplierSku = normalizeOptionalText(input.supplierSku, 80);
-  const notes = normalizeOptionalText(input.notes, 500);
+  const supplierSkuResult = normalizeOptionalText(input.supplierSku, 80);
+  if (!supplierSkuResult.ok) return { ok: false, error: "Supplier SKU must be 80 characters or fewer." };
+  const notesResult = normalizeOptionalText(input.notes, 500, { multiline: true });
+  if (!notesResult.ok) return { ok: false, error: "Notes must be 500 characters or fewer." };
+  const supplierSku = supplierSkuResult.value;
+  const notes = notesResult.value;
   const unsafeField = findUnsafeCustomerRequirement([supplierSku, notes].filter((v): v is string => typeof v === "string"));
   if (unsafeField) {
     return { ok: false, error: UNSAFE_CUSTOMER_REQUIREMENT_MESSAGE };

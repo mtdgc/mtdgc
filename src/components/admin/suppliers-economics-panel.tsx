@@ -25,6 +25,7 @@ import {
   SUPPLIER_STATUSES,
   validateSupplierInput,
   validateUnitEconomicsInput,
+  economicsSellPrices,
   type EconomicsCurrency,
   type MarginHealthStatus,
   type SupplierRegionFocus,
@@ -165,10 +166,14 @@ export function SuppliersEconomicsPanel({
 
   // A previous load error stays visible until a refresh succeeds, so the error banner and its Retry button
   // stay mounted while retrying.
+  // Ignore responses from a refresh that a newer refresh has replaced.
+  const refreshSeq = useRef(0);
   const refresh = useCallback(async (): Promise<boolean> => {
+    const seq = ++refreshSeq.current;
     setLoading(true);
     try {
       const result = await loadAll();
+      if (seq !== refreshSeq.current) return true;
       setSuppliers(result.suppliers);
       setEconomics(result.economics);
       setVariants(result.variants);
@@ -176,10 +181,11 @@ export function SuppliersEconomicsPanel({
       setError("");
       return true;
     } catch {
+      if (seq !== refreshSeq.current) return true;
       setError("Could not load supplier register and unit economics. Please try again.");
       return false;
     } finally {
-      setLoading(false);
+      if (seq === refreshSeq.current) setLoading(false);
     }
   }, [loadAll]);
 
@@ -203,8 +209,7 @@ export function SuppliersEconomicsPanel({
   const enrichedVariants = useMemo(() => {
     return variants.map((variant) => {
       const econ = economicsByVariantId.get(variant.id) ?? null;
-      const sellPriceNpr = variant.price_minor / 100;
-      const sellPriceAud = sellPriceNpr > 0 ? sellPriceNpr / NPR_PER_AUD_GUIDE : null;
+      const { sellPriceNpr, sellPriceAud } = economicsSellPrices(variant.price_minor, variant.currency);
       const calc = calculateVariantEconomics({
         sellPriceNpr,
         sellPriceAud,
@@ -372,11 +377,11 @@ export function SuppliersEconomicsPanel({
     const costAmount = parseNumberField(economicsForm.costAmount, Number.NaN);
     const fxRateToNpr =
       economicsForm.costCurrency === "NPR" ? 1 : parseNumberField(economicsForm.fxRateToNpr, Number.NaN);
-    const fxBufferPct = parseNumberField(economicsForm.fxBufferPct, 0);
+    // An empty FX buffer saves as the 2% default, so the preview uses the same default.
+    const fxBufferPct = parseNumberField(economicsForm.fxBufferPct, 2);
     const paymentFeePct = parseNumberField(economicsForm.paymentFeePct, 0);
     const fixedFeeNpr = parseNumberField(economicsForm.fixedFeeNpr, 0);
-    const sellPriceNpr = variant.price_minor / 100;
-    const sellPriceAud = sellPriceNpr > 0 ? sellPriceNpr / NPR_PER_AUD_GUIDE : null;
+    const { sellPriceNpr, sellPriceAud } = economicsSellPrices(variant.price_minor, variant.currency);
 
     return calculateVariantEconomics({
       sellPriceNpr,
@@ -538,6 +543,7 @@ export function SuppliersEconomicsPanel({
                 <input
                   id="supplier-name"
                   type="text"
+                  maxLength={120}
                   required
                   value={supplierForm.name}
                   onChange={(e) => setSupplierForm((f) => ({ ...f, name: e.target.value }))}
@@ -609,6 +615,7 @@ export function SuppliersEconomicsPanel({
                 <input
                   id="supplier-contact"
                   type="text"
+                  maxLength={200}
                   value={supplierForm.contactChannel}
                   onChange={(e) => setSupplierForm((f) => ({ ...f, contactChannel: e.target.value }))}
                   placeholder="WhatsApp, email, or partner portal name"
@@ -623,6 +630,7 @@ export function SuppliersEconomicsPanel({
                 <input
                   id="supplier-lead-time"
                   type="text"
+                  maxLength={200}
                   value={supplierForm.leadTimeNote}
                   onChange={(e) => setSupplierForm((f) => ({ ...f, leadTimeNote: e.target.value }))}
                   placeholder="e.g. Same-day digital codes during business hours"
@@ -638,6 +646,7 @@ export function SuppliersEconomicsPanel({
               <textarea
                 id="supplier-notes"
                 rows={2}
+                maxLength={1000}
                 value={supplierForm.notes}
                 onChange={(e) => setSupplierForm((f) => ({ ...f, notes: e.target.value }))}
                 placeholder="Settlement terms, minimum order, backup policy"
@@ -906,7 +915,7 @@ export function SuppliersEconomicsPanel({
                         FX buffer: {Number(econ.fx_buffer_pct)}% | Payment fee: {Number(econ.payment_fee_pct)}% | Fixed fee: Rs{" "}
                         {Number(econ.fixed_fee_npr).toFixed(2)}
                         {calc.audSummary
-                          ? " | AUD guide margin: A$" +
+                          ? " | AUD margin: A$" +
                             calc.audSummary.netMarginAud.toFixed(2) +
                             " (" +
                             formatPct(calc.audSummary.netMarginPct) +
@@ -949,6 +958,7 @@ export function SuppliersEconomicsPanel({
                             <input
                               id={"econ-sku-" + variant.id}
                               type="text"
+                              maxLength={80}
                               value={economicsForm.supplierSku}
                               onChange={(e) =>
                                 setEconomicsForm((f) => (f ? { ...f, supplierSku: e.target.value } : f))
@@ -1088,6 +1098,7 @@ export function SuppliersEconomicsPanel({
                             <input
                               id={"econ-notes-" + variant.id}
                               type="text"
+                              maxLength={500}
                               value={economicsForm.notes}
                               onChange={(e) =>
                                 setEconomicsForm((f) => (f ? { ...f, notes: e.target.value } : f))

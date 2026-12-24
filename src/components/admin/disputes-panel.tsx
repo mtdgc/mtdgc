@@ -15,6 +15,7 @@ import {
 } from "@/lib/admin.functions";
 import { filterDisputesByStatus } from "@/lib/admin-list-filters";
 import { adminSafeErrorMessage } from "@/lib/admin-safe-errors";
+import { MAX_DISPUTE_REFUND_AMOUNT } from "@/lib/server-input-validation";
 import { formatMoney } from "@/lib/format";
 import { adminOrderStatusLabel } from "@/lib/order-transitions";
 import {
@@ -110,20 +111,25 @@ export function DisputesPanel({ initialData }: { initialData?: DisputesPanelInit
 
   // Returns true when the disputes loaded. A previous load error stays visible until a load succeeds,
   // so the error banner and its Retry button stay mounted while retrying.
+  // Ignore responses from a load that a newer refresh has replaced.
+  const loadSeq = useRef(0);
   const loadDisputes = useCallback(async (): Promise<boolean> => {
+    const seq = ++loadSeq.current;
     setLoading(true);
     try {
       const res = await listDisputesFn({ data: {} });
+      if (seq !== loadSeq.current) return true;
       setTableReady(res.tableReady);
       setDisputes(res.disputes);
       setOrders(res.orders);
       setError("");
       return true;
     } catch (err) {
+      if (seq !== loadSeq.current) return true;
       setError(adminSafeErrorMessage(err, "Could not load disputes. Please try again."));
       return false;
     } finally {
-      setLoading(false);
+      if (seq === loadSeq.current) setLoading(false);
     }
   }, [listDisputesFn]);
 
@@ -364,6 +370,7 @@ export function DisputesPanel({ initialData }: { initialData?: DisputesPanelInit
           <textarea
             id="dispute-reason"
             rows={3}
+            maxLength={1000}
             value={newForm.reason}
             onChange={(e) => setNewForm((prev) => ({ ...prev, reason: e.target.value }))}
             disabled={!tableReady || creating}
@@ -382,6 +389,7 @@ export function DisputesPanel({ initialData }: { initialData?: DisputesPanelInit
               type="number"
               step="0.01"
               min="0"
+              max={MAX_DISPUTE_REFUND_AMOUNT}
               value={newForm.refundAmount}
               onChange={(e) => setNewForm((prev) => ({ ...prev, refundAmount: e.target.value }))}
               disabled={!tableReady || creating}
@@ -416,6 +424,7 @@ export function DisputesPanel({ initialData }: { initialData?: DisputesPanelInit
             <input
               id="dispute-refund-ref"
               type="text"
+              maxLength={120}
               value={newForm.refundReference}
               onChange={(e) => setNewForm((prev) => ({ ...prev, refundReference: e.target.value }))}
               disabled={!tableReady || creating}
@@ -541,6 +550,7 @@ export function DisputesPanel({ initialData }: { initialData?: DisputesPanelInit
                           <input
                             id={"edit-ref-" + row.id}
                             type="text"
+                            maxLength={120}
                             value={editing.refundReference}
                             onChange={(e) => setEditing({ ...editing, refundReference: e.target.value })}
                             className="mt-1 min-h-11 w-full rounded-md border border-input bg-background px-3 text-sm"
@@ -558,6 +568,7 @@ export function DisputesPanel({ initialData }: { initialData?: DisputesPanelInit
                             type="number"
                             step="0.01"
                             min="0"
+                            max={MAX_DISPUTE_REFUND_AMOUNT}
                             value={editing.refundAmount}
                             onChange={(e) => setEditing({ ...editing, refundAmount: e.target.value })}
                             className="mt-1 min-h-11 w-full rounded-md border border-input bg-background px-3 text-sm"
@@ -591,6 +602,7 @@ export function DisputesPanel({ initialData }: { initialData?: DisputesPanelInit
                         <textarea
                           id={"edit-note-" + row.id}
                           rows={2}
+                          maxLength={1000}
                           value={editing.resolutionNote}
                           onChange={(e) => setEditing({ ...editing, resolutionNote: e.target.value })}
                           className="mt-1 w-full rounded-md border border-input bg-background p-3 text-sm"

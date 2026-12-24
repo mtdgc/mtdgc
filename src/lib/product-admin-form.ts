@@ -5,6 +5,8 @@
 import { STATUS_LABEL } from "./format";
 import { decimalTextToMinorUnits } from "./money";
 import { findUnsafeCustomerRequirement, UNSAFE_CUSTOMER_REQUIREMENT_MESSAGE } from "./supplier-safety";
+import { RAW_TEXT_SLACK, sanitizeCustomerText } from "./customer-text";
+import { isSafeHttpUrl } from "./server-input-validation";
 
 export const PRODUCT_STATUSES = ["available", "low_stock", "coming_soon", "out_of_stock", "temporarily_unavailable", "archived"] as const;
 export type ProductStatus = (typeof PRODUCT_STATUSES)[number];
@@ -65,6 +67,9 @@ export function splitList(input: string, max: number): string[] {
   return out;
 }
 
+/** Largest stock value the server accepts (a Postgres integer). */
+export const MAX_STOCK_QUANTITY = 2_147_483_647;
+
 export type VariantDraft = { sku: string; name: string; price: string; stock: string; sort_order: string };
 export type ParsedVariant = { sku: string; name: string; price_minor: number; stock_quantity: number | null; sort_order: number };
 
@@ -80,6 +85,8 @@ export function parseVariantDraft(row: VariantDraft, productSlug: string, curren
   const stockText = row.stock.trim();
   const stock = stockText === "" ? null : Number(stockText);
   if (stock !== null && (!Number.isInteger(stock) || stock < 0)) return { ok: false, error: `Stock for ${name} must be a whole number, or empty if you do not track it.` };
+  // The stock column is a Postgres integer, and the server rejects anything larger.
+  if (stock !== null && stock > MAX_STOCK_QUANTITY) return { ok: false, error: `Stock for ${name} must be ${MAX_STOCK_QUANTITY} or less.` };
   const sku = (row.sku.trim() || suggestSku(productSlug, name));
   if (sku.length < 2 || sku.length > 80) return { ok: false, error: `The code (SKU) for ${name} must be 2 to 80 characters.` };
   const sortText = row.sort_order.trim();
@@ -111,27 +118,45 @@ export function withProductDefaults<T extends ProductFields>(f: T): T {
 /** Same rules as the server product schema, phrased for the owner. Used by the form and CSV import. */
 export function validateProductFields(f: ProductFields): Partial<Record<keyof ProductFields, string>> {
   const e: Partial<Record<keyof ProductFields, string>> = {};
-  if (f.name.trim().length < 2 || f.name.trim().length > 120) e.name = "Add a name of 2 to 120 characters.";
+  // The server cleans invisible/control characters before it checks lengths, so check the cleaned text here too.
+  const clean = (value: string, multiline = false) => sanitizeCustomerText(value, { multiline });
+  const cleaned = {
+    name: clean(f.name), brand: clean(f.brand), summary: clean(f.summary, true), description: clean(f.description, true),
+    region: clean(f.region), platform: clean(f.platform), delivery_method: clean(f.delivery_method), delivery_time: clean(f.delivery_time),
+    redemption_instructions: clean(f.redemption_instructions, true), refund_eligibility: clean(f.refund_eligibility),
+    seo_title: clean(f.seo_title), seo_description: clean(f.seo_description, true),
+  };
+  if (cleaned.name.length < 2 || cleaned.name.length > 120) e.name = "Add a name of 2 to 120 characters.";
   if (!SLUG_PATTERN.test(f.slug.trim()) || f.slug.trim().length < 2 || f.slug.trim().length > 80) e.slug = "Use lowercase letters, numbers and dashes.";
-  if (!f.brand.trim() || f.brand.trim().length > 80) e.brand = "Add the brand (up to 80 characters).";
-  if (!f.summary.trim() || f.summary.trim().length > 300) e.summary = "Add a summary of up to 300 characters.";
-  if (!f.description.trim() || f.description.trim().length > 4000) e.description = "Add a description of up to 4000 characters.";
-  if (!f.region.trim() || f.region.trim().length > 40) e.region = "Add a region (up to 40 characters).";
-  if (f.platform.trim().length > 60) e.platform = "Keep the platform under 60 characters.";
-  if (!f.delivery_method.trim() || f.delivery_method.trim().length > 120) e.delivery_method = "Add a delivery method (up to 120 characters).";
-  if (!f.delivery_time.trim() || f.delivery_time.trim().length > 120) e.delivery_time = "Add a delivery time (up to 120 characters).";
-  const requestedDetails = splitList(f.requirements, 100);
+  if (!cleaned.brand || cleaned.brand.length > 80) e.brand = "Add the brand (up to 80 characters).";
+  if (!cleaned.summary || cleaned.summary.length > 300) e.summary = "Add a summary of up to 300 characters.";
+  if (!cleaned.description || cleaned.description.length > 4000) e.description = "Add a description of up to 4000 characters.";
+  if (!cleaned.region || cleaned.region.length > 40) e.region = "Add a region (up to 40 characters).";
+  if (cleaned.platform.length > 60) e.platform = "Keep the platform under 60 characters.";
+  if (!cleaned.delivery_method || cleaned.delivery_method.length > 120) e.delivery_method = "Add a delivery method (up to 120 characters).";
+  if (!cleaned.delivery_time || cleaned.delivery_time.length > 120) e.delivery_time = "Add a delivery time (up to 120 characters).";
+  const requestedDetails = splitList(f.requirements, 100).map((item) => clean(item)).filter(Boolean);
   if (requestedDetails.length > 8) e.requirements = "Ask for at most 8 details.";
   else if (requestedDetails.some((item) => item.length > 60)) e.requirements = "Keep each detail under 60 characters.";
   else if (findUnsafeCustomerRequirement(requestedDetails)) e.requirements = UNSAFE_CUSTOMER_REQUIREMENT_MESSAGE;
-  if (f.redemption_instructions.trim().length > 2000) e.redemption_instructions = "Keep this under 2000 characters.";
-  if (!f.refund_eligibility.trim() || f.refund_eligibility.trim().length > 300) e.refund_eligibility = "Add a refund note of up to 300 characters.";
-  const tags = splitList(f.tags, 100);
+  if (cleaned.redemption_instructions.length > 2000) e.redemption_instructions = "Keep this under 2000 characters.";
+  if (!cleaned.refund_eligibility || cleaned.refund_eligibility.length > 300) e.refund_eligibility = "Add a refund note of up to 300 characters.";
+  const tags = splitList(f.tags, 100).map((t) => clean(t)).filter(Boolean);
   if (tags.length > 12) e.tags = "Use at most 12 search words.";
   else if (tags.some((t) => t.length > 40)) e.tags = "Keep each search word under 40 characters.";
-  if (f.image_url.trim() && (!/^https?:\/\/\S+$/.test(f.image_url.trim()) || f.image_url.trim().length > 500)) e.image_url = "Use a full https link or leave empty.";
-  if (!f.seo_title.trim() || f.seo_title.trim().length > 70) e.seo_title = "Keep the search title to 70 characters.";
-  if (!f.seo_description.trim() || f.seo_description.trim().length > 170) e.seo_description = "Keep the search description to 170 characters.";
+  if (f.image_url.trim() && (!isSafeHttpUrl(f.image_url) || f.image_url.trim().length > 500)) e.image_url = "Use a full https link or leave empty.";
+  if (!cleaned.seo_title || cleaned.seo_title.length > 70) e.seo_title = "Keep the search title to 70 characters.";
+  if (!cleaned.seo_description || cleaned.seo_description.length > 170) e.seo_description = "Keep the search description to 170 characters.";
+  // The server also rejects raw payloads longer than the stored limit plus a small slack for padding.
+  const rawLimits: [keyof ProductFields, string, number][] = [
+    ["name", f.name, 120], ["brand", f.brand, 80], ["summary", f.summary, 300], ["description", f.description, 4000],
+    ["region", f.region, 40], ["platform", f.platform, 60], ["delivery_method", f.delivery_method, 120], ["delivery_time", f.delivery_time, 120],
+    ["redemption_instructions", f.redemption_instructions, 2000], ["refund_eligibility", f.refund_eligibility, 300],
+    ["seo_title", f.seo_title, 70], ["seo_description", f.seo_description, 170],
+  ];
+  for (const [key, value, max] of rawLimits) {
+    if (!e[key] && value.length > max + RAW_TEXT_SLACK) e[key] = `Keep this under ${max} characters.`;
+  }
   return e;
 }
 
@@ -195,4 +220,33 @@ export function alignedVariantCurrency(productCurrency: unknown, requested?: unk
 /** Short symbol shown before option prices in the admin editor. */
 export function listingCurrencySymbol(currency: ListingCurrency): string {
   return currency === "AUD" ? "A$" : "Rs";
+}
+
+export type CategoryDraftFields = { name: string; slug: string; description: string; sort_order: string };
+
+/** Strict whole-number sort order for categories, or null when the text is not plain digits from 0 to 1000. */
+export function parseCategorySortOrder(text: string): number | null {
+  const sortText = text.trim();
+  // Only plain digits count: Number.parseInt("12abc") would otherwise accept 12.
+  if (!/^\d+$/.test(sortText)) return null;
+  const value = Number(sortText);
+  return Number.isInteger(value) && value >= 0 && value <= 1000 ? value : null;
+}
+
+/**
+ * Same rules as the server category schema, phrased for the owner, so the category editor shows
+ * the problem before saving. Lengths are checked on the cleaned text, like the server does.
+ */
+export function validateCategoryFields(draft: CategoryDraftFields, slugifyName: (value: string) => string): string | null {
+  const name = sanitizeCustomerText(draft.name);
+  if (name.length < 2) return "The name needs at least 2 characters.";
+  if (name.length > 80 || draft.name.length > 80 + RAW_TEXT_SLACK) return "Keep the name to 80 characters.";
+  const slug = draft.slug.trim() || slugifyName(name);
+  if (slug.length > 80) return "Keep the slug to 80 characters.";
+  if (SLUG_PATTERN.test(slug) && slug.length < 2) return "The slug needs at least 2 characters.";
+  if (!SLUG_PATTERN.test(slug)) return "The slug can only use lowercase letters, numbers and hyphens.";
+  const description = sanitizeCustomerText(draft.description, { multiline: true });
+  if (description.length > 600 || draft.description.length > 600 + RAW_TEXT_SLACK) return "Keep the description to 600 characters.";
+  if (parseCategorySortOrder(draft.sort_order) === null) return "Sort order must be a whole number between 0 and 1000.";
+  return null;
 }

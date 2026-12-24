@@ -2,6 +2,8 @@ import { formatMoney, orderStatusLabel } from "@/lib/format";
 import { roundMoney2 } from "@/lib/money";
 import { getMarketJourneyMeta, inferOrderMarketJourney, type MarketJourney } from "@/lib/market-journeys";
 import { findUnsafeCustomerRequirement, UNSAFE_CUSTOMER_REQUIREMENT_MESSAGE } from "@/lib/supplier-safety";
+import { RAW_TEXT_SLACK, sanitizeCustomerText } from "@/lib/customer-text";
+import { MAX_DISPUTE_REFUND_AMOUNT } from "@/lib/server-input-validation";
 
 export const DISPUTE_TYPES = [
   "refund_request",
@@ -503,11 +505,13 @@ export function validateDisputeInput(input: DisputeValidationInput): DisputeVali
     return { ok: false, error: "Select a valid dispute type." };
   }
 
-  const reason = typeof input.reason === "string" ? input.reason.trim() : "";
+  // The server cleans invisible/control characters before checking lengths, so count the cleaned text here too.
+  const reasonRaw = typeof input.reason === "string" ? input.reason : "";
+  const reason = sanitizeCustomerText(reasonRaw, { multiline: true });
   if (reason.length < 5) {
     return { ok: false, error: "Enter a reason of at least 5 characters." };
   }
-  if (reason.length > 1000) {
+  if (reason.length > 1000 || reasonRaw.length > 1000 + RAW_TEXT_SLACK) {
     return { ok: false, error: "Reason must be 1000 characters or fewer." };
   }
   if (findUnsafeCustomerRequirement([reason])) {
@@ -519,16 +523,18 @@ export function validateDisputeInput(input: DisputeValidationInput): DisputeVali
     return { ok: false, error: "Select a valid dispute status." };
   }
 
-  const resolutionNoteRaw = typeof input.resolutionNote === "string" ? input.resolutionNote.trim() : "";
-  if (resolutionNoteRaw.length > 1000) {
+  const resolutionNoteInput = typeof input.resolutionNote === "string" ? input.resolutionNote : "";
+  const resolutionNoteRaw = sanitizeCustomerText(resolutionNoteInput, { multiline: true });
+  if (resolutionNoteRaw.length > 1000 || resolutionNoteInput.length > 1000 + RAW_TEXT_SLACK) {
     return { ok: false, error: "Resolution note must be 1000 characters or fewer." };
   }
   if (resolutionNoteRaw && findUnsafeCustomerRequirement([resolutionNoteRaw])) {
     return { ok: false, error: UNSAFE_CUSTOMER_REQUIREMENT_MESSAGE };
   }
 
-  const refundRefRaw = typeof input.refundReference === "string" ? input.refundReference.trim() : "";
-  if (refundRefRaw.length > 120) {
+  const refundRefInput = typeof input.refundReference === "string" ? input.refundReference : "";
+  const refundRefRaw = sanitizeCustomerText(refundRefInput);
+  if (refundRefRaw.length > 120 || refundRefInput.length > 120 + RAW_TEXT_SLACK) {
     return { ok: false, error: "Refund reference must be 120 characters or fewer." };
   }
   if (refundRefRaw && findUnsafeCustomerRequirement([refundRefRaw])) {
@@ -539,6 +545,10 @@ export function validateDisputeInput(input: DisputeValidationInput): DisputeVali
   if (input.refundAmount !== null && input.refundAmount !== undefined) {
     if (typeof input.refundAmount !== "number" || !Number.isFinite(input.refundAmount) || input.refundAmount < 0) {
       return { ok: false, error: "Refund amount must be zero or greater." };
+    }
+    // Same upper bound as the server schema, so an oversized amount is caught before saving.
+    if (input.refundAmount > MAX_DISPUTE_REFUND_AMOUNT) {
+      return { ok: false, error: "Refund amount must be 10,000,000 or less." };
     }
     refundAmount = roundMoney2(input.refundAmount);
   }

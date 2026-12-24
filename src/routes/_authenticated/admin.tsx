@@ -146,23 +146,32 @@ function AdminPage() {
   const [dashboardError, setDashboardError] = useState("");
   const [dashboardDays, setDashboardDays] = useState<0 | 7 | 30 | 90>(30);
   const loadDashboard = useServerFn(getAdminOrderDashboard);
+  // Every dashboard load (effect or Retry) takes a sequence number; only the newest one may update the panel,
+  // so a slow Retry for an earlier period cannot overwrite the period the admin has since chosen.
+  const dashboardSeq = useRef(0);
   useEffect(() => {
     if (!allowed) return;
     let active = true;
+    const seq = ++dashboardSeq.current;
+    const current = () => active && seq === dashboardSeq.current;
     setDashboardOrders(null); setDashboardError("");
     loadDashboard({ data: { days: dashboardDays } }).then((rows) => {
-      if (active) setDashboardOrders(rows);
-    }).catch((failure: unknown) => { if (active) setDashboardError(adminSafeErrorMessage(failure, ADMIN_DASHBOARD_LOAD_FAILED_MESSAGE)); });
+      if (current()) setDashboardOrders(rows);
+    }).catch((failure: unknown) => { if (current()) setDashboardError(adminSafeErrorMessage(failure, ADMIN_DASHBOARD_LOAD_FAILED_MESSAGE)); });
     return () => { active = false; };
   }, [allowed, dashboardDays, reloadKey, dashboardRetryKey, loadDashboard]);
   // Dashboard retry keeps the current period and the error banner mounted, so focus stays on Retry if it fails again.
   const retryDashboard = useCallback(async (): Promise<boolean> => {
+    const seq = ++dashboardSeq.current;
     try {
       const rows = await loadDashboard({ data: { days: dashboardDays } });
+      // A newer load replaced this retry: leave its result alone and report no failure.
+      if (seq !== dashboardSeq.current) return true;
       setDashboardOrders(rows);
       setDashboardError("");
       return true;
     } catch (failure) {
+      if (seq !== dashboardSeq.current) return true;
       setDashboardError(adminSafeErrorMessage(failure, ADMIN_DASHBOARD_LOAD_FAILED_MESSAGE));
       return false;
     }
@@ -484,7 +493,7 @@ function AdminPage() {
       <Toaster position="top-center" />
       {allowed && selectedOrderId !== null && (
         <Suspense fallback={null}>
-          <OrderDetailPanel orderId={selectedOrderId} onClose={() => setSelectedOrderId(null)} onUpdated={(id, status) => setOrders((rows) => rows.map((row) => row.id === id ? { ...row, status } : row))} />
+          <OrderDetailPanel key={selectedOrderId} orderId={selectedOrderId} onClose={() => setSelectedOrderId(null)} onUpdated={(id, status) => setOrders((rows) => rows.map((row) => row.id === id ? { ...row, status } : row))} />
         </Suspense>
       )}
     </div>

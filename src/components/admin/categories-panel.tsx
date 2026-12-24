@@ -8,6 +8,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { saveCategory as saveCategoryServer } from "@/lib/admin.functions";
 import { createSubmissionGuard } from "@/lib/submission-guard";
 import { ADMIN_CATEGORIES_LOAD_FAILED_MESSAGE, adminSafeErrorMessage } from "@/lib/admin-safe-errors";
+import { parseCategorySortOrder, validateCategoryFields } from "@/lib/product-admin-form";
 
 type CategoryRow = {
   id: string;
@@ -120,19 +121,13 @@ export function CategoriesPanel() {
     if (saving || saveGuard.current.pending()) return;
     const name = draft.name.trim();
     const slug = draft.slug.trim() || slugify(name);
-    const sortOrder = Number.parseInt(draft.sort_order, 10);
-    if (name.length < 2) {
-      setError("The name needs at least 2 characters.");
+    // Same limits as the server category schema (name 2-80, slug 2-80, description 600, whole-number sort order).
+    const problem = validateCategoryFields({ ...draft, name, slug: draft.slug.trim() ? draft.slug : slug }, slugify);
+    if (problem) {
+      setError(problem);
       return;
     }
-    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) {
-      setError("The slug can only use lowercase letters, numbers and hyphens.");
-      return;
-    }
-    if (!Number.isInteger(sortOrder) || sortOrder < 0 || sortOrder > 1000) {
-      setError("Sort order must be a whole number between 0 and 1000.");
-      return;
-    }
+    const sortOrder = parseCategorySortOrder(draft.sort_order) ?? 0;
     if (!saveGuard.current.begin()) return;
     setError(null);
     setSaving(true);
