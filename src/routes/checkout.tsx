@@ -360,7 +360,7 @@ function CheckoutPage() {
       {shownLines.map((line) => (
         <li key={line.sku} className="flex gap-3">
           {line.image ? (
-            <img src={line.image} alt="" width={48} height={48} className="size-12 shrink-0 rounded-lg border border-border object-cover" />
+            <img src={line.image} alt="" width={48} height={48} loading="lazy" decoding="async" className="size-12 shrink-0 rounded-lg border border-border object-cover" />
           ) : (
             <span className="size-12 shrink-0 rounded-lg border border-border bg-secondary" />
           )}
@@ -726,7 +726,7 @@ function CheckoutPage() {
                     ) : pay?.configured ? (
                       <div className="mt-2 space-y-2">
                         <p>Pay {money(placed.totalMinor)} using the details below, then keep your transaction reference.</p>
-                        {pay.qrUrl && <img src={pay.qrUrl} alt="Payment QR code" width={220} height={220} className="size-[220px] rounded-lg border border-border bg-white object-contain p-2" />}
+                        {pay.qrUrl && <img src={pay.qrUrl} alt="Payment QR code" width={220} height={220} decoding="async" className="size-[220px] rounded-lg border border-border bg-white object-contain p-2" />}
                         {pay.bankName && <p>Bank: <strong>{pay.bankName}</strong></p>}
                         {pay.accountName && <p>Account name: <strong>{pay.accountName}</strong></p>}
                         {pay.accountNumber && <p>Account number: <strong className="font-mono">{pay.accountNumber}</strong></p>}

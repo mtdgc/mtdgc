@@ -1,7 +1,8 @@
+import { lazy, Suspense } from "react";
 import { CategoriesPanel } from "@/components/admin/categories-panel";
 import { ProductForm } from "@/components/admin/product-form";
 import { Button } from "@/components/ui/button";
-import { CatalogCsvPanel } from "@/components/admin/catalog-csv-panel";
+const CatalogCsvPanel = lazy(() => import("@/components/admin/catalog-csv-panel").then((m) => ({ default: m.CatalogCsvPanel })));
 import { ProductBulkList } from "@/components/admin/product-bulk-list";
 import type { ProductRow } from "./panel-types";
 
@@ -25,7 +26,7 @@ export function CatalogPanel({ products, draftsOnly, setDraftsOnly, editing, set
                 Products, categories, denominations and availability are stored in the database, so new lines can be
                 added without changing the site design.
               </p>
-              <CatalogCsvPanel onImported={onReload} />
+              <Suspense fallback={null}><CatalogCsvPanel onImported={onReload} /></Suspense>
               <label className="mt-3 flex min-h-11 items-center gap-2 text-sm">
                 <input type="checkbox" className="size-5" checked={draftsOnly} onChange={(event) => setDraftsOnly(event.target.checked)} />
                 Drafts only

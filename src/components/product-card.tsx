@@ -4,21 +4,12 @@ import { ProductArt } from "@/components/product-art";
 import type { CatalogProduct } from "@/lib/catalog.functions";
 import { formatAudGuide, formatNpr } from "@/lib/format";
 import { availabilityLabel, isPurchasable, lowestPurchasableVariant } from "@/lib/product-availability";
+import { lowestPrice, productMeta } from "@/lib/product-card";
 import { bestDeal } from "@/lib/pricing";
 import { PRICE_COMING_SOON, pricesHidden } from "@/lib/price-visibility";
 import { isGiftCardCategory } from "@/lib/gift-card-pricing";
 
-/** Lowest currently purchasable price, or null when the product has no eligible NPR variant. */
-export function lowestPrice(product: CatalogProduct): number | null {
-  return lowestPurchasableVariant(product)?.price_minor ?? null;
-}
-
 const HIDDEN_BADGES = new Set(["sample", "coming soon"]);
-
-/** Short, factual line under the product name. */
-export function productMeta(product: CatalogProduct): string {
-  return [product.category?.name, product.platform ?? product.region].filter(Boolean).join(" · ");
-}
 
 /**
  * Product tile: square art, name, one meta line and the starting price.

@@ -87,7 +87,7 @@ function WishlistPage() {
               row.products ? (
                 <li key={row.product_id} className="flex flex-col items-start gap-3 rounded-lg border border-glass-border bg-glass-bg p-3 sm:flex-row sm:items-center">
                   {row.products.image_url ? (
-                    <img src={row.products.image_url} alt="" width={56} height={56} className="size-14 shrink-0 rounded-md object-cover" loading="lazy" />
+                    <img src={row.products.image_url} alt="" width={56} height={56} loading="lazy" decoding="async" className="size-14 shrink-0 rounded-md object-cover" />
                   ) : (
                     <span aria-hidden="true" className="size-14 rounded-md bg-secondary" />
                   )}

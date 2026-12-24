@@ -55,7 +55,7 @@ function CartPage() {
                 <li key={line.sku} className="grid gap-3 py-4 sm:grid-cols-[auto_1fr_auto] sm:items-start">
                   {line.image ? (
                     <Link to="/products/$slug" params={{ slug: line.productSlug }}>
-                      <img src={line.image} alt={line.productName} width={64} height={64} className="size-16 rounded-md object-cover" />
+                      <img src={line.image} alt={line.productName} width={64} height={64} loading="lazy" decoding="async" className="size-16 rounded-md object-cover" />
                     </Link>
                   ) : (
                     <span aria-hidden="true" className="size-16 rounded-md bg-secondary" />

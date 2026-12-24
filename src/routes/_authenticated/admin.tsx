@@ -1,25 +1,14 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { canonicalLinks } from "@/lib/seo";
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 
 import { approveReview as approveReviewServer, archiveProduct as archiveProductServer, updateOrderStatus as updateOrderStatusServer, getAdminOrderDashboard } from "@/lib/admin.functions";
-import { OrderDashboardPanel } from "@/components/admin/order-dashboard-panel";
 import type { DashboardOrder } from "@/lib/order-dashboard";
 
-import { CatalogPanel } from "@/components/admin/catalog-panel";
-import { OrdersPanel } from "@/components/admin/orders-panel";
 import { isMissingJourneyColumnError } from "@/lib/market-journeys";
-import { SupportPanel } from "@/components/admin/support-panel";
-import { ReviewsPanel } from "@/components/admin/reviews-panel";
 import type { ProductRow, OrderRow, TicketRow, ReviewRow } from "@/components/admin/panel-types";
-import { PaymentsPanel } from "@/components/admin/payments-panel";
-import { VerifyPanel } from "@/components/admin/verify-panel";
-import { AuditLogPanel } from "@/components/admin/audit-log-panel";
-import { SuppliersEconomicsPanel } from "@/components/admin/suppliers-economics-panel";
-import { DisputesPanel } from "@/components/admin/disputes-panel";
-import { OrderDetailPanel } from "@/components/admin/order-detail-panel";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { Button } from "@/components/ui/button";
@@ -31,6 +20,23 @@ import {
   supportTicketsPer100Orders,
   type SupportCategoryCount,
 } from "@/lib/support-metrics";
+
+
+const OrderDashboardPanel = lazy(() => import("@/components/admin/order-dashboard-panel").then((m) => ({ default: m.OrderDashboardPanel })));
+const CatalogPanel = lazy(() => import("@/components/admin/catalog-panel").then((m) => ({ default: m.CatalogPanel })));
+const OrdersPanel = lazy(() => import("@/components/admin/orders-panel").then((m) => ({ default: m.OrdersPanel })));
+const SupportPanel = lazy(() => import("@/components/admin/support-panel").then((m) => ({ default: m.SupportPanel })));
+const ReviewsPanel = lazy(() => import("@/components/admin/reviews-panel").then((m) => ({ default: m.ReviewsPanel })));
+const PaymentsPanel = lazy(() => import("@/components/admin/payments-panel").then((m) => ({ default: m.PaymentsPanel })));
+const VerifyPanel = lazy(() => import("@/components/admin/verify-panel").then((m) => ({ default: m.VerifyPanel })));
+const AuditLogPanel = lazy(() => import("@/components/admin/audit-log-panel").then((m) => ({ default: m.AuditLogPanel })));
+const SuppliersEconomicsPanel = lazy(() => import("@/components/admin/suppliers-economics-panel").then((m) => ({ default: m.SuppliersEconomicsPanel })));
+const DisputesPanel = lazy(() => import("@/components/admin/disputes-panel").then((m) => ({ default: m.DisputesPanel })));
+const OrderDetailPanel = lazy(() => import("@/components/admin/order-detail-panel").then((m) => ({ default: m.OrderDetailPanel })));
+
+function AdminPanelFallback() {
+  return <p className="mt-6 text-sm text-muted-foreground">Loading section...</p>;
+}
 
 export const Route = createFileRoute("/_authenticated/admin")({
   head: () => ({
@@ -277,12 +283,14 @@ function AdminPage() {
                 </Button>
               ))}
             </div>
+            <Suspense fallback={<AdminPanelFallback />}>
             {tab === "verify" && <div role="tabpanel" id="admin-verify" aria-labelledby="admin-tab-verify" className="mt-6"><VerifyPanel /></div>}
             {tab === "payments" && <div role="tabpanel" id="admin-payments" aria-labelledby="admin-tab-payments" className="mt-6"><PaymentsPanel /></div>}
             {tab === "disputes" && <div role="tabpanel" id="admin-disputes" aria-labelledby="admin-tab-disputes" className="mt-6"><DisputesPanel /></div>}
             {tab === "suppliers" && <div role="tabpanel" id="admin-suppliers" aria-labelledby="admin-tab-suppliers" className="mt-6"><SuppliersEconomicsPanel /></div>}
             {tab === "audit" && <div role="tabpanel" id="admin-audit" aria-labelledby="admin-tab-audit" className="mt-6"><AuditLogPanel /></div>}
-            <div role="tabpanel" id="admin-overview" aria-labelledby="admin-tab-overview" hidden={tab !== "overview"}>
+            {tab === "overview" && (
+            <div role="tabpanel" id="admin-overview" aria-labelledby="admin-tab-overview">
             <OrderDashboardPanel orders={dashboardOrders} error={dashboardError} days={dashboardDays} onPeriodChange={setDashboardDays} onSelectOrder={setSelectedOrderId} />
             <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-4">
               {[
@@ -365,21 +373,31 @@ function AdminPage() {
             </section>
 
             </div>
-            <div role="tabpanel" id="admin-catalog" aria-labelledby="admin-tab-catalog" hidden={tab !== "catalog"}>
+            )}
+            {tab === "catalog" && (
+            <div role="tabpanel" id="admin-catalog" aria-labelledby="admin-tab-catalog">
               <CatalogPanel products={products} draftsOnly={draftsOnly} setDraftsOnly={setDraftsOnly} editing={editing} setEditing={setEditing} onReload={() => setReloadKey((k) => k + 1)} onArchive={archiveProduct} />
             </div>
-            <div role="tabpanel" id="admin-orders" aria-labelledby="admin-tab-orders" hidden={tab !== "orders"}>
+            )}
+            {tab === "orders" && (
+            <div role="tabpanel" id="admin-orders" aria-labelledby="admin-tab-orders">
               <OrdersPanel orders={orders} orderQuery={orderQuery} setOrderQuery={setOrderQuery} onSelectOrder={setSelectedOrderId} onStatusChange={updateOrderStatus} />
             </div>
-            <div role="tabpanel" id="admin-support" aria-labelledby="admin-tab-support" hidden={tab !== "support"}><SupportPanel tickets={tickets} /></div>
-            <div role="tabpanel" id="admin-reviews" aria-labelledby="admin-tab-reviews" hidden={tab !== "reviews"}><ReviewsPanel pendingReviews={pendingReviews} approveReview={approveReview} /></div>
+            )}
+            {tab === "support" && <div role="tabpanel" id="admin-support" aria-labelledby="admin-tab-support"><SupportPanel tickets={tickets} /></div>}
+            {tab === "reviews" && <div role="tabpanel" id="admin-reviews" aria-labelledby="admin-tab-reviews"><ReviewsPanel pendingReviews={pendingReviews} approveReview={approveReview} /></div>}
+            </Suspense>
             {loadError && <p role="alert" className="mt-6 text-sm text-destructive">{loadError}</p>}
           </>
         )}
       </main>
       <SiteFooter />
       <Toaster position="top-center" />
-      {allowed && <OrderDetailPanel orderId={selectedOrderId} onClose={() => setSelectedOrderId(null)} onUpdated={(id, status) => setOrders((rows) => rows.map((row) => row.id === id ? { ...row, status } : row))} />}
+      {allowed && selectedOrderId !== null && (
+        <Suspense fallback={null}>
+          <OrderDetailPanel orderId={selectedOrderId} onClose={() => setSelectedOrderId(null)} onUpdated={(id, status) => setOrders((rows) => rows.map((row) => row.id === id ? { ...row, status } : row))} />
+        </Suspense>
+      )}
     </div>
   );
 }

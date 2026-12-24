@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { ProductTile } from "@/components/product-card";
 import type { CatalogCategory, CatalogProduct } from "@/lib/catalog.functions";
 
-export const CATEGORY_ICONS: Record<string, LucideIcon> = {
+const CATEGORY_ICONS: Record<string, LucideIcon> = {
   "game-top-ups": Gamepad2,
   "gift-cards": Gift,
   subscriptions: Repeat,

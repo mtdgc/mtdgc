@@ -89,8 +89,8 @@ export function VerifyPanel() {
                     Reference {row.proof.transaction_ref} · Submitted {new Date(row.proof.created_at).toLocaleString()}
                   </p>
                   {urls[row.proof.id] ? (
-                    <a href={urls[row.proof.id]} target="_blank" rel="noreferrer" className="mt-2 block">
-                      <img src={urls[row.proof.id]} alt={`Payment screenshot for ${row.order_number}`} className="max-h-72 w-full rounded-md object-contain" />
+                    <a href={urls[row.proof.id]} target="_blank" rel="noopener noreferrer" className="mt-2 block">
+                      <img src={urls[row.proof.id]} alt={`Payment screenshot for ${row.order_number}`} loading="lazy" decoding="async" className="max-h-72 w-full rounded-md object-contain" />
                     </a>
                   ) : (
                     <Button variant="outline" size="sm" className="mt-2 min-h-11" onClick={() => { if (row.proof) void open(row.proof.id); }}>View screenshot</Button>

@@ -114,13 +114,32 @@ function shape(row: RawProduct): CatalogProduct {
 
 // Published catalog reads only. Never cache admin, cart, order or user data here.
 const CACHE_TTL_MS = 60_000;
+const MAX_CACHE_ENTRIES = 200;
 const publicCache = new Map<string, { at: number; value: unknown }>();
 async function cached<T>(key: string, load: () => Promise<T>): Promise<T> {
+  const now = Date.now();
   const hit = publicCache.get(key);
-  if (hit && Date.now() - hit.at < CACHE_TTL_MS) return hit.value as T;
+  if (hit && now - hit.at < CACHE_TTL_MS) return hit.value as T;
   const value = await load();
-  publicCache.set(key, { at: Date.now(), value });
+  if (publicCache.size >= MAX_CACHE_ENTRIES) {
+    for (const [k, entry] of publicCache) {
+      if (now - entry.at >= CACHE_TTL_MS) publicCache.delete(k);
+    }
+    if (publicCache.size >= MAX_CACHE_ENTRIES) {
+      const oldestKey = publicCache.keys().next().value;
+      if (oldestKey !== undefined) publicCache.delete(oldestKey);
+    }
+  }
+  publicCache.set(key, { at: now, value });
   return value;
+}
+
+function parseSlugInput(data: { slug: string }): { slug: string } {
+  const slug = typeof data?.slug === "string" ? data.slug.trim() : "";
+  if (!slug || slug.length > 160) {
+    throw new Error("Invalid catalog address.");
+  }
+  return { slug };
 }
 
 function loadCatalog() {
@@ -131,8 +150,7 @@ function loadCatalog() {
     supabase.from("products").select(PRODUCT_SELECT).eq("is_published", true),
     supabase.from("categories").select("id, slug, name, description, is_published, sort_order").eq("is_published", true).order("sort_order"),
   ]);
-  if (products.error) throw new Error(products.error.message);
-  if (categories.error) throw new Error(categories.error.message);
+  if (products.error || categories.error) throw new Error("Could not load the catalog.");
   return {
     products: (products.data ?? []).map((row) => shape(row as RawProduct)),
     categories: (categories.data ?? []) as CatalogCategory[],
@@ -149,7 +167,7 @@ export const listLinkableGuideSlugs = createServerFn({ method: "GET" }).handler(
 });
 
 export const getProductBySlug = createServerFn({ method: "GET" })
-  .inputValidator((data: { slug: string }) => data)
+  .inputValidator(parseSlugInput)
   .handler(({ data }) => {
     if (catalogFixtureEnabled()) return fixtureProduct(data.slug);
     return cached(`product:${data.slug}`, async () => {
@@ -160,7 +178,7 @@ export const getProductBySlug = createServerFn({ method: "GET" })
       .eq("slug", data.slug)
       .eq("is_published", true)
       .maybeSingle();
-    if (error) throw new Error(error.message);
+    if (error) throw new Error("Could not load this product.");
     if (!row) return { product: null, related: [] as CatalogProduct[], explore: [] as CatalogProduct[], reviews: [] as PublicReview[] };
 
     const product = shape(row as RawProduct);
@@ -188,7 +206,7 @@ export const getProductBySlug = createServerFn({ method: "GET" })
   });
 
 export const getCategoryBySlug = createServerFn({ method: "GET" })
-  .inputValidator((data: { slug: string }) => data)
+  .inputValidator(parseSlugInput)
   .handler(async ({ data }) => {
     if (catalogFixtureEnabled()) return fixtureCategory(data.slug);
     const supabase = publicClient();
@@ -198,13 +216,14 @@ export const getCategoryBySlug = createServerFn({ method: "GET" })
       .eq("slug", data.slug)
       .eq("is_published", true)
       .maybeSingle();
-    if (error) throw new Error(error.message);
+    if (error) throw new Error("Could not load this category.");
     if (!category) return { category: null, products: [] as CatalogProduct[] };
-    const { data: rows } = await supabase
+    const { data: rows, error: rowsError } = await supabase
       .from("products")
       .select(PRODUCT_SELECT)
       .eq("is_published", true)
       .eq("category_id", category.id);
+    if (rowsError) throw new Error("Could not load this category.");
     return {
       category: category as CatalogCategory,
       products: (rows ?? []).map((r) => shape(r as RawProduct)),

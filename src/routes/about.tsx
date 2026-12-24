@@ -98,7 +98,7 @@ function AboutPage() {
             <Button asChild variant="outline" className="min-h-11"><Link to="/support">Contact support</Link></Button>
             <Button asChild variant="outline" className="min-h-11"><Link to="/track-order">Track an order</Link></Button>
             <Button asChild variant="outline" className="min-h-11"><Link to="/policies/refunds">Refund policy</Link></Button>
-            {supportUrl && <Button asChild variant="outline" className="min-h-11"><a href={supportUrl} target="_blank" rel="noreferrer">WhatsApp {WHATSAPP_DISPLAY}</a></Button>}
+            {supportUrl && <Button asChild variant="outline" className="min-h-11"><a href={supportUrl} target="_blank" rel="noopener noreferrer">WhatsApp {WHATSAPP_DISPLAY}</a></Button>}
           </div>
         </section>
       </main>

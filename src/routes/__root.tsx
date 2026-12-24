@@ -11,7 +11,7 @@ import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import displayFont from "@fontsource/space-grotesk/files/space-grotesk-latin-400-normal.woff2?url";
-import { CartProvider } from "../lib/cart";
+import { CartProvider } from "../components/cart-provider";
 import { CartDrawer } from "../components/cart-drawer";
 import { BottomNav } from "../components/bottom-nav";
 import { ScrollReveals } from "../components/scroll-reveals";
@@ -65,7 +65,7 @@ function ErrorComponent({ error, reset }: { error: unknown; reset: () => void })
   }, [error]);
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4">
+    <main id="main-content" tabIndex={-1} className="focus:outline-none flex min-h-screen items-center justify-center bg-background px-4">
       <div className="max-w-md text-center">
         <div className="mb-7 flex justify-center"><Wordmark size="lg" /></div>
         <h1 className="text-xl font-semibold tracking-tight text-foreground">
@@ -76,6 +76,7 @@ function ErrorComponent({ error, reset }: { error: unknown; reset: () => void })
         </p>
         <div className="mt-6 flex flex-wrap justify-center gap-2">
           <button
+            type="button"
             onClick={() => {
               router.invalidate();
               reset();
@@ -92,7 +93,7 @@ function ErrorComponent({ error, reset }: { error: unknown; reset: () => void })
           </a>
         </div>
       </div>
-    </div>
+    </main>
   );
 }
 

@@ -245,3 +245,42 @@ describe("public pages carry the trust copy", () => {
     }
   });
 });
+
+describe("a11y, security and performance guardrails", () => {
+  test("every target=_blank link in src includes both noopener and noreferrer", () => {
+    const files = walk(join(ROOT, "src")).filter((file) => /\.tsx?$/.test(file) && !file.endsWith(".test.ts"));
+    const offenders: string[] = [];
+    for (const file of files) {
+      const source = readFileSync(file, "utf8");
+      for (const match of source.matchAll(/<a\b[^>]*target="_blank"[^>]*>/gs)) {
+        const tag = match[0];
+        const rel = tag.match(/\brel="([^"]+)"/)?.[1] ?? "";
+        const tokens = rel.split(/\s+/);
+        if (!tokens.includes("noopener") || !tokens.includes("noreferrer")) {
+          offenders.push(`${file.slice(ROOT.length)}: ${tag.replace(/\s+/g, " ")}`);
+        }
+      }
+    }
+    assert.deepEqual(offenders, []);
+  });
+
+  test("root layout provides skip-to-content and main landmarks for not-found and error views", () => {
+    const root = read("src/routes/__root.tsx");
+    assert.match(root, /href="#main-content"[^>]*>Skip to main content</);
+    const mainMatches = root.match(/<main\s+id="main-content"/g) ?? [];
+    assert.equal(mainMatches.length, 2, "expected <main id=\"main-content\"> in NotFoundComponent and ErrorComponent");
+  });
+
+  test("catalog server functions never leak raw database error.message and bound slug input", () => {
+    const source = read("src/lib/catalog.functions.ts");
+    assert.equal(/throw new Error\([^)]*\.message\)/.test(source), false, "raw error.message thrown in catalog.functions.ts");
+    assert.match(source, /parseSlugInput/);
+    assert.match(source, /MAX_CACHE_ENTRIES/);
+  });
+
+  test("admin route lazy-loads tab panels instead of bundling them eagerly", () => {
+    const admin = read("src/routes/_authenticated/admin.tsx");
+    assert.match(admin, /lazy\(/);
+    assert.match(admin, /<Suspense\b/);
+  });
+});

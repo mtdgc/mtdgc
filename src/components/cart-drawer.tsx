@@ -64,7 +64,7 @@ function OpenCartDrawer() {
               {lines.map((line) => (
                 <li key={line.sku} className="flex flex-wrap items-center gap-3 border-b border-border pb-3">
                   {line.image ? (
-                    <img src={line.image} alt={line.productName} width={48} height={48} loading="lazy" className="size-12 shrink-0 rounded-md object-cover" />
+                    <img src={line.image} alt={line.productName} width={48} height={48} loading="lazy" decoding="async" className="size-12 shrink-0 rounded-md object-cover" />
                   ) : (
                     <span aria-hidden="true" className="size-12 rounded-md bg-secondary" />
                   )}

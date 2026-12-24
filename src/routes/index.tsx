@@ -4,7 +4,8 @@ import { ChevronDown, MessageCircle } from "lucide-react";
 import { useMemo } from "react";
 
 import { BuyerProtection } from "@/components/buyer-protection";
-import { HeroCarousel, buildSlides } from "@/components/home/hero-carousel";
+import { HeroCarousel } from "@/components/home/hero-carousel";
+import { buildSlides } from "@/components/home/hero-slides";
 import { CategoryRail, ProductRail, SectionHeader, SeeAll } from "@/components/home/rails";
 import { ProductArt } from "@/components/product-art";
 import { TrustBand } from "@/components/trust-band";
@@ -272,7 +273,7 @@ function Index() {
             </div>
             <Button asChild variant="primary" size="sm" className="ml-auto">
               {whatsappLink() ? (
-                <a href={whatsappLink()!} target="_blank" rel="noreferrer">Message</a>
+                <a href={whatsappLink()!} target="_blank" rel="noopener noreferrer">Message</a>
               ) : (
                 <Link to="/support">Get help</Link>
               )}

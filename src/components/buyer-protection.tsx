@@ -29,7 +29,7 @@ export function BuyerProtection() {
       </ul>
       {wa && (
         <p className="mt-3 text-sm">
-          <a href={wa} className="text-primary underline underline-offset-4" target="_blank" rel="noreferrer">Message support on WhatsApp</a>
+          <a href={wa} className="text-primary underline underline-offset-4" target="_blank" rel="noopener noreferrer">Message support on WhatsApp</a>
         </p>
       )}
     </section>

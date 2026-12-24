@@ -113,7 +113,7 @@ function SupportPage() {
         <div className="mt-5 flex flex-wrap gap-2">
           {supportUrl && (
             <Button asChild size="lg">
-              <a href={supportUrl} target="_blank" rel="noreferrer">
+              <a href={supportUrl} target="_blank" rel="noopener noreferrer">
                 Message MTDGC on WhatsApp
               </a>
             </Button>

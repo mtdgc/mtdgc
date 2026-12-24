@@ -172,7 +172,7 @@ export function OrderDetailPanel({ orderId, onClose, onUpdated }: { orderId: str
         ) : (
           <p className="mt-2 text-muted-foreground">No item details are recorded.</p>
         )}<p className="mt-2 font-medium tabular-nums">Total: {formatMoney(order.total_minor, order.currency)}</p></section>
-        <section><h2 className="font-display font-medium">Payment screenshot</h2>{proofUrl ? <a href={proofUrl} target="_blank" rel="noopener noreferrer" className="mt-2 block"><img src={proofUrl} alt="Customer payment screenshot" width={480} height={480} className="max-h-96 w-full object-contain" /><span className="inline-flex min-h-11 items-center text-primary">Open screenshot</span></a> : <p className="mt-2 text-muted-foreground">No payment screenshot has been submitted.</p>}</section>
+        <section><h2 className="font-display font-medium">Payment screenshot</h2>{proofUrl ? <a href={proofUrl} target="_blank" rel="noopener noreferrer" className="mt-2 block"><img src={proofUrl} alt="Customer payment screenshot" width={480} height={480} loading="lazy" decoding="async" className="max-h-96 w-full object-contain" /><span className="inline-flex min-h-11 items-center text-primary">Open screenshot</span></a> : <p className="mt-2 text-muted-foreground">No payment screenshot has been submitted.</p>}</section>
         <section><label htmlFor="admin-order-status" className="font-display font-medium">Order status</label><div className="mt-2"><OrderStatusSelect id="admin-order-status" status={order.status} disabled={busy} className="min-h-11 w-full rounded-md border border-input bg-card px-3 text-base" onChange={async (value) => {
           const status = ADMIN_ORDER_STATUSES.find((s) => s === value);
           if (!status) return;

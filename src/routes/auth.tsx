@@ -324,17 +324,17 @@ function AuthPage() {
 
         <div className="mt-6 space-y-2 text-sm">
           {mode !== "signin" && (
-            <button className="font-display text-primary" onClick={() => setMode("signin")}>Back to sign in</button>
+            <button type="button" className="inline-flex min-h-11 items-center font-display text-primary" onClick={() => setMode("signin")}>Back to sign in</button>
           )}
           {mode === "signin" && (
             <>
               <p>
                 New to MTDGC?{" "}
-                <button className="font-display text-primary" onClick={() => setMode("signup")}>Create an account</button>
+                <button type="button" className="inline-flex min-h-11 items-center font-display text-primary" onClick={() => setMode("signup")}>Create an account</button>
               </p>
               <p>
                 Forgot your password?{" "}
-                <button className="font-display text-primary" onClick={() => setMode("reset")}>Reset it</button>
+                <button type="button" className="inline-flex min-h-11 items-center font-display text-primary" onClick={() => setMode("reset")}>Reset it</button>
               </p>
             </>
           )}
