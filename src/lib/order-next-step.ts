@@ -18,6 +18,19 @@ const NEXT_STEPS: Readonly<Record<string, OrderNextStep>> = {
   refunded: { action: "check_delivery", message: "Action needed: check your payment account for the refund. This order status alone does not confirm a money transfer; contact support if you cannot find it." },
 };
 
-export function getOrderNextStep(status: string): OrderNextStep {
-  return NEXT_STEPS[status] ?? { action: "support", message: "Action needed: contact support to confirm the next step for this order. Do not make another payment without checking." };
+/**
+ * Next step for an AUD order waiting for payment: PayID, never the Nepal QR or bank details.
+ * Kept truthful when PayID is not open: the order page then says not to pay and to contact support.
+ */
+export const AUD_PENDING_PAYMENT_NEXT_STEP =
+  "Action needed: pay the exact AUD amount by PayID using the details shown at checkout or on your order page (contact support with your order number if you no longer have them), then upload your payment receipt and transaction reference on your order page. If a replacement proof was requested, upload it there; do not pay again. Unpaid orders are cancelled automatically after 24 hours.";
+
+/**
+ * Next step for a customer. When the order currency is known, a pending AUD order is told to pay by PayID
+ * instead of the Nepal QR or bank transfer wording.
+ */
+export function getOrderNextStep(status: string, currency?: string | null): OrderNextStep {
+  const step = NEXT_STEPS[status] ?? { action: "support" as const, message: "Action needed: contact support to confirm the next step for this order. Do not make another payment without checking." };
+  if (status === "pending_payment" && currency === "AUD") return { ...step, message: AUD_PENDING_PAYMENT_NEXT_STEP };
+  return step;
 }

@@ -27,8 +27,12 @@ const count = (source: string, pattern: RegExp) => (source.match(pattern) ?? [])
 describe("customer order reads are bounded by withDbTimeout", () => {
   test("order tracking lookup reads (rate-limit count, order, owner check) are bounded", () => {
     const lookup = block(ordersSource, "async function findOrderForLookup");
-    assert.equal(count(lookup, /withDbTimeout\(/g), 3);
-    assert.equal(count(lookup, /\.abortSignal\(signal\)/g), 2);
+    // The lookup order read plus its pre-migration fallback (without journey columns) are both bounded.
+    assert.equal(count(lookup, /withDbTimeout\(/g), 4);
+    assert.equal(count(lookup, /\.abortSignal\(signal\)/g), 3);
+    const lookupReads = lookup.match(/from\("orders"\)[\s\S]*?maybeSingle\(\)\)/g) ?? [];
+    assert.equal(lookupReads.length, 2);
+    for (const q of lookupReads) assert.match(q, /\.abortSignal\(signal\)/);
     assert.match(lookup, /withDbTimeout\(\(\) => supabaseAdmin\.auth\.getUser\(data\.bearer\)\)/);
   });
 

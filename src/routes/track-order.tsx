@@ -20,6 +20,7 @@ import { isSupportedOrderReference, normalizeOrderReference } from "@/lib/order-
 import { createSubmissionGuard } from "@/lib/submission-guard";
 
 import { breadcrumbLd, pageLd, canonicalLinks } from "@/lib/seo";
+import { inferOrderMarketJourney, type MarketJourney } from "@/lib/market-journeys";
 import { ORDER_RECEIPT_SUMMARY, ORDER_TRACKING_TIMELINE, REFUND_NO_CREDENTIALS } from "@/lib/trust-copy";
 
 export const Route = createFileRoute("/track-order")({
@@ -56,7 +57,7 @@ export const Route = createFileRoute("/track-order")({
 type TrackField = "order" | "contact";
 type TrackErrors = Partial<Record<TrackField, string>>;
 
-type Found = { orderNumber: string; status: string; currency?: string | null; createdAt: string; totalMinor: number; items: { name: string; variantName: string; isGiftCard: boolean; quantity: number; unitPriceMinor: number; totalMinor: number }[]; events: { status: string; at: string }[] };
+type Found = { orderNumber: string; status: string; currency?: string | null; marketJourney?: MarketJourney; recipientName?: string | null; createdAt: string; totalMinor: number; items: { name: string; variantName: string; isGiftCard: boolean; quantity: number; unitPriceMinor: number; totalMinor: number }[]; events: { status: string; at: string }[] };
 
 function TrackOrderPage() {
   const { order: initialOrder } = Route.useSearch();
@@ -235,7 +236,13 @@ function TrackOrderPage() {
             <p className="text-xs text-muted-foreground">
               Placed {new Date(found.createdAt).toLocaleDateString("en-GB")} · {formatMoney(found.totalMinor, found.currency)} · Status: {orderStatusLabel(found.status)}
             </p>
-            <OrderNextStep status={found.status} />
+            <OrderNextStep status={found.status} currency={found.currency} />
+            {(found.marketJourney ?? inferOrderMarketJourney({ currency: found.currency })) === "au_to_np_gift" && found.recipientName && (
+              <div className="mt-3 rounded-lg border border-border bg-background/60 p-3 text-xs">
+                <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground">Nepal gift recipient</p>
+                <p className="mt-1 break-words font-display text-sm font-medium text-foreground">{found.recipientName}</p>
+              </div>
+            )}
             <ul className="mt-2 text-sm">
               {found.items.map((i) => (
                 <li key={i.name + "-" + i.variantName}>

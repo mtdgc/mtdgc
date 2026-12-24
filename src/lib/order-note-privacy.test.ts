@@ -33,7 +33,12 @@ describe("MT-0109 internal order-note privacy boundary", () => {
 
   test("single-order customer viewer does not fetch or return staff notes", () => {
     const viewer = section(orders, "export const getOrderForViewer", "export const getPaymentSettings");
-    assert.doesNotMatch(viewer, /order_status_events|created_by|event\.note/);
+    // The viewer may read the status history for timeline timestamps, but only status and created_at, never staff notes.
+    const eventSelects = viewer.match(/order_status_events\([^)]*\)/g) ?? [];
+    assert.ok(eventSelects.length >= 1);
+    for (const sel of eventSelects) assert.equal(sel, "order_status_events(status, created_at)");
+    assert.doesNotMatch(viewer, /created_by|event\.note|\bnote\b/);
+    assert.match(viewer, /events:\s*\(order\.order_status_events\s*\?\?\s*\[\]\)\.map\(\(e\) => \(\{ status: e\.status, at: e\.created_at \}\)\)/);
   });
 
   test("staff note writes authenticate and authorize before inserting the note", () => {

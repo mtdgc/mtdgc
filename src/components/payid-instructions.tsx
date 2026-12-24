@@ -1,40 +1,9 @@
-import { useEffect, useRef, useState } from "react";
-import { Check, Copy } from "lucide-react";
-
 import { formatMoney } from "@/lib/format";
 import { audAmountForCopy } from "@/lib/payments";
-import { COPY_FAILURE_MESSAGE, COPY_SUCCESS_MESSAGE, copyTextSafely } from "@/lib/safe-clipboard";
+import { CopyButton } from "@/components/copy-button";
 
 export const PAYID_NAME_CHECK_PROMPT =
   "Before you send, check that the account name shown in your Australian bank app matches the account name above. If it does not match, do not pay; contact support with your order number.";
-
-function CopyButton({ label, value }: { label: string; value: string }) {
-  const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
-  const timer = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(timer.current), []);
-  return (
-    <div className="flex shrink-0 flex-col items-end gap-1">
-      <button
-        type="button"
-        aria-label={`Copy ${label}`}
-        onClick={async () => {
-          const ok = await copyTextSafely(value);
-          setState(ok ? "copied" : "failed");
-          window.clearTimeout(timer.current);
-          // Keep the manual-copy hint visible longer so it can be read and acted on.
-          timer.current = window.setTimeout(() => setState("idle"), ok ? 2500 : 8000);
-        }}
-        className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-border bg-secondary px-3 font-display text-xs font-medium hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
-      >
-        {state === "copied" ? <Check className="size-3.5 text-primary" aria-hidden="true" /> : <Copy className="size-3.5" aria-hidden="true" />}
-        <span>{state === "copied" ? COPY_SUCCESS_MESSAGE : "Copy"}</span>
-      </button>
-      <span role="status" aria-live="polite" className={state === "failed" ? "max-w-40 text-right text-xs text-amber-700 dark:text-amber-300" : "sr-only"}>
-        {state === "copied" ? `${label} copied` : state === "failed" ? COPY_FAILURE_MESSAGE : ""}
-      </span>
-    </div>
-  );
-}
 
 function Row({ label, value, copyValue, mono = true }: { label: string; value: string; copyValue?: string; mono?: boolean }) {
   return (

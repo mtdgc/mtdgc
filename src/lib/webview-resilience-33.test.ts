@@ -363,7 +363,9 @@ describe("safe clipboard", () => {
   test("copy status messages match the requested wording", () => {
     assert.equal(COPY_SUCCESS_MESSAGE, "Copied");
     assert.equal(COPY_FAILURE_MESSAGE, "Could not copy automatically. Please select and copy manually.");
-    for (const file of ["components/payid-instructions.tsx", "components/order-timeline-receipt.tsx"]) {
+    // PayID rows use the shared CopyButton, so the PayID check follows that component.
+    assert.match(src("components/payid-instructions.tsx"), /<CopyButton /);
+    for (const file of ["components/copy-button.tsx", "components/order-timeline-receipt.tsx"]) {
       const code = src(file);
       assert.match(code, /copyTextSafely/, file);
       assert.match(code, /role="status"/, file);

@@ -127,7 +127,7 @@ function OrdersPage() {
                       {orderStatusLabel(order.status)}
                     </span>
                   </div>
-                  <OrderNextStep status={order.status} />
+                  <OrderNextStep status={order.status} currency={order.currency} />
                   <ol className="mt-3 grid gap-2 sm:grid-cols-4">
                     {ORDER_STEPS.map((step, index) => (
                       <li key={step.title} aria-current={index === current ? "step" : undefined} className={`text-xs ${index <= current ? "text-foreground" : "text-muted-foreground"}`}>

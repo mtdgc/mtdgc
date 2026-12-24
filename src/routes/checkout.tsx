@@ -56,6 +56,7 @@ import { enabledProviders, isPayIdEnabled, payIdConfig, providersFor, type Payme
 import { checkoutMetaDescription } from "@/lib/meta-descriptions";
 import { Check, ChevronDown, Lock, QrCode, ShieldCheck, Wallet } from "lucide-react";
 import { PayIdInstructions } from "@/components/payid-instructions";
+import { NepalPaymentInstructions } from "@/components/copy-button";
 
 export const Route = createFileRoute("/checkout")({
   head: () => ({
@@ -832,14 +833,7 @@ function CheckoutPage() {
                         <p className="mt-2">PayID is coming soon and is not open yet. Do not pay: contact support with your order number.</p>
                       )
                     ) : pay?.configured ? (
-                      <div className="mt-2 space-y-2">
-                        <p>Pay {money(placed.totalMinor)} using the details below, then keep your transaction reference.</p>
-                        {pay.qrUrl && <img src={pay.qrUrl} alt="Payment QR code" width={220} height={220} decoding="async" className="size-[220px] rounded-lg border border-border bg-white object-contain p-2" />}
-                        {pay.bankName && <p>Bank: <strong>{pay.bankName}</strong></p>}
-                        {pay.accountName && <p>Account name: <strong>{pay.accountName}</strong></p>}
-                        {pay.accountNumber && <p>Account number: <strong className="font-mono">{pay.accountNumber}</strong></p>}
-                        {pay.instructions && <p className="text-muted-foreground">{pay.instructions}</p>}
-                      </div>
+                      <NepalPaymentInstructions details={pay} amountLabel={money(placed.totalMinor)} />
                     ) : payUnavailable ? (
                       <PaymentSettingsRetry retrying={payRetrying} retryStatus={payRetryStatus} onRetry={() => void refreshPay(true)} />
                     ) : (

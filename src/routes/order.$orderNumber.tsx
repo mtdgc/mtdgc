@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { getGuestAccessToken, loadSupabaseClientIfSession } from "@/integrations/supabase/lazy-client";
 import { formatMoney, orderStatusLabel, whatsappLink, SITE_URL } from "@/lib/format";
 import { GIFT_CARD_PRICE_DISCLOSURE } from "@/lib/gift-card-pricing";
-import { getOrderForViewer } from "@/lib/orders.functions";
+import { getOrderForViewer, getPaymentSettings } from "@/lib/orders.functions";
 import { PaymentProofForm } from "@/components/payment-proof-form";
 import { createSubmissionGuard } from "@/lib/submission-guard";
 import { OrderLoading } from "@/components/order-loading";
@@ -19,6 +19,8 @@ import { ORDER_RETRY_FAILED_STATUS, RETRYING_STATUS } from "@/lib/customer-safe-
 import { OrderNextStep } from "@/components/order-next-step";
 import { OrderTimelineReceipt } from "@/components/order-timeline-receipt";
 import { PayIdInstructions } from "@/components/payid-instructions";
+import { NepalPaymentInstructions } from "@/components/copy-button";
+import { MISSING_PAYMENT_DETAILS } from "@/lib/customer-copy";
 import { payIdConfig } from "@/lib/payments";
 import { getMarketJourneyMeta, inferOrderMarketJourney, type MarketJourney } from "@/lib/market-journeys";
 import { normalizeOrderReference } from "@/lib/order-reference";
@@ -84,6 +86,26 @@ function OrderPage() {
   // Synchronous lock: a rapid double-tap can fire twice before React renders the disabled button.
   const unlockGuard = useRef(createSubmissionGuard());
   const retryGuard = useRef(createSubmissionGuard());
+  // Nepal (NPR) QR or bank details, loaded only once a pending NPR order is visible, so a customer who
+  // returns to the order page later still sees how to pay instead of being sent to support.
+  const loadPaymentSettings = useServerFn(getPaymentSettings);
+  const [nepalPay, setNepalPay] = useState<Awaited<ReturnType<typeof getPaymentSettings>> | { configured: false; unavailable: true } | null>(null);
+  const needsNepalPaymentDetails = state === "found" && order?.status === "pending_payment" && order.currency !== "AUD";
+
+  async function refreshNepalPay() {
+    let result: Awaited<ReturnType<typeof getPaymentSettings>> | { configured: false; unavailable: true };
+    try {
+      result = await loadPaymentSettings();
+    } catch {
+      result = { configured: false, unavailable: true };
+    }
+    setNepalPay(result);
+  }
+
+  useEffect(() => {
+    if (needsNepalPaymentDetails && nepalPay === null) void refreshNepalPay();
+    // refreshNepalPay only calls stable setters and the server function.
+  }, [needsNepalPaymentDetails]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function load(withContact?: string): Promise<OrderPageState> {
     let next: OrderPageState;
@@ -241,14 +263,14 @@ function OrderPage() {
                 {getMarketJourneyMeta(order.marketJourney ?? inferOrderMarketJourney({ currency: order.currency })).shortBadge}
               </span>
             </div>
-            <OrderNextStep status={order.status} />
+            <OrderNextStep status={order.status} currency={order.currency} />
             <p className="mt-1 text-muted-foreground">Placed {new Date(order.createdAt).toLocaleString("en-NP")}</p>
             {(order.marketJourney ?? inferOrderMarketJourney({ currency: order.currency })) === "au_to_np_gift" && (order.recipientName || order.recipientContact) && (
               <div className="mt-3 rounded-lg border border-border bg-background/60 p-3 text-xs">
                 <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground">Nepal gift recipient</p>
-                {order.recipientName && <p className="mt-1 font-display text-sm font-medium text-foreground">{order.recipientName}</p>}
-                {order.recipientContact && <p className="text-muted-foreground">{order.recipientContact}</p>}
-                {order.giftNote && <p className="mt-1 italic text-foreground">"{order.giftNote}"</p>}
+                {order.recipientName && <p className="mt-1 break-words font-display text-sm font-medium text-foreground">{order.recipientName}</p>}
+                {order.recipientContact && <p className="break-words text-muted-foreground">{order.recipientContact}</p>}
+                {order.giftNote && <p className="mt-1 break-words italic text-foreground">"{order.giftNote}"</p>}
               </div>
             )}
             <ul className="mt-3 space-y-1">
@@ -285,7 +307,21 @@ function OrderPage() {
               }
               return (
                 <>
-                  <p className="mt-3">Thanks, we have your order. Pay using the QR or bank details shown when you placed the order, then upload your screenshot here. If you no longer have those details, contact support with your order number before paying.</p>
+                  <div className="mt-3 rounded-xl border border-border bg-background/40 p-4">
+                    <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground">Pay {formatMoney(order.totalMinor, order.currency)} by QR or bank transfer</p>
+                    {nepalPay === null ? (
+                      <p role="status" className="mt-2 text-muted-foreground">Loading payment details.</p>
+                    ) : nepalPay.configured ? (
+                      <NepalPaymentInstructions details={nepalPay} amountLabel={formatMoney(order.totalMinor, order.currency)} />
+                    ) : "unavailable" in nepalPay && nepalPay.unavailable ? (
+                      <div className="mt-2 space-y-2">
+                        <p role="status">Payment details could not be loaded right now. Do not pay yet: retry, or contact support with your order number and we will confirm how to pay.</p>
+                        <Button type="button" variant="outline" className="min-h-11 print:hidden" onClick={() => { setNepalPay(null); void refreshNepalPay(); }}>Retry</Button>
+                      </div>
+                    ) : (
+                      <p className="mt-2">{MISSING_PAYMENT_DETAILS}</p>
+                    )}
+                  </div>
                   <PaymentProofForm orderNumber={order.orderNumber} />
                 </>
               );

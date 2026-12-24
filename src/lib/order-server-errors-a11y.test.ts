@@ -190,7 +190,8 @@ describe("/order/$orderNumber live-region and focus management", () => {
     assert.match(retry, /setRetryStatus\(RETRYING_STATUS\)/);
     assert.match(retry, /setRetryStatus\(next === "unavailable" \? ORDER_RETRY_FAILED_STATUS : ""\)/);
     // A retry never renders a native disabled button.
-    const fallback = orderPage.slice(orderPage.indexOf('state === "unavailable" && ('), orderPage.indexOf('state === "found" && order'));
+    // Match the rendered found section exactly; earlier code may mention `state === "found" && order` too.
+    const fallback = orderPage.slice(orderPage.indexOf('state === "unavailable" && ('), orderPage.indexOf('{state === "found" && order && ('));
     assert.ok(fallback.length > 0);
     assert.doesNotMatch(fallback, /disabled=\{busy\}/);
   });

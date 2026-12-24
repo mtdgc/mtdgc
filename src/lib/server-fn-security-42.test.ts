@@ -354,7 +354,15 @@ describe("failed submissions keep customer input", () => {
     assert.match(supportCatch, /setStatus\("error"\)/);
     assert.doesNotMatch(support, /setDescription\(""\)|setOrderNumber\(""\)/);
     const proof = read("../components/payment-proof-form.tsx");
-    assert.doesNotMatch(proof, /setRef\(""\)|setFile\(null\)/);
+    // Failed submissions (server rejection or network error) keep the typed reference and the selected screenshot.
+    // The customer may still remove or replace an invalid screenshot on purpose, so only the failure paths are checked.
+    assert.doesNotMatch(proof, /setRef\(""\)/);
+    const proofStart = proof.indexOf("const res = await submit({ data: fd });");
+    const proofFailure = proof.slice(proofStart, proof.indexOf("} finally {", proofStart));
+    assert.ok(proofStart > 0 && proofFailure.length > 0);
+    assert.match(proofFailure, /else setErrors\(\{ \.\.\.NO_PAYMENT_PROOF_ERRORS, form: res\.error \}\)/);
+    assert.match(proofFailure, /setErrors\(\{ \.\.\.NO_PAYMENT_PROOF_ERRORS, form: "Something went wrong\. Please try again\." \}\)/);
+    assert.doesNotMatch(proofFailure, /setRef\(|setFile\(|\.value = ""/);
     const checkout = read("../routes/checkout.tsx");
     const placeCatch = checkout.slice(checkout.indexOf("} catch (error) {", checkout.indexOf("const submitOrder")), checkout.indexOf("} finally {", checkout.indexOf("const submitOrder")));
     assert.doesNotMatch(placeCatch, /\bclear\(\)|setName\(""\)|setPhone\(""\)|setEmail\(""\)/);

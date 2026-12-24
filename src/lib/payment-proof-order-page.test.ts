@@ -39,7 +39,8 @@ describe("payment-proof per-field validation", () => {
     assert.equal(validatePaymentProofFile(null), PAYMENT_PROOF_FILE_MISSING_MESSAGE);
     assert.equal(validatePaymentProofFile(undefined), PAYMENT_PROOF_FILE_MISSING_MESSAGE);
     assert.equal(validatePaymentProofFile({ size: 10, type: "application/pdf" }), PAYMENT_PROOF_FILE_TYPE_MESSAGE);
-    assert.equal(validatePaymentProofFile({ size: 10, type: "" }), PAYMENT_PROOF_FILE_TYPE_MESSAGE);
+    // No declared type and no file name: the server verifies the real signature, matching checkPaymentProofFile.
+    assert.equal(validatePaymentProofFile({ size: 10, type: "" }), "");
     assert.equal(validatePaymentProofFile({ size: 5242881, type: "image/png" }), PAYMENT_PROOF_FILE_SIZE_MESSAGE);
     assert.equal(validatePaymentProofFile({ size: 5242880, type: "image/png" }), "");
   });

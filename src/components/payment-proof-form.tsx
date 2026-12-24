@@ -7,11 +7,13 @@ import { reportOrderFlowError } from "@/lib/error-reporting";
 import { safeStorageGetEither } from "@/lib/safe-storage";
 import { submitPaymentProof } from "@/lib/orders.functions";
 import { createSubmissionGuard } from "@/lib/submission-guard";
+import { formatProofFileSize } from "@/lib/payment-proof-form";
 import {
   clearPaymentProofFieldError,
   firstInvalidPaymentProofField,
   hasPaymentProofFieldErrors,
   NO_PAYMENT_PROOF_ERRORS,
+  validatePaymentProofFile,
   validatePaymentProofForm,
   type PaymentProofFieldErrors,
 } from "@/lib/payment-proof-form";
@@ -23,6 +25,8 @@ export function PaymentProofForm({ orderNumber, onDone }: { orderNumber: string;
   const [errors, setErrors] = useState<PaymentProofFieldErrors>(NO_PAYMENT_PROOF_ERRORS);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
+  // Polite confirmation after the customer removes the selected screenshot.
+  const [fileCleared, setFileCleared] = useState(false);
   const refInput = useRef<HTMLInputElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   // Synchronous lock: a rapid double-tap can fire twice before React renders the disabled button.
@@ -35,6 +39,12 @@ export function PaymentProofForm({ orderNumber, onDone }: { orderNumber: string;
     if (busy || submitGuard.current.pending()) return;
     const r = ref.trim();
     const next = validatePaymentProofForm(ref, file);
+    // A file that failed validation is dropped from the input straight away, so retrying always starts from a
+    // clean picker and the customer never re-sends the same rejected screenshot by accident.
+    if (file && next.file) {
+      setFile(null);
+      if (fileInput.current) fileInput.current.value = "";
+    }
     if (hasPaymentProofFieldErrors(next) || !file) {
       setErrors(next);
       const first = firstInvalidPaymentProofField(next);
@@ -67,6 +77,29 @@ export function PaymentProofForm({ orderNumber, onDone }: { orderNumber: string;
     }
   }
 
+  function onFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const picked = e.target.files?.[0] ?? null;
+    setFileCleared(false);
+    const problem = picked ? validatePaymentProofFile(picked) : "";
+    if (picked && problem) {
+      // Report an invalid or oversized screenshot as soon as it is picked, and reset the input for a retry.
+      setFile(null);
+      e.target.value = "";
+      setErrors((current) => ({ ...clearPaymentProofFieldError(current, "file"), file: problem }));
+      return;
+    }
+    setFile(picked);
+    setErrors((current) => clearPaymentProofFieldError(current, "file"));
+  }
+
+  function clearSelectedFile() {
+    setFile(null);
+    if (fileInput.current) fileInput.current.value = "";
+    setErrors((current) => clearPaymentProofFieldError(current, "file"));
+    setFileCleared(true);
+    fileInput.current?.focus();
+  }
+
   return (
     <form onSubmit={onSubmit} className="mt-4 grid gap-3 rounded-lg border border-border p-4" noValidate>
       <h3 className="font-display text-sm font-medium">I've paid</h3>
@@ -96,11 +129,25 @@ export function PaymentProofForm({ orderNumber, onDone }: { orderNumber: string;
           name="file"
           type="file"
           accept="image/jpeg,image/png,image/webp"
-          onChange={(e) => { setFile(e.target.files?.[0] ?? null); setErrors((current) => clearPaymentProofFieldError(current, "file")); }}
+          onChange={onFileChange}
           aria-invalid={errors.file ? true : undefined}
           aria-describedby={errors.file ? "proof-file-error" : undefined}
           className="mt-1 block min-h-11 w-full text-sm file:mr-3 file:min-h-11 file:rounded-md file:border file:border-border file:bg-secondary file:px-3 file:text-sm file:text-foreground"
         />
+        {file && (
+          <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+            <span className="min-w-0 break-all text-muted-foreground">Selected: {file.name} ({formatProofFileSize(file.size)})</span>
+            <button
+              type="button"
+              onClick={clearSelectedFile}
+              disabled={busy}
+              className="inline-flex min-h-11 min-w-11 items-center rounded-md border border-border bg-secondary px-3 font-display text-xs font-medium hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+            >
+              Remove screenshot
+            </button>
+          </div>
+        )}
+        <p role="status" aria-live="polite" className="sr-only">{fileCleared && !file ? "Screenshot removed." : ""}</p>
         {errors.file && <p id="proof-file-error" className="mt-1 text-xs text-destructive">{errors.file}</p>}
       </div>
       {errors.form && <p id="proof-error" role="alert" className="text-xs text-destructive">{errors.form}</p>}

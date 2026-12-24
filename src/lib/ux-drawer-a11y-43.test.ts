@@ -99,8 +99,15 @@ describe("PayID and AUD copy", () => {
   test("PayID rows wrap long values and copy buttons are named", () => {
     const payid = read("src/components/payid-instructions.tsx");
     assert.match(payid, /break-all/);
-    assert.match(payid, /aria-label=\{\x60Copy \$\{label\}\x60\}/);
-    assert.match(payid, /role="status" aria-live="polite"/);
+    // The copy button moved into the shared CopyButton component, which PayID rows must use.
+    const copyButton = read("src/components/copy-button.tsx");
+    assert.match(payid, /import \{ CopyButton \} from "@\/components\/copy-button"/);
+    assert.match(payid, /<CopyButton label=\{label\} value=\{copyValue\} \/>/);
+    assert.match(copyButton, /aria-label=\{\x60Copy \$\{label\}\x60\}/);
+    assert.match(copyButton, /role="status" aria-live="polite"/);
+    assert.match(copyButton, /min-h-11 min-w-11/);
+    assert.match(copyButton, /copyTextSafely\(/);
+    assert.doesNotMatch(payid + copyButton, /navigator\.clipboard|execCommand/);
     assert.match(payid, /label="Order number \(reference\)"/);
   });
 

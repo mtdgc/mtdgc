@@ -346,12 +346,26 @@ async function findOrderForLookup(data: { orderNumber: string; contact: string; 
 
     const orderNumber = normalizeOrderReference(data.orderNumber);
     if (!isPlausibleOrderNumber(orderNumber)) return { status: "not_found" as const };
-    const { data: order, error: orderError } = await withDbTimeout((signal) => supabaseAdmin
+    const baseLookupSelect = "id, user_id, status, currency, created_at, total_minor, verification_hash, guest_email, order_items(product_name, variant_name, quantity, unit_price_minor, line_total_minor, products(categories(slug))), order_status_events(status, created_at)";
+    const lookupResult = await withDbTimeout((signal) => supabaseAdmin
       .from("orders")
-      .select("id, user_id, status, currency, created_at, total_minor, verification_hash, guest_email, order_items(product_name, variant_name, quantity, unit_price_minor, line_total_minor, products(categories(slug))), order_status_events(status, created_at)")
+      .select(`market_journey, recipient_name, ${baseLookupSelect}`)
       .eq("order_number", orderNumber)
       .abortSignal(signal)
       .maybeSingle());
+    let order: (Omit<NonNullable<typeof lookupResult.data>, "market_journey" | "recipient_name"> & { market_journey?: string | null; recipient_name?: string | null }) | null = lookupResult.data;
+    let orderError = lookupResult.error;
+    if (orderError && isMissingJourneyColumnError(orderError)) {
+      // Before the market journey migration, track without journey and gift recipient details.
+      const fallback = await withDbTimeout((signal) => supabaseAdmin
+        .from("orders")
+        .select(baseLookupSelect)
+        .eq("order_number", orderNumber)
+        .abortSignal(signal)
+        .maybeSingle());
+      order = fallback.data;
+      orderError = fallback.error;
+    }
     // A failed query is not "not found": tell the customer tracking is unavailable instead of denying the order.
     if (orderError) throw new Error("order lookup query failed");
     if (!order) return { status: "not_found" as const };
@@ -371,6 +385,9 @@ async function findOrderForLookup(data: { orderNumber: string; contact: string; 
         orderNumber,
         status: order.status,
         currency: order.currency,
+        marketJourney: inferOrderMarketJourney(order),
+        // Only the recipient name is returned for gift orders; the recipient contact and gift note stay private to the order page.
+        recipientName: inferOrderMarketJourney(order) === "au_to_np_gift" ? (order.recipient_name ?? null) : null,
         createdAt: order.created_at,
         totalMinor: order.total_minor,
         items: (order.order_items ?? []).map((i) => summariseOrderItem(i)),
@@ -440,7 +457,7 @@ async function loadOrderForViewer(
   orderNumber: string,
 ) {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const baseViewerSelect = "id, user_id, status, currency, created_at, total_minor, verification_hash, access_token_hash, guest_email, order_items(product_name, variant_name, quantity, unit_price_minor, line_total_minor, products(categories(slug)))";
+    const baseViewerSelect = "id, user_id, status, currency, created_at, total_minor, verification_hash, access_token_hash, guest_email, order_items(product_name, variant_name, quantity, unit_price_minor, line_total_minor, products(categories(slug))), order_status_events(status, created_at)";
     const viewerResult = await withDbTimeout((signal) => supabaseAdmin
       .from("orders")
       .select(`market_journey, recipient_name, recipient_contact, gift_note, ${baseViewerSelect}`)
@@ -462,6 +479,7 @@ async function loadOrderForViewer(
       recipient_contact?: string | null;
       gift_note?: string | null;
       order_items?: OrderItemSummarySource[] | null;
+      order_status_events?: { status: string; created_at: string }[] | null;
     } | null = viewerResult.data;
     if (viewerResult.error && isMissingJourneyColumnError(viewerResult.error)) {
       const fallback = await withDbTimeout((signal) => supabaseAdmin
@@ -515,6 +533,7 @@ async function loadOrderForViewer(
         createdAt: order.created_at,
         totalMinor: order.total_minor,
         items: (order.order_items ?? []).map((i) => summariseOrderItem(i)),
+        events: (order.order_status_events ?? []).map((e) => ({ status: e.status, at: e.created_at })),
       },
     };
 }

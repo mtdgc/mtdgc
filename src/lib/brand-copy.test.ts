@@ -235,6 +235,20 @@ describe("PayID copy is dynamic in both states", () => {
     const order = read("src/routes/order.$orderNumber.tsx");
     assert.match(order, /order\.currency === "AUD"/);
     assert.match(order, /<PayIdInstructions/);
-    assert.match(order, /Pay using the QR or bank details shown when you placed the order/);
+    // NPR pending orders now show the same QR or bank details (shared NepalPaymentInstructions) on the order page.
+    assert.match(order, /by QR or bank transfer/);
+    assert.match(order, /<NepalPaymentInstructions/);
+    const nprBlock = order.slice(order.indexOf("<NepalPaymentInstructions"));
+    assert.doesNotMatch(nprBlock.slice(0, 400), /PayID/);
+    const audStart = order.indexOf('if (order.currency === "AUD") {');
+    assert.ok(audStart > 0);
+    const audOnly = order.slice(audStart, order.indexOf("by QR or bank transfer", audStart));
+    assert.ok(audOnly.length > 0);
+    assert.match(audOnly, /<PayIdInstructions/);
+    assert.doesNotMatch(audOnly, /QR or bank/);
+    const nepal = read("src/components/copy-button.tsx");
+    assert.match(nepal, /export function NepalPaymentInstructions/);
+    assert.match(nepal, /using the details below/);
+    assert.doesNotMatch(nepal, /PayID/);
   });
 });
