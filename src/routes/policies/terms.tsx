@@ -7,6 +7,7 @@ import { SiteHeader } from "@/components/site-header";
 import { SITE_URL } from "@/lib/format";
 import { isPayIdEnabled } from "@/lib/payments";
 import { breadcrumbLd, pageLd, canonicalLinks } from "@/lib/seo";
+import { GIFT_NOT_REMITTANCE, marketJourneyCopy } from "@/lib/trust-copy";
 
 export const Route = createFileRoute("/policies/terms")({
   head: () => ({
@@ -65,9 +66,23 @@ function TermsPage() {
             Prices can change as supplier pricing changes. The price shown when you place your order is the price that
             applies to that order.
           </p>
+          <section aria-labelledby="terms-journeys">
+            <h2 id="terms-journeys" className="font-display text-lg font-medium text-foreground">Order options</h2>
+            <p className="mt-2">Checkout offers three order options:</p>
+            <ul className="mt-2 list-disc space-y-1 pl-5">
+              {marketJourneyCopy(isPayIdEnabled()).map((journey) => (
+                <li key={journey.title}><span className="font-medium text-foreground">{journey.title}:</span> {journey.body}</li>
+              ))}
+            </ul>
+            <p className="mt-2">{GIFT_NOT_REMITTANCE}</p>
+          </section>
           <p>
             You are responsible for the accuracy of the account details you give us, including player IDs, zone or
             server values and email addresses.
+          </p>
+          <p>
+            MTDGC never asks for your password, one-time code (OTP), PIN or bank login. Never share them with anyone,
+            including someone claiming to represent MTDGC.
           </p>
           <p>
             Products supplied by MTDGC remain subject to the terms of the platform that issues them. We cannot override

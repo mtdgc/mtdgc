@@ -2,10 +2,11 @@ import { Landmark, MessageCircle, PackageSearch, QrCode, ShieldCheck, Wallet } f
 
 import { enabledProviders, isPayIdEnabled } from "@/lib/payments";
 import { payIdStatusLine } from "@/lib/customer-copy";
+import { currencyTrustPoint } from "@/lib/trust-copy";
 
 const POINTS = [
-  { icon: ShieldCheck, title: "Verified, then delivered", body: "Pay the NPR total. Your order is delivered after payment is verified." },
-  { icon: Wallet, title: "NPR, with an A$ guide", body: "You pay in rupees. Australian customers can read the dollar guide." },
+  { icon: ShieldCheck, title: "Verified, then delivered", body: isPayIdEnabled() ? "Pay the total shown for your order. It is delivered after payment is verified." : "Pay the NPR total. Your order is delivered after payment is verified." },
+  { icon: Wallet, ...currencyTrustPoint(isPayIdEnabled()) },
   { icon: PackageSearch, title: "Check your order", body: "See the current status with your order number." },
   { icon: MessageCircle, title: "Support on WhatsApp", body: "Orders are placed on the site. Message the team if you need help." },
 ];

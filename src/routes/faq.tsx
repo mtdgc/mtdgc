@@ -9,6 +9,8 @@ import { SiteHeader } from "@/components/site-header";
 import { SITE_URL } from "@/lib/format";
 import { breadcrumbLd, pageLd, canonicalLinks } from "@/lib/seo";
 import { AUD_PAYMENT_NOTE, DELIVERY_RESULT, DELIVERY_TIMING, PAYMENT_STEPS } from "@/lib/customer-copy";
+import { isPayIdEnabled } from "@/lib/payments";
+import { GIFT_NOT_REMITTANCE, marketJourneyCopy, ORDER_RECEIPT_SUMMARY, ORDER_TRACKING_TIMELINE } from "@/lib/trust-copy";
 
 const FAQS: [string, string][] = [
   [
@@ -22,6 +24,14 @@ const FAQS: [string, string][] = [
   [
     "How do I pay?",
     `${PAYMENT_STEPS} No card payments are taken on this site. ${AUD_PAYMENT_NOTE}`,
+  ],
+  [
+    "What order options are there?",
+    `${marketJourneyCopy(isPayIdEnabled()).map((journey) => `${journey.title}: ${journey.body}`).join(" ")} ${GIFT_NOT_REMITTANCE}`,
+  ],
+  [
+    "How do I track my order and get a receipt?",
+    `Open the Track order page and enter your order number with the email or phone number used on the order. ${ORDER_TRACKING_TIMELINE} ${ORDER_RECEIPT_SUMMARY}`,
   ],
   [
     "How do I receive what I ordered?",
@@ -41,7 +51,7 @@ const FAQS: [string, string][] = [
   ],
   [
     "Can I get a refund?",
-    "Please contact support before delivery if you need to cancel an order. Codes that have been revealed and top-ups that have been credited cannot be reversed. The refund policy explains how requests are reviewed.",
+    "Please contact support before delivery if you need to cancel an order. Codes that have been revealed and top-ups that have been credited cannot be reversed. To ask for a refund, contact support or WhatsApp with your order number. Our team reviews the request against the refund policy and the payment and delivery records for that order, then tells you the outcome.",
   ],
   [
     "Do I need an account?",

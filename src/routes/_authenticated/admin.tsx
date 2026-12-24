@@ -310,7 +310,7 @@ function AdminPage() {
                   <p className="mt-1 font-display text-3xl font-semibold">
                     {supportMetrics.status === "ready" && supportRate !== null
                       ? supportRate.toFixed(1)
-                      : "—"}
+                      : "Not set"}
                   </p>
                   {supportMetrics.status === "ready" ? (
                     <p className="mt-1 text-sm text-muted-foreground">

@@ -10,6 +10,8 @@ import { Button } from "@/components/ui/button";
 import { BRAND_DESCRIPTION, BRAND_FULL_NAME, BRAND_NAME, BRAND_TAGLINE, organizationJson } from "@/lib/brand";
 import { SITE_URL, WHATSAPP_DISPLAY, whatsappLink } from "@/lib/format";
 import { breadcrumbLd, ldScript, pageLd, canonicalLinks } from "@/lib/seo";
+import { isPayIdEnabled } from "@/lib/payments";
+import { GIFT_NOT_REMITTANCE, marketJourneyCopy, marketPricingLine } from "@/lib/trust-copy";
 
 export const Route = createFileRoute("/about")({
   head: () => ({
@@ -54,7 +56,7 @@ function AboutPage() {
             You order on this website. Each listing shows the pack, the region and the details we need from you. Checkout gives you an order number and the NPR total. You pay that total by QR code or bank transfer, upload your payment confirmation, and the top-up or code is delivered after payment is verified.
           </p>
           <p>
-            Prices are in Nepalese rupees. Customers in Australia also see an Australian dollar guide beside the NPR price so the amount is easy to read. The guide is not a second price. The amount you pay is the NPR total at checkout.
+            {marketPricingLine(isPayIdEnabled())}
           </p>
           <p>
             {BRAND_NAME} serves customers in Nepal and Australia from this store. Support is on WhatsApp at {WHATSAPP_DISPLAY} and on the support page. Have your order number ready and the team will pick up the order from there.
@@ -62,6 +64,20 @@ function AboutPage() {
         </section>
 
         <ResellerNotice className="mt-4" />
+
+        <section className="mt-10" aria-labelledby="order-options">
+          <h2 id="order-options" className="font-display text-lg font-medium">Ways to order</h2>
+          <p className="mt-2 text-sm text-foreground/85">Checkout offers three order options. Each order is paid in one currency.</p>
+          <dl className="mt-3 grid gap-3 sm:grid-cols-3">
+            {marketJourneyCopy(isPayIdEnabled()).map((journey) => (
+              <div key={journey.title} className="rounded-2xl border border-border bg-card p-4">
+                <dt className="font-display text-sm font-medium">{journey.title}</dt>
+                <dd className="mt-1 text-sm text-muted-foreground">{journey.body}</dd>
+              </div>
+            ))}
+          </dl>
+          <p className="mt-3 text-sm text-foreground/85">{GIFT_NOT_REMITTANCE}</p>
+        </section>
 
         <section className="mt-10" aria-labelledby="what-we-sell">
           <h2 id="what-we-sell" className="font-display text-lg font-medium">What {BRAND_NAME} sells</h2>

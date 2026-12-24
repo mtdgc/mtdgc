@@ -180,3 +180,64 @@ export function landingPath(slug: string): string {
 }
 
 export const LANDING_PATHS = LANDINGS.map((landing) => landingPath(landing.slug));
+
+/**
+ * PayID-aware view of a guide. While PayID is off, the saved guide copy is returned unchanged.
+ * Once PayID is live, lines that call the Australian dollar figure only a reading guide, or say
+ * checkout is NPR only, are replaced with the NPR plus AUD by PayID wording. The saved LANDINGS stay as they are.
+ */
+export function landingForPayId(landing: Landing, payIdEnabled: boolean): Landing {
+  if (!payIdEnabled) return landing;
+  const swap = (text: string) => PAYID_GUIDE_REPLACEMENTS.get(text) ?? text;
+  return {
+    ...landing,
+    description: swap(landing.description),
+    paragraphs: landing.paragraphs.map(swap),
+    steps: landing.steps.map((step) => ({ title: swap(step.title), body: swap(step.body) })),
+    faqs: landing.faqs.map((faq) => ({ q: faq.q, a: swap(faq.a) })),
+  };
+}
+
+const PAYID_GUIDE_REPLACEMENTS: ReadonlyMap<string, string> = new Map([
+  [
+    "Order game top-ups from Australia at MTDGC, Matrix Digital Goods & Commerce. Prices are in NPR with an Australian dollar guide. Top-ups are credited to your player ID after payment is verified.",
+    "Order game top-ups from Australia at MTDGC, Matrix Digital Goods & Commerce. Nepal products are priced in NPR, and Australian products in AUD, paid by PayID. Top-ups are credited to your player ID after payment is verified.",
+  ],
+  [
+    "MTDGC sells game top-ups to customers in Australia and Nepal. You order on this website: choose the game, enter the player ID the listing asks for, and pay the NPR total. The top-up is credited after payment is verified.",
+    "MTDGC sells game top-ups to customers in Australia and Nepal. You order on this website: choose the game, enter the player ID the listing asks for, and pay the total shown at checkout. The top-up is credited after payment is verified.",
+  ],
+  [
+    "Prices are set in Nepalese rupees. Each price also shows an Australian dollar guide so you can read the amount before you pay. The guide is not a second checkout currency. The amount due is the NPR price.",
+    "Nepal products are priced in Nepalese rupees (NPR) and paid by QR code or bank transfer. Australian products are priced in Australian dollars (AUD) and paid by PayID from an Australian bank app. From Australia you can also pay in AUD by PayID to send a digital gift, such as a game top-up or gift card, to someone in Nepal. That option is for digital gifts only, not a money transfer or remittance.",
+  ],
+  [
+    "Read the NPR price and the A$ guide",
+    "Check the price and currency",
+  ],
+  [
+    "You pay the NPR amount. The Australian dollar figure is there so the price is easy to read from Australia.",
+    "Each listing shows its price and currency. NPR orders are paid by QR code or bank transfer, and AUD orders by PayID.",
+  ],
+  [
+    "Pay by QR or bank transfer, upload the payment confirmation, and follow delivery with your order number.",
+    "Pay by QR code or bank transfer for NPR, or by PayID for AUD, upload the payment confirmation, and follow delivery with your order number.",
+  ],
+  [
+    "You pay the NPR price. Listings show an Australian dollar guide beside the NPR amount. Checkout does not charge a separate AUD total.",
+    "It depends on the listing. Nepal products priced in NPR are paid in NPR by QR code or bank transfer. Australian products priced in AUD are paid in AUD by PayID from an Australian bank app.",
+  ],
+  // Nepal guides: the A$ figure beside an NPR price is still a guide, but checkout is no longer NPR only.
+  [
+    "Packs are priced in Nepalese rupees. Customers in Australia also see an Australian dollar guide beside the NPR price. The amount you pay is the NPR total at checkout.",
+    "Packs are priced in Nepalese rupees. Customers in Australia also see an Australian dollar guide beside the NPR price. The amount you pay for these packs is the NPR total at checkout. Products priced in AUD are paid in AUD by PayID.",
+  ],
+  [
+    "Every pack is priced in NPR. An Australian dollar guide sits beside the price so customers in Australia can read it before they pay. Checkout stays in NPR.",
+    "Every pack is priced in NPR. An Australian dollar guide sits beside the price so customers in Australia can read it before they pay. These packs are paid in NPR. Products priced in AUD are paid in AUD by PayID.",
+  ],
+  [
+    "Yes. MTDGC serves customers in Nepal and Australia. You pay the NPR price. The Australian dollar figure is a guide.",
+    "Yes. MTDGC serves customers in Nepal and Australia. These UC packs are paid in NPR, and the Australian dollar figure beside them is a guide. Products priced in AUD are paid in AUD by PayID.",
+  ],
+]);

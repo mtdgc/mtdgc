@@ -6,5 +6,7 @@ Disallow: /auth
 Disallow: /checkout
 Disallow: /cart
 Disallow: /order
+Disallow: /orders
+Disallow: /wishlist
 
 Sitemap: https://mtdgc.com/sitemap.xml

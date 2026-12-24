@@ -1,11 +1,12 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { PageHero } from "@/components/sections/page-hero";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
-import { SITE_URL } from "@/lib/format";
+import { SITE_URL, WHATSAPP_DISPLAY } from "@/lib/format";
 import { breadcrumbLd, pageLd, canonicalLinks } from "@/lib/seo";
+import { REFUND_NO_CREDENTIALS, REFUND_REVIEW_PROCESS } from "@/lib/trust-copy";
 
 export const Route = createFileRoute("/policies/refunds")({
   head: () => ({
@@ -55,10 +56,16 @@ function RefundsPage() {
             If a top-up was sent to the wrong player ID because the ID you gave us was incorrect, we cannot recover it.
             Check your player ID carefully before confirming, and tell us immediately if you spot a mistake.
           </p>
-          <p>
-            To request a refund, contact us on the support page with your order number and a short description of what
-            went wrong.
-          </p>
+          <section aria-labelledby="refund-review">
+            <h2 id="refund-review" className="font-display text-lg font-medium text-foreground">How a refund request is reviewed</h2>
+            <p className="mt-2">{REFUND_REVIEW_PROCESS}</p>
+            <p className="mt-2">{REFUND_NO_CREDENTIALS}</p>
+            <p className="mt-2 flex flex-wrap gap-x-4">
+              <Link to="/support" className="inline-flex min-h-11 items-center text-primary underline">Contact support</Link>
+              <Link to="/track-order" className="inline-flex min-h-11 items-center text-primary underline">Track an order</Link>
+              <span className="inline-flex min-h-11 items-center">WhatsApp {WHATSAPP_DISPLAY}</span>
+            </p>
+          </section>
         </div>
         <div className="mt-8 space-y-6 text-sm text-foreground/80">
           <section><h2 className="font-display text-lg font-medium text-foreground">Software</h2><p className="mt-2">No software listings are open for orders yet. If you have a question about a software listing, contact support before ordering.</p></section>

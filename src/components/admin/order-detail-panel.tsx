@@ -106,7 +106,7 @@ export function OrderDetailPanel({ orderId, onClose, onUpdated }: { orderId: str
                             <p className="mt-3 text-xs text-muted-foreground">
                               {missingCount === 0
                                 ? "All configured customer details were recorded at checkout."
-                                : `${missingCount} required detail(s) missing — confirm with the customer before fulfilment.`}
+                                : `${missingCount} required detail(s) missing: confirm with the customer before fulfilment.`}
                             </p>
                             <ul className="mt-2 space-y-2">
                               {checklist.requiredFields.map((field) => (
@@ -114,7 +114,7 @@ export function OrderDetailPanel({ orderId, onClose, onUpdated }: { orderId: str
                                   <div className="min-w-0">
                                     <p className="font-medium">{field.label}</p>
                                     <p className="break-words text-muted-foreground">
-                                      {field.missing ? "Missing — confirm with the customer before fulfilment" : field.value}
+                                      {field.missing ? "Missing: confirm with the customer before fulfilment" : field.value}
                                     </p>
                                   </div>
                                   <span className={field.missing ? "shrink-0 text-destructive" : "shrink-0 text-success"}>

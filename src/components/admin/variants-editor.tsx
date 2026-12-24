@@ -138,7 +138,7 @@ export function VariantsEditor({ productId, productSlug = "", isGiftCard = false
               </label>
               <label className="block">
                 <span className={mobileLabel}>Stock (empty = not tracked)</span>
-                <input aria-label="Stock, empty for untracked" inputMode="numeric" placeholder="—" className={cell} value={row.stock} onKeyDown={onEnter(row)} onChange={(e) => update(row.key, { stock: e.target.value })} />
+                <input aria-label="Stock, empty for untracked" inputMode="numeric" placeholder="None" className={cell} value={row.stock} onKeyDown={onEnter(row)} onChange={(e) => update(row.key, { stock: e.target.value })} />
               </label>
               <label className="block">
                 <span className={mobileLabel}>Status</span>

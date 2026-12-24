@@ -20,6 +20,8 @@ import { bestDeal } from "@/lib/pricing";
 import { canonicalLinks, faqLd } from "@/lib/seo";
 import { DELIVERY_RESULT, DELIVERY_TIMING, PAYMENT_STEPS } from "@/lib/customer-copy";
 import { availabilityTier, categoriesByOrderable, guidesWithOrderable, orderableOnly } from "@/lib/storefront-lists";
+import { isPayIdEnabled } from "@/lib/payments";
+import { homePriceLine } from "@/lib/trust-copy";
 
 const FAQS: [string, string][] = [
   [
@@ -156,7 +158,7 @@ function Index() {
             <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-primary">{BRAND_NAME} · {BRAND_FULL_NAME}</p>
             {/* The H1 is the offer, from the existing tagline; the brand stays in the line above and the header wordmark. */}
             <h1 className="mt-1.5 font-display text-[22px] font-semibold leading-[1.15] tracking-tight md:text-4xl">{BRAND_TAGLINE.replace(/\.$/, "")}</h1>
-            <p className="mt-2 max-w-[40ch] text-sm leading-snug text-foreground/85">Prices in NPR, with an Australian dollar guide.</p>
+            <p className="mt-2 max-w-[40ch] text-sm leading-snug text-foreground/85">{homePriceLine(isPayIdEnabled())}</p>
           </header>
           <nav aria-label="Popular guides" className="mt-3 flex gap-2 overflow-x-auto pb-1">
             {guides.map((landing) => (
@@ -225,7 +227,7 @@ function Index() {
             {[
               ["1", "Choose a product", "Pick a game top-up or gift card and select the option you want."],
               ["2", "Enter your details", "Add the player ID or other details the listing asks for."],
-              ["3", "Pay and receive", "Pay by QR code or bank transfer, upload your screenshot, and we deliver after checking it."],
+              ["3", "Pay and receive", isPayIdEnabled() ? "Pay in NPR by QR code or bank transfer, or in AUD by PayID, upload your confirmation, and we deliver after checking it." : "Pay by QR code or bank transfer, upload your screenshot, and we deliver after checking it."],
             ].map(([number, title, text]) => (
               <li key={number} className="flex gap-3">
                 <span className="grid size-7 shrink-0 place-items-center rounded-full bg-foreground font-display text-xs text-background">

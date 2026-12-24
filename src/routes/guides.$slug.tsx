@@ -10,7 +10,8 @@ import { BRAND_FULL_NAME, BRAND_NAME } from "@/lib/brand";
 import { listCatalog } from "@/lib/catalog.functions";
 import type { CatalogProduct } from "@/lib/catalog.functions";
 import { SITE_URL } from "@/lib/format";
-import { getLanding, LANDINGS, landingPath, type Landing } from "@/lib/landings";
+import { getLanding, landingForPayId, LANDINGS, landingPath, type Landing } from "@/lib/landings";
+import { isPayIdEnabled } from "@/lib/payments";
 import { breadcrumbLd, faqLd, pageLd, canonicalLinks } from "@/lib/seo";
 import { orderableFirst, orderableOnly } from "@/lib/storefront-lists";
 
@@ -31,8 +32,9 @@ function matchingProducts(landing: Landing, products: CatalogProduct[]) {
 
 export const Route = createFileRoute("/guides/$slug")({
   loader: async ({ params }) => {
-    const landing = getLanding(params.slug);
-    if (!landing) throw notFound();
+    const saved = getLanding(params.slug);
+    if (!saved) throw notFound();
+    const landing = landingForPayId(saved, isPayIdEnabled());
     let products: CatalogProduct[] = [];
     try {
       const catalog = await listCatalog();
@@ -43,7 +45,8 @@ export const Route = createFileRoute("/guides/$slug")({
     return { landing, products };
   },
   head: ({ params, loaderData }) => {
-    const landing = loaderData?.landing ?? getLanding(params.slug);
+    const savedLanding = getLanding(params.slug);
+    const landing = loaderData?.landing ?? (savedLanding ? landingForPayId(savedLanding, isPayIdEnabled()) : undefined);
     if (!landing) return { meta: [{ title: "Page not found | MTDGC" }, { name: "robots", content: "noindex" }] };
     const path = landingPath(landing.slug);
     const url = `${SITE_URL}${path}`;

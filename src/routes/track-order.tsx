@@ -12,13 +12,14 @@ import { OrderTimelineReceipt } from "@/components/order-timeline-receipt";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { Button } from "@/components/ui/button";
-import { ORDER_NOTICE, ORDER_STEPS, orderStepIndex, orderStatusLabel, stepTime, formatMoney, SITE_URL, whatsappLink } from "@/lib/format";
+import { ORDER_NOTICE, ORDER_STEPS, orderStepIndex, orderStatusLabel, stepTime, formatMoney, SITE_URL, WHATSAPP_DISPLAY, whatsappLink } from "@/lib/format";
 import { GIFT_CARD_PRICE_DISCLOSURE } from "@/lib/gift-card-pricing";
 import { lookupOrder } from "@/lib/orders.functions";
 import { reportOrderFlowError } from "@/lib/error-reporting";
 import { isSupportedOrderReference } from "@/lib/order-reference";
 
 import { breadcrumbLd, pageLd, canonicalLinks } from "@/lib/seo";
+import { ORDER_RECEIPT_SUMMARY, ORDER_TRACKING_TIMELINE, REFUND_NO_CREDENTIALS } from "@/lib/trust-copy";
 
 export const Route = createFileRoute("/track-order")({
   validateSearch: (search: Record<string, unknown>): { order?: string } =>
@@ -224,6 +225,23 @@ function TrackOrderPage() {
           <p className="mt-4 text-sm text-muted-foreground">
             Orders can also be cancelled, failed or refunded. If that happens we tell you why and what happens next.
           </p>
+        </section>
+
+        <section className="mt-10" aria-labelledby="timeline-receipt-help">
+          <h2 id="timeline-receipt-help" className="font-display text-lg font-medium">Timeline and receipt</h2>
+          <p className="mt-2 text-sm text-foreground/80">{ORDER_TRACKING_TIMELINE}</p>
+          <p className="mt-2 text-sm text-foreground/80">{ORDER_RECEIPT_SUMMARY}</p>
+        </section>
+
+        <section className="mt-10" aria-labelledby="refund-help">
+          <h2 id="refund-help" className="font-display text-lg font-medium">Refunds and order problems</h2>
+          <p className="mt-2 text-sm text-foreground/80">
+            To ask for a refund or report a problem, <Link to="/support" className="text-primary underline">contact support</Link> or
+            message us on WhatsApp at {WHATSAPP_DISPLAY} with your order number and a short description of what went
+            wrong. Our team reviews the request against the <Link to="/policies/refunds" className="text-primary underline">refund policy</Link> and
+            the payment and delivery records for that order, then tells you the outcome.
+          </p>
+          <p className="mt-2 text-sm text-foreground/80">{REFUND_NO_CREDENTIALS}</p>
         </section>
       </main>
       <SiteFooter />

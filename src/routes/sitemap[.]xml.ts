@@ -24,6 +24,7 @@ const STATIC_PAGES: [string, string][] = [
   ["/policies/delivery", "0.4"],
   ["/policies/privacy", "0.4"],
   ["/policies/terms", "0.4"],
+  ["/policies", "0.3"],
   // Deals only once a real previous price is published; until then the page is empty and noindex.
   ...(dealsListed() ? [["/deals", "0.5"] as [string, string]] : []),
 ];

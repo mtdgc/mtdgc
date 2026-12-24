@@ -295,6 +295,6 @@ describe("isMissingEconomicsTableError & SQL migration contract", () => {
     assert.match(sql, /GRANT SELECT ON TABLE public.suppliers TO authenticated/);
     assert.match(sql, /GRANT SELECT ON TABLE public.variant_unit_economics TO authenticated/);
     assert.equal(sql.includes("USING (public.has_role(auth.uid(), 'admin'))"), true);
-    assert.equal(sql.includes("—"), false, "Migration SQL must not contain em dashes");
+    assert.equal(sql.includes("\u2014"), false, "Migration SQL must not contain em dashes");
   });
 });

@@ -8,6 +8,8 @@ import { SiteHeader } from "@/components/site-header";
 import { SITE_URL } from "@/lib/format";
 import { breadcrumbLd, pageLd, canonicalLinks } from "@/lib/seo";
 import { AUD_PAYMENT_NOTE, DELIVERY_RESULT, PAYMENT_STEPS } from "@/lib/customer-copy";
+import { isPayIdEnabled } from "@/lib/payments";
+import { GIFT_NOT_REMITTANCE, marketJourneyCopy } from "@/lib/trust-copy";
 
 export const Route = createFileRoute("/how-it-works")({
   head: () => ({
@@ -42,7 +44,9 @@ const STEPS: Array<[string, string, LucideIcon]> = [
   ["Choose a product and denomination", "Each product page shows the available packs or amounts, the region the product works in and what we need from you.", LayoutGrid],
   ["Add your details", "Each listing shows what it needs: for example a player ID and in-game name, a user ID and zone ID, or an email address. We check these before fulfilling.", UserRound],
   ["Place your order at checkout", "Checkout takes three short steps on this site. When you place the order you get an order number to keep.", ShoppingBag],
-  ["Pay and upload your confirmation", "The order confirmation screen shows the QR code or bank details for the NPR total. Pay that amount, then upload your payment confirmation on your order page.", Upload],
+  ["Pay and upload your confirmation", isPayIdEnabled()
+    ? "The order confirmation screen shows the QR code or bank details for an NPR order, or the PayID details for an AUD order. Pay the amount shown, then upload your payment confirmation on your order page."
+    : "The order confirmation screen shows the QR code or bank details for the NPR total. Pay that amount, then upload your payment confirmation on your order page.", Upload],
   ["Receive your item", DELIVERY_RESULT, PackageCheck],
 ];
 
@@ -57,7 +61,9 @@ function HowItWorksPage() {
           icon={RouteIcon}
           eyebrow="Five steps"
           title="How ordering and delivery works"
-          intro="Order on MTDGC in five steps. You choose the product, pay in NPR, and receive it after payment is verified."
+          intro={isPayIdEnabled()
+            ? "Order on MTDGC in five steps. You choose the product, pay in NPR or in AUD by PayID, and receive it after payment is verified."
+            : "Order on MTDGC in five steps. You choose the product, pay in NPR, and receive it after payment is verified."}
         />
 
         <ol className="mt-8 grid gap-3 sm:grid-cols-2">
@@ -85,6 +91,19 @@ function HowItWorksPage() {
             {" · "}
             <Link to="/policies/refunds" className="text-primary">Read the refund policy</Link>
           </p>
+        </section>
+
+        <section className="mt-10" aria-labelledby="order-options">
+          <h2 id="order-options" className="font-display text-lg font-medium">Order options</h2>
+          <dl className="mt-3 grid gap-3 sm:grid-cols-3">
+            {marketJourneyCopy(isPayIdEnabled()).map((journey) => (
+              <div key={journey.title} className="rounded-2xl border border-border bg-card p-4">
+                <dt className="font-display text-sm font-medium">{journey.title}</dt>
+                <dd className="mt-1 text-sm text-muted-foreground">{journey.body}</dd>
+              </div>
+            ))}
+          </dl>
+          <p className="mt-3 text-sm text-foreground/80">{GIFT_NOT_REMITTANCE}</p>
         </section>
 
         <section className="mt-10">
