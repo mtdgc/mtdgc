@@ -6,7 +6,7 @@ import { join } from "node:path";
 /**
  * Sprint 80: floating WhatsApp support button.
  * - The button keeps one fixed size from the first paint (no delayed label collapse), so it adds no layout shift.
- * - Pages that show it reserve a right gutter below 1280px so it never covers buttons, links or form fields.
+ * - Mobile and tablet pages stay centred and full width: no right gutter is reserved for the floating button.
  * - Checkout and Support (which leads with its own WhatsApp button) do not render a second floating copy.
  */
 
@@ -33,7 +33,6 @@ function mediaBlocks(source: string, match: (prelude: string) => boolean): strin
 }
 
 const phoneCss = mediaBlocks(css, (p) => /^\(\s*max-width:\s*767px\s*\)$/.test(p)).join("\n");
-const tabletCss = mediaBlocks(css, (p) => /min-width:\s*768px/.test(p) && /max-width:\s*1279px/.test(p)).join("\n");
 
 describe("Sprint 80: floating support button has a stable size (no load-time layout shift)", () => {
   test("no timer, state or effect changes the button after hydration", () => {
@@ -84,29 +83,18 @@ describe("Sprint 80: floating support button is not duplicated over checkout or 
   });
 });
 
-describe("Sprint 80: content keeps clear of the floating support button", () => {
-  test("phones reserve an 80px right gutter on main content and footer where the button shows", () => {
-    assert.match(
-      phoneCss,
-      /body:has\(a\[data-whatsapp-fab\]\):not\(:has\(\[data-buy-bar\]\)\) :is\(#main-content, footer > div\) \{\s*padding-right: 5rem;\s*\}/,
-    );
-    // 12px edge offset + 48px button + 8px gap = 68px; 5rem (80px) clears it.
-    assert.ok(5 * 16 >= 12 + 48 + 8);
+describe("Sprint 80: mobile and tablet pages stay centred and full width", () => {
+  test("no lopsided right gutter is reserved on main content or the footer for the floating button", () => {
+    assert.doesNotMatch(css, /padding-right:\s*5(?:\.5)?rem/);
+    assert.doesNotMatch(css, /:is\(#main-content, footer > div\)/);
+    assert.doesNotMatch(css, /body:has\(a\[data-whatsapp-fab\]\):not\(:has\(\[data-buy-bar\]\)\) :is/);
   });
 
-  test("tablets and small desktops up to 1279px reserve an 88px right gutter", () => {
-    assert.match(tabletCss, /body:has\(a\[data-whatsapp-fab\]\) :is\(#main-content, footer > div\) \{\s*padding-right: 5\.5rem;\s*\}/);
-    // 24px edge offset (md:right-6) + 48px button + 8px gap = 80px; 5.5rem (88px) clears it.
-    assert.ok(5.5 * 16 >= 24 + 48 + 8);
-  });
-
-  test("the gutter only applies where the floating button is rendered", () => {
-    assert.equal((css.match(/:is\(#main-content, footer > div\)/g) ?? []).length, 2);
-    for (const block of [phoneCss, tabletCss]) {
-      for (const rule of block.match(/[^{}]+\{\s*padding-right: 5(?:\.5)?rem;/g) ?? []) {
-        assert.match(rule, /body:has\(a\[data-whatsapp-fab\]\)/);
-      }
-    }
+  test("no stylesheet comment or rule describes a reserved gutter for the floating button", () => {
+    // The floating button floats over scrollable content; only the footer's bottom padding clears it at the end.
+    assert.doesNotMatch(css, /reserve a right gutter/);
+    assert.doesNotMatch(css, /#main-content[^{]*\{[^}]*padding-right/);
+    assert.doesNotMatch(css, /footer > div[^{]*\{[^}]*padding-right/);
   });
 
   test("footer bottom clearance above the bottom navigation and floating button is unchanged", () => {

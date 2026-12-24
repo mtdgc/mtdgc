@@ -318,22 +318,6 @@ p a, li a {
   }
 }
 
-/* The floating support button (48px wide, 12px from the right edge on phones, 24px from md) sits over the
-   right edge of full-width controls: FAQ and support accordions, form fields, "See all" links, right-hand
-   product cards and footer links. Below 1280px the centred content column reaches into that corner, so
-   reserve a right gutter (80px on phones, 88px from md) on pages that show the button. Pages without it
-   (checkout, support) and phones on product pages (button hidden behind the buy bar) keep their layout. */
-@media (max-width: 767px) {
-  body:has(a[data-whatsapp-fab]):not(:has([data-buy-bar])) :is(#main-content, footer > div) {
-    padding-right: 5rem;
-  }
-}
-@media (min-width: 768px) and (max-width: 1279px) {
-  body:has(a[data-whatsapp-fab]) :is(#main-content, footer > div) {
-    padding-right: 5.5rem;
-  }
-}
-
 /* Purchase-journey targets retain the existing Matrix surfaces and typography. */
 header .size-11 { flex-shrink: 0; }
 @media (max-width: 380px) {
