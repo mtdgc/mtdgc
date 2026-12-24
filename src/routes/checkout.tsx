@@ -602,14 +602,14 @@ function CheckoutPage() {
                       <div>
                         <label htmlFor="co-phone" className="block">
                           <span className="font-display text-xs text-muted-foreground">Mobile number</span>
-                          <input {...aria("co-phone")} value={phone} maxLength={24} autoComplete="tel" inputMode="tel" placeholder="98XXXXXXXX" onChange={(e) => { setPhone(e.target.value); clearFieldError("co-phone", { phone: e.target.value, email }); }} onBlur={(e) => revalidateOnBlur("co-phone", e.target.value, { phone: e.target.value, email })} />
+                          <input {...aria("co-phone")} value={phone} type="tel" maxLength={24} autoComplete="tel" inputMode="tel" placeholder="98XXXXXXXX" onChange={(e) => { setPhone(e.target.value); clearFieldError("co-phone", { phone: e.target.value, email }); }} onBlur={(e) => revalidateOnBlur("co-phone", e.target.value, { phone: e.target.value, email })} />
                         </label>
                         {err("co-phone")}
                       </div>
                       <div>
                         <label htmlFor="co-email" className="block">
                           <span className="font-display text-xs text-muted-foreground">Email</span>
-                          <input {...aria("co-email")} value={email} type="email" maxLength={120} autoComplete="email" placeholder="you@example.com" onChange={(e) => { setEmail(e.target.value); clearFieldError("co-email", { phone, email: e.target.value }); }} onBlur={(e) => revalidateOnBlur("co-email", e.target.value, { phone, email: e.target.value })} />
+                          <input {...aria("co-email")} value={email} type="email" inputMode="email" autoCapitalize="none" spellCheck={false} maxLength={120} autoComplete="email" placeholder="you@example.com" onChange={(e) => { setEmail(e.target.value); clearFieldError("co-email", { phone, email: e.target.value }); }} onBlur={(e) => revalidateOnBlur("co-email", e.target.value, { phone, email: e.target.value })} />
                         </label>
                         {err("co-email")}
                       </div>

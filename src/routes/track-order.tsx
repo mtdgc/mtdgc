@@ -185,6 +185,8 @@ function TrackOrderPage() {
                 ref={contactRef}
                 id="tracking-contact"
                 autoComplete="off"
+                autoCapitalize="none"
+                spellCheck={false}
                 aria-invalid={errors.contact ? true : undefined}
                 aria-describedby={["tracking-contact-hint", errors.contact ? "tracking-contact-error" : "", formError ? "tracking-error" : ""].filter(Boolean).join(" ")}
                 value={contact}

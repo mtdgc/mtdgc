@@ -239,7 +239,7 @@ function AccountPage() {
             <div className="md:col-span-2">
             <label htmlFor={PROFILE_FIELD_IDS.deliveryEmail} className="block">
               <span className="font-display text-xs text-muted-foreground">Contact email for orders</span>
-              <input ref={deliveryEmailRef} id={PROFILE_FIELD_IDS.deliveryEmail} name="deliveryEmail" value={deliveryEmail} maxLength={MAX_PROFILE_EMAIL_LENGTH} aria-invalid={fieldErrors.deliveryEmail ? true : undefined} aria-describedby={fieldErrors.deliveryEmail ? profileFieldErrorId("deliveryEmail") : undefined} onChange={(event) => editField("deliveryEmail", event.target.value)} type="email" autoComplete="email" inputMode="email" className="mt-1 min-h-11 w-full rounded-md border border-input bg-card px-3 font-display text-base focus:border-primary aria-[invalid=true]:border-destructive" />
+              <input ref={deliveryEmailRef} id={PROFILE_FIELD_IDS.deliveryEmail} name="deliveryEmail" value={deliveryEmail} maxLength={MAX_PROFILE_EMAIL_LENGTH} aria-invalid={fieldErrors.deliveryEmail ? true : undefined} aria-describedby={fieldErrors.deliveryEmail ? profileFieldErrorId("deliveryEmail") : undefined} onChange={(event) => editField("deliveryEmail", event.target.value)} type="email" autoComplete="email" inputMode="email" autoCapitalize="none" spellCheck={false} className="mt-1 min-h-11 w-full rounded-md border border-input bg-card px-3 font-display text-base focus:border-primary aria-[invalid=true]:border-destructive" />
             </label>
             {fieldErrors.deliveryEmail && <p id={profileFieldErrorId("deliveryEmail")} className="mt-1 text-sm text-destructive">{fieldErrors.deliveryEmail}</p>}
             </div>

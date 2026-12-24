@@ -153,3 +153,37 @@ describe("post-build outage check covers slug and static page contracts", () => 
     assert.match(script, /for \(const pathname of STATIC_PATHS\)/);
   });
 });
+
+describe("post-build check covers private and public header contracts", () => {
+  const script = readFileSync(join(root, "scripts", "check-outage-http.mjs"), "utf8");
+
+  test("private and transactional pages must be private, no-store and noindex, nofollow", async () => {
+    const mod = (await loadOutageScript()) as unknown as {
+      PRIVATE_HEADER_PATHS: string[];
+      checkPrivateHeaders: (p: string, r: { status: number; headers: Headers; body: string }) => string[];
+    };
+    for (const path of ["/cart", "/checkout", "/auth", "/account", "/orders", "/wishlist", "/admin", "/admin/nested-check", "/order/MTD-HEADER-CHECK"]) {
+      assert.ok(mod.PRIVATE_HEADER_PATHS.includes(path), path);
+    }
+    const good = { status: 200, headers: new Headers({ "cache-control": "private, no-store", "x-robots-tag": "noindex, nofollow" }), body: "" };
+    assert.deepEqual(mod.checkPrivateHeaders("/cart", good), []);
+    assert.equal(mod.checkPrivateHeaders("/cart", { ...good, headers: new Headers({ "cache-control": "private, no-cache", "x-robots-tag": "noindex, nofollow" }) }).length, 1);
+    assert.equal(mod.checkPrivateHeaders("/cart", { ...good, headers: new Headers({ "cache-control": "private, no-store" }) }).length, 1);
+    assert.equal(mod.checkPrivateHeaders("/cart", { ...good, status: 503 }).length, 1);
+    assert.match(script, /for \(const pathname of PRIVATE_HEADER_PATHS\)/);
+  });
+
+  test("public pages, including /track-order, must not pick up the private headers", async () => {
+    const mod = (await loadOutageScript()) as unknown as {
+      PUBLIC_HEADER_PATHS: string[];
+      checkPublicHeaders: (p: string, r: { status: number; headers: Headers; body: string }) => string[];
+    };
+    assert.ok(mod.PUBLIC_HEADER_PATHS.includes("/track-order"));
+    const ok = { status: 200, headers: new Headers({ "cache-control": "private, no-cache" }), body: "<html></html>" };
+    assert.deepEqual(mod.checkPublicHeaders("/track-order", ok), []);
+    assert.equal(mod.checkPublicHeaders("/track-order", { ...ok, headers: new Headers({ "x-robots-tag": "noindex, nofollow" }) }).length, 1);
+    assert.equal(mod.checkPublicHeaders("/track-order", { ...ok, body: '<meta name="robots" content="noindex"/>' }).length, 1);
+    assert.equal(mod.checkPublicHeaders("/faq", { ...ok, headers: new Headers({ "cache-control": "private, no-store" }) }).length, 1);
+    assert.match(script, /for \(const pathname of PUBLIC_HEADER_PATHS\)/);
+  });
+});

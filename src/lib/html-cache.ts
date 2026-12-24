@@ -42,6 +42,17 @@ export const PUBLIC_HTML_BROWSER_CACHE = "public, max-age=0, must-revalidate";
 /** Vercel's CDN reads this header and strips it before the browser sees it. */
 export const PUBLIC_HTML_CDN_CACHE = "max-age=60, stale-while-revalidate=60";
 export const PRIVATE_HTML_CACHE = "private, no-cache";
+/**
+ * Private and transactional pages (cart, checkout, sign-in, account, orders, admin, order pages) must
+ * never be stored by the browser or any shared cache. /track-order and /track keep the older private, no-cache.
+ */
+export const PRIVATE_NO_STORE_CACHE = "private, no-store";
+
+const NO_STORE_PREFIXES = ["/checkout", "/cart", "/account", "/admin", "/auth", "/order", "/orders", "/wishlist"];
+
+export function isPrivateNoStorePath(pathname: string): boolean {
+  return NO_STORE_PREFIXES.some((prefix) => matchesPrefix(pathname, prefix));
+}
 
 function matchesPrefix(pathname: string, prefix: string): boolean {
   return pathname === prefix || pathname.startsWith(prefix.endsWith("/") ? prefix : `${prefix}/`);
@@ -66,7 +77,13 @@ export function decideHtmlCache(request: Request, response: Response): HtmlCache
   const { pathname } = new URL(request.url);
   const isHtml = (response.headers.get("content-type") ?? "").includes("text/html");
   if (!isHtml) return { kind: "unchanged" };
-  if (isPrivatePath(pathname)) return { kind: "private", cacheControl: PRIVATE_HTML_CACHE };
+  if (isPrivatePath(pathname)) {
+    if (!isPrivateNoStorePath(pathname)) return { kind: "private", cacheControl: PRIVATE_HTML_CACHE };
+    // Keep a response that is already no-store (for example an outage or error document).
+    const existing = (response.headers.get("cache-control") ?? "").toLowerCase();
+    if (existing.includes("no-store")) return { kind: "unchanged" };
+    return { kind: "private", cacheControl: PRIVATE_NO_STORE_CACHE };
+  }
 
   if (request.method !== "GET" && request.method !== "HEAD") return { kind: "unchanged" };
   if (request.headers.has("authorization")) return { kind: "unchanged" };

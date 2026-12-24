@@ -1,11 +1,15 @@
-// Private customer routes whose HTML shell is rendered without the route head.
+// Private and transactional routes that must stay out of search results.
 //
 // /account, /orders, /wishlist and /admin sit under the client-only _authenticated layout (ssr: false),
 // so the server response is the root shell: it carries the brand title and description and no robots
 // meta. A crawler that does not run JavaScript would never see the route's "noindex, nofollow" meta.
-// The server entry therefore adds an X-Robots-Tag: noindex, nofollow response header for these paths.
+// /cart, /checkout, /auth and /order/* are server-rendered with a robots meta, and get the same header
+// so every private or transactional response carries the rule at the HTTP level too.
+// /track-order is a public, indexable page and is deliberately not listed.
 
 const CLIENT_ONLY_PRIVATE_PREFIXES = ["/account", "/orders", "/wishlist", "/admin"];
+
+const PRIVATE_NOINDEX_PREFIXES = [...CLIENT_ONLY_PRIVATE_PREFIXES, "/cart", "/checkout", "/auth", "/order"];
 
 export const PRIVATE_ROBOTS_HEADER = "noindex, nofollow";
 
@@ -17,9 +21,13 @@ export function isClientOnlyPrivatePath(pathname: string): boolean {
   return CLIENT_ONLY_PRIVATE_PREFIXES.some((prefix) => matchesPrefix(pathname, prefix));
 }
 
+export function isPrivateNoindexPath(pathname: string): boolean {
+  return PRIVATE_NOINDEX_PREFIXES.some((prefix) => matchesPrefix(pathname, prefix));
+}
+
 export function applyPrivateRobotsHeader(request: Request, response: Response): Response {
   const { pathname } = new URL(request.url);
-  if (!isClientOnlyPrivatePath(pathname)) return response;
+  if (!isPrivateNoindexPath(pathname)) return response;
   const isHtml = (response.headers.get("content-type") ?? "").includes("text/html");
   if (!isHtml || response.headers.has("x-robots-tag")) return response;
   const headers = new Headers(response.headers);

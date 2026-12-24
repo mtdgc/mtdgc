@@ -73,6 +73,8 @@ export function PaymentProofForm({ orderNumber, onDone }: { orderNumber: string;
           onChange={(e) => { setRef(e.target.value); setErrors((current) => clearPaymentProofFieldError(current, "reference")); }}
           maxLength={64}
           autoComplete="off"
+          autoCapitalize="none"
+          spellCheck={false}
           aria-invalid={errors.reference ? true : undefined}
           aria-describedby={errors.reference ? "proof-ref-error" : undefined}
           className="mt-1 min-h-11 w-full rounded-md border border-border bg-card px-3 text-sm aria-[invalid=true]:border-destructive"

@@ -53,6 +53,21 @@ export const STATIC_PATHS = [
 ];
 export const MISSING_PATH = "/nope-not-a-page";
 
+/** Private and transactional pages: never stored, never indexed. Nested paths are included. */
+export const PRIVATE_HEADER_PATHS = [
+  "/cart",
+  "/checkout",
+  "/auth",
+  "/account",
+  "/orders",
+  "/wishlist",
+  "/admin",
+  "/admin/nested-check",
+  "/order/MTD-HEADER-CHECK",
+];
+/** Public pages that must not pick up the private headers. /track-order stays indexable. */
+export const PUBLIC_HEADER_PATHS = ["/deals", "/faq", "/policies/privacy", "/track-order"];
+
 const ENV_NAME_PATTERN = /SUPABASE|VITE_SUPABASE/;
 
 /** Hides key-like values before any server output is printed. */
@@ -167,6 +182,33 @@ export function checkStaticPage(pathname, res) {
   return failures;
 }
 
+export function checkPrivateHeaders(pathname, res) {
+  const failures = [];
+  if (res.status >= 500) failures.push(pathname + ": private page returned HTTP " + res.status);
+  const cacheControl = (res.headers.get("cache-control") ?? "").toLowerCase();
+  if (cacheControl !== "private, no-store")
+    failures.push(pathname + ": expected cache-control private, no-store, got " + (cacheControl || "(none)"));
+  if (res.headers.get("x-robots-tag") !== "noindex, nofollow")
+    failures.push(
+      pathname + ": expected x-robots-tag noindex, nofollow, got " + (res.headers.get("x-robots-tag") ?? "(none)"),
+    );
+  if (res.headers.has("vercel-cdn-cache-control"))
+    failures.push(pathname + ": private page carries a CDN cache header");
+  return failures;
+}
+
+export function checkPublicHeaders(pathname, res) {
+  const failures = [];
+  const cacheControl = (res.headers.get("cache-control") ?? "").toLowerCase();
+  if (cacheControl.includes("no-store") && res.status === 200)
+    failures.push(pathname + ": public page is no-store, got " + cacheControl);
+  if (res.headers.has("x-robots-tag"))
+    failures.push(pathname + ": public page carries x-robots-tag " + res.headers.get("x-robots-tag"));
+  if (pathname === "/track-order" && /noindex/.test(res.body))
+    failures.push(pathname + ": /track-order HTML is noindex but must stay indexable");
+  return failures;
+}
+
 export function checkMissingPage(res) {
   const failures = [];
   if (res.status !== 404) failures.push(MISSING_PATH + ": expected HTTP 404, got " + res.status);
@@ -264,6 +306,18 @@ export async function runOutageCheck(options = {}) {
       failures.push(...pageFailures);
       log((pageFailures.length ? "FAIL " : "ok   ") + pathname + " -> " + res.status);
     }
+    for (const pathname of PRIVATE_HEADER_PATHS) {
+      const res = await get(base, pathname);
+      const pageFailures = checkPrivateHeaders(pathname, res);
+      failures.push(...pageFailures);
+      log((pageFailures.length ? "FAIL " : "ok   ") + pathname + " private headers -> " + res.status);
+    }
+    for (const pathname of PUBLIC_HEADER_PATHS) {
+      const res = await get(base, pathname);
+      const pageFailures = checkPublicHeaders(pathname, res);
+      failures.push(...pageFailures);
+      log((pageFailures.length ? "FAIL " : "ok   ") + pathname + " public headers -> " + res.status);
+    }
     const missing = await get(base, MISSING_PATH);
     const missingFailures = checkMissingPage(missing);
     failures.push(...missingFailures);
@@ -303,7 +357,11 @@ async function main() {
         MALFORMED_SLUG_PATHS.length +
         " malformed slugs 404, " +
         STATIC_PATHS.length +
-        " static pages, missing page 404, sitemap fallback)",
+        " static pages, " +
+        PRIVATE_HEADER_PATHS.length +
+        " private header pages, " +
+        PUBLIC_HEADER_PATHS.length +
+        " public header pages, missing page 404, sitemap fallback)",
   );
 }
 

@@ -20,7 +20,8 @@ describe("public HTML cache allowlist", () => {
       assert.equal(isPrivatePath(path), true, path);
       assert.equal(isPublicHtmlPath(path), false, path);
       const out = applyHtmlCache(get(path), html());
-      assert.equal(out.headers.get("cache-control"), "private, no-cache", path);
+      const expected = path === "/track-order" || path === "/track" ? "private, no-cache" : "private, no-store";
+      assert.equal(out.headers.get("cache-control"), expected, path);
       assert.equal(out.headers.get("vercel-cdn-cache-control"), null, path);
     }
   });

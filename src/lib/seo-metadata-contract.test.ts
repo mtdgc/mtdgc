@@ -168,7 +168,8 @@ describe("SEO metadata contract: private and transactional routes are noindex, n
       assert.equal(out.headers.get("x-robots-tag"), PRIVATE_ROBOTS_HEADER, path);
       assert.equal(await out.text(), "<html></html>");
     }
-    for (const path of ["/", "/catalog", "/track-order", "/accountant", "/cart"]) {
+    // /cart, /checkout, /auth and /order/* now also carry the header (see private-cache-mobile-32.test.ts).
+    for (const path of ["/", "/catalog", "/track-order", "/accountant", "/carts"]) {
       assert.equal(isClientOnlyPrivatePath(path), false, path);
       const res = new Response("<html></html>", { status: 200, headers: { "content-type": "text/html" } });
       assert.equal(applyPrivateRobotsHeader(new Request("https://mtdgc.com" + path), res).headers.has("x-robots-tag"), false, path);
