@@ -36,7 +36,21 @@ export function hasAuthCode(search: string): boolean {
  */
 export function hasRecoveryVerifier(entries: ReadonlyArray<readonly [string, string | null]>, flowId?: string | null): boolean {
   const values = new Map(entries.filter(([, v]) => typeof v === "string") as Array<[string, string]>);
-  const isRecovery = (v: string | undefined) => v?.split("/")[1] === "recovery";
+  // Supabase stores the verifier with setItemAsync, which JSON-encodes it ("\"verifier/recovery\"").
+  // Unwrap that JSON string first; older or plain values are checked as they are.
+  const unwrap = (v: string): string => {
+    const trimmed = v.trim();
+    if (trimmed.startsWith('"')) {
+      try {
+        const parsed: unknown = JSON.parse(trimmed);
+        if (typeof parsed === "string") return parsed;
+      } catch {
+        // Not valid JSON: fall back to the raw stored text.
+      }
+    }
+    return v;
+  };
+  const isRecovery = (v: string | undefined) => v !== undefined && unwrap(v).split("/")[1] === "recovery";
   if (flowId) {
     for (const [key, value] of values) {
       if (key.endsWith(`-flow-${flowId}-code-verifier`)) return isRecovery(value);
@@ -132,4 +146,50 @@ export function cleanAuthCallbackUrl(href: string): string | null {
   if (!changed) return null;
   const query = url.searchParams.toString();
   return `${url.pathname}${query ? `?${query}` : ""}${url.hash}`;
+}
+
+/** Shown when a sign-in or reset link returned with ?code= but no valid session could be created. */
+export const AUTH_LINK_INVALID_MESSAGE =
+  "This sign-in link has expired or is no longer valid. Please sign in again.";
+
+/** Shown on /auth when a stored session exists but could not be checked because the connection failed. */
+export const AUTH_SESSION_CHECK_OFFLINE_MESSAGE =
+  "You appear to be offline or your connection dropped, so we could not check whether you are signed in. Check your internet connection and try again.";
+
+/** Shown on /auth when a stored session exists but the account could not be confirmed. */
+export const AUTH_SESSION_CHECK_FAILED_MESSAGE =
+  "We could not confirm your sign-in. Please sign in again.";
+
+export type StoredSessionCheck =
+  | { status: "signed-in" }
+  | { status: "signed-out" }
+  | { status: "unverified"; message: string };
+
+/**
+ * Decides whether /auth may forward a visitor who already has a session.
+ * A cached session alone is not enough: the protected-route guard verifies the user with the
+ * auth server, so forwarding on a session that the server cannot confirm (offline, rejected
+ * or revoked) would bounce the visitor between /auth and the protected page. Only a confirmed
+ * user is forwarded; anything else keeps the sign-in form visible with a fixed message.
+ */
+export function classifyStoredSessionCheck(input: {
+  hasSession: boolean;
+  userConfirmed: boolean;
+  error?: unknown;
+  offline?: boolean;
+}): StoredSessionCheck {
+  if (!input.hasSession) return { status: "signed-out" };
+  if (input.userConfirmed && !input.error) return { status: "signed-in" };
+  return {
+    status: "unverified",
+    message: input.offline ? AUTH_SESSION_CHECK_OFFLINE_MESSAGE : AUTH_SESSION_CHECK_FAILED_MESSAGE,
+  };
+}
+
+const SENSITIVE_HASH_KEYS = ["access_token", "refresh_token", "provider_token", "provider_refresh_token", "error", "error_code", "error_description"];
+
+/** True when the hash carries implicit-flow tokens or an auth error. */
+export function hasSensitiveAuthHash(hash: string): boolean {
+  const hashParams = params(hash);
+  return SENSITIVE_HASH_KEYS.some((key) => hashParams.has(key));
 }

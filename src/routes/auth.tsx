@@ -23,11 +23,14 @@ import { safeStorageGet, safeStorageRemove, safeStorageSet } from "@/lib/safe-st
 import { createSubmissionGuard } from "@/lib/submission-guard";
 import { customerFailureMessage, isOfflineFailure, OFFLINE_CUSTOMER_MESSAGE } from "@/lib/offline-errors";
 import {
+  AUTH_LINK_INVALID_MESSAGE,
   authCallbackErrorMessage,
+  classifyStoredSessionCheck,
   cleanAuthCallbackUrl,
   hasAuthCode,
   hasRecoveryVerifier,
   isRecoveryUrl,
+  hasSensitiveAuthHash,
   readAuthCallbackError,
   browserLocalStorageEntries,
 } from "@/lib/auth-callback";
@@ -157,13 +160,20 @@ function AuthPage() {
     };
     if (recoveryFromUrl) enterRecovery();
 
+    // Removes ?code=, tokens and error details from the address bar and history once they are handled;
+    // ?redirect= and other unrelated params are kept.
+    const scrubCallbackUrl = () => {
+      const cleaned = cleanAuthCallbackUrl(window.location.href);
+      if (cleaned !== null) window.history.replaceState(window.history.state, "", cleaned);
+    };
+
     if (callbackError) {
       setError(authCallbackErrorMessage(callbackError));
       writeRecoveryFlag(false);
-      // Remove the error details from the address bar; ?redirect= and other params are kept.
-      const cleaned = cleanAuthCallbackUrl(href);
-      if (cleaned) window.history.replaceState(window.history.state, "", cleaned);
     }
+    // Error details, a used ?code= and implicit-flow hash tokens are scrubbed below, after Supabase has
+    // finished reading the URL, so the exchange itself is never starved of its code.
+    const sensitiveHash = hasSensitiveAuthHash(hash);
 
     let active = true;
     let redirectTimer: number | undefined;
@@ -171,19 +181,68 @@ function AuthPage() {
       if (event === "PASSWORD_RECOVERY") enterRecovery();
     });
 
-    if (!recoveryFromUrl && !callbackError) {
-      // getSession waits for Supabase to finish reading the URL. PASSWORD_RECOVERY, when it applies,
-      // is delivered just after that, so a PKCE return gets a short grace period before redirecting.
-      supabase.auth.getSession().then(({ data }) => {
-        // Leaving /auth before the session check finishes must not pull the visitor back later.
-        if (!active) return;
-        redirectTimer = window.setTimeout(() => {
-          if (active && data.session && !recoveryRef.current) void navigate({ to: target });
-        }, code ? 150 : 0);
-      }).catch(() => {
-        // A failed session check leaves the sign-in form usable instead of raising an unhandled rejection.
+    const confirmAndForward = async () => {
+      // A cached session alone is not enough: the protected-route guard checks the user with the auth
+      // server. Forwarding on a session the server cannot confirm (offline, rejected or revoked) would
+      // bounce the visitor between /auth and the protected page, so confirm the user first.
+      let userConfirmed = false;
+      let failure: unknown = null;
+      try {
+        const { data, error: userError } = await supabase.auth.getUser();
+        userConfirmed = Boolean(data.user) && !userError;
+        failure = userError;
+      } catch (caught) {
+        failure = caught ?? new Error("getUser failed");
+      }
+      if (!active || recoveryRef.current) return;
+      const check = classifyStoredSessionCheck({
+        hasSession: true,
+        userConfirmed,
+        error: failure,
+        offline: failure ? isOfflineFailure(failure) : false,
       });
-    }
+      if (check.status === "signed-in") {
+        void navigate({ to: target });
+        return;
+      }
+      if (check.status === "unverified") setError(check.message);
+    };
+
+    // getSession waits for Supabase to finish reading the URL. PASSWORD_RECOVERY, when it applies,
+    // is delivered just after that, so a PKCE return gets a short grace period before redirecting.
+    supabase.auth.getSession().then(({ data }) => {
+      // Leaving /auth before the session check finishes must not pull the visitor back later.
+      if (!active) return;
+      redirectTimer = window.setTimeout(() => {
+        if (!active) return;
+        const session = data.session;
+        if (recoveryRef.current) {
+          // A recovery link that could not be exchanged leaves no session, so a new password cannot be set.
+          if (!session && (code || sensitiveHash)) {
+            recoveryRef.current = false;
+            writeRecoveryFlag(false);
+            setMode("signin");
+            setError(AUTH_LINK_INVALID_MESSAGE);
+          }
+          scrubCallbackUrl();
+          return;
+        }
+        if (callbackError) {
+          scrubCallbackUrl();
+          return;
+        }
+        if (!session && code) {
+          // The link returned with ?code= but the exchange failed (expired, already used, or opened in
+          // another browser). Say so, and drop the used code from the address bar and history.
+          setError(AUTH_LINK_INVALID_MESSAGE);
+        }
+        scrubCallbackUrl();
+        if (active && data.session && !recoveryRef.current) void confirmAndForward();
+      }, code || sensitiveHash ? 150 : 0);
+    }).catch(() => {
+      // A failed session check leaves the sign-in form usable instead of raising an unhandled rejection.
+      if (active) scrubCallbackUrl();
+    });
     return () => {
       active = false;
       if (redirectTimer !== undefined) window.clearTimeout(redirectTimer);

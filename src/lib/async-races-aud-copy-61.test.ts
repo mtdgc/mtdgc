@@ -165,12 +165,12 @@ describe("sprint 61: /auth redirect timer, session check and Google sign-in reco
   test("leaving /auth cancels the delayed signed-in redirect", () => {
     assert.match(auth, /let active = true;\s*let redirectTimer: number \| undefined;/);
     assert.match(auth, /supabase\.auth\.getSession\(\)\.then\(\(\{ data \}\) => \{\s*(?:\/\/[^\n]*\n\s*)*if \(!active\) return;\s*redirectTimer = window\.setTimeout/);
-    assert.match(auth, /redirectTimer = window\.setTimeout\(\(\) => \{\s*if \(active && data\.session && !recoveryRef\.current\)/);
+    assert.match(auth, /redirectTimer = window\.setTimeout\(\(\) => \{\s*if \(!active\) return;[\s\S]*?if \(active && data\.session && !recoveryRef\.current\) void confirmAndForward\(\);/);
     assert.match(auth, /return \(\) => \{\s*active = false;\s*if \(redirectTimer !== undefined\) window\.clearTimeout\(redirectTimer\);\s*sub\.subscription\.unsubscribe\(\);/);
   });
 
   test("a failed session check does not raise an unhandled rejection", () => {
-    assert.match(auth, /\}, code \? 150 : 0\);\s*\}\)\.catch\(\(\) => \{/);
+    assert.match(auth, /\}, code \|\| sensitiveHash \? 150 : 0\);\s*\}\)\.catch\(\(\) => \{/);
   });
 
   test("a thrown Google sign-in failure clears the busy button and shows the safe message", () => {
@@ -184,7 +184,7 @@ describe("sprint 61: /auth redirect timer, session check and Google sign-in reco
 describe("sprint 61: account sign-out and optional prefills handle failures", () => {
   test("a failed sign-out keeps the button wired and shows a retry message instead of an unhandled rejection", () => {
     const signOut = between(account, "const signOut = async", "return (");
-    assert.match(signOut, /try \{\s*const \{ error \} = await supabase\.auth\.signOut\(\);\s*if \(error\) throw error;\s*\} catch \(caught\) \{/);
+    assert.match(signOut, /try \{\s*(?:\/\/[^\n]*\n\s*)*(?:markExplicitSignOut\([^;]*\);\s*)?const \{ error \} = await supabase\.auth\.signOut\(\);\s*if \(error\) throw error;\s*\} catch \(caught\) \{/);
     assert.match(signOut, /setSignOutError\(customerFailureMessage\(caught, "We could not sign you out\. Please try again\."\)\);\s*return;/);
     assert.doesNotMatch(signOut, /setSignOutError\((?:caught|error)[).]|\.message/);
     assert.match(account, /onClick=\{signOut\}>Sign out<\/Button>/);

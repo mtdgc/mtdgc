@@ -6,6 +6,8 @@ import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
+import { clearExplicitSignOut, markExplicitSignOut } from "@/lib/auth-session-events";
+import { getBrowserStorage } from "@/lib/safe-storage";
 import { customerFailureMessage } from "@/lib/offline-errors";
 import { createSubmissionGuard } from "@/lib/submission-guard";
 import { formatMoney, orderStatusLabel, orderStatusTone, orderStatusToneClass, SITE_URL } from "@/lib/format";
@@ -219,10 +221,13 @@ function AccountPage() {
   const signOut = async () => {
     setSignOutError(null);
     try {
+      // Tells the signed-in layout this sign-out goes to "/", so it does not send the visitor to /auth.
+      markExplicitSignOut(getBrowserStorage("session"));
       const { error } = await supabase.auth.signOut();
       if (error) throw error;
     } catch (caught) {
       // A failed sign-out leaves the session in place, so say so instead of raising an unhandled rejection.
+      clearExplicitSignOut(getBrowserStorage("session"));
       setSignOutError(customerFailureMessage(caught, "We could not sign you out. Please try again."));
       return;
     }
