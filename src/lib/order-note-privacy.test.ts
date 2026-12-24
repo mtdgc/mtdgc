@@ -38,7 +38,7 @@ describe("MT-0109 internal order-note privacy boundary", () => {
 
   test("staff note writes authenticate and authorize before inserting the note", () => {
     const addNote = section(admin, "export const addOrderNote", "export const approveReview");
-    assert.match(addNote, /\.middleware\(\[requireSupabaseAuth\]\)/);
+    assert.match(addNote, /\.middleware\(\[[^\]]*\brequireSupabaseAuth\b[^\]]*\]\)/);
     const guard = addNote.indexOf("await assertAdmin(context as Ctx)");
     const insert = addNote.indexOf('.from("order_status_events").insert');
     assert.ok(guard >= 0 && insert > guard, "admin guard must run before the note insert");

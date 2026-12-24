@@ -242,7 +242,7 @@ describe("MT-0165 secret and payment configuration safeguards", () => {
       const nextExport = paymentEndpoints.indexOf("export const ", start + 1);
       const block = paymentEndpoints.slice(start, nextExport === -1 ? undefined : nextExport);
 
-      assert.match(block, /\.middleware\(\[requireSupabaseAuth\]\)/);
+      assert.match(block, /\.middleware\(\[[^\]]*\brequireSupabaseAuth\b[^\]]*\]\)/);
       const guardIndex = block.indexOf("await assertAdmin(context as Ctx)");
       assert.notEqual(guardIndex, -1, `${name} must check administrator access`);
 

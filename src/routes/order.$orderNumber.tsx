@@ -169,7 +169,8 @@ function OrderPage() {
                 aria-describedby={contactError ? "order-contact-error" : undefined}
                 className="min-h-11 w-full rounded-md border border-input bg-background px-3 text-sm aria-[invalid=true]:border-destructive"
               />
-              {contactError && <p id="order-contact-error" role="alert" className="text-sm text-destructive">{contactError}</p>}
+              {/* Not role="alert": the invalid input takes focus and aria-describedby reads this error once, and the page-level polite status region announces state changes, so the error is never announced twice. */}
+              {contactError && <p id="order-contact-error" className="text-sm text-destructive">{contactError}</p>}
             </div>
             <Button type="submit" className="min-h-11" disabled={busy}>{busy ? "Checking" : "View order"}</Button>
           </form>

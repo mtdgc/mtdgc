@@ -41,7 +41,7 @@ describe("safe server-error handling across orders.functions.ts", () => {
     {
       name: "getPaymentSettings",
       body: section("export const getPaymentSettings", "async function loadPaymentSettings"),
-      safe: /return \{ configured: false as const \}/,
+      safe: /return \{ configured: false as const, unavailable: true as const \}/,
     },
     {
       name: "submitPaymentProof",
@@ -135,7 +135,8 @@ describe("/order/$orderNumber unlock form accessibility", () => {
     assert.match(orderPage, /<label htmlFor="order-contact"/);
     assert.match(orderPage, /aria-invalid=\{contactError \? true : undefined\}/);
     assert.match(orderPage, /aria-describedby=\{contactError \? "order-contact-error" : undefined\}/);
-    assert.match(orderPage, /\{contactError && <p id="order-contact-error" role="alert"/);
+    assert.match(orderPage, /\{contactError && <p id="order-contact-error" className=/);
+    assert.doesNotMatch(orderPage, /id="order-contact-error" role="alert"/);
   });
 
   test("editing the field clears its error and a failed submit focuses the invalid input", () => {

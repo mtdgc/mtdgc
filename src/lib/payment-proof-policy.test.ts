@@ -67,7 +67,7 @@ describe("MT-0085 payment-proof access policy contract", () => {
   test("payment-review queue and proof URL endpoints authenticate and authorize before reading", () => {
     for (const name of ["listPaymentsToVerify", "getPaymentProofUrl"]) {
       const source = exportedFunction(name);
-      assert.ok(source.includes(".middleware([requireSupabaseAuth])"), `${name} must require an authenticated session`);
+      assert.match(source, /\.middleware\(\[[^\]]*\brequireSupabaseAuth\b[^\]]*\]\)/, `${name} must require an authenticated session`);
       assert.equal(firstHandlerStatement(source), "await assertAdmin(context as Ctx);", `${name} must check admin before accessing proof data`);
     }
     assert.ok(exportedFunction("getPaymentProofUrl").includes("createSignedUrl(proof.storage_path, 300)"));

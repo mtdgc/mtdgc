@@ -42,7 +42,8 @@ export const requireSupabaseAuth = createMiddleware({ type: 'function' }).server
         ...(!SUPABASE_PUBLISHABLE_KEY ? ['SUPABASE_PUBLISHABLE_KEY'] : []),
       ];
       const message = `Missing Supabase environment variable(s): ${missing.join(', ')}. Set them in the hosting environment (see .env.example).`;
-      console.error(`[Supabase] ${message}`);
+      // Keep configuration names out of logs; the thrown error still tells the operator what to set.
+      console.error("[Supabase] Server authentication configuration is incomplete.");
       throw new Error(message);
     }
     

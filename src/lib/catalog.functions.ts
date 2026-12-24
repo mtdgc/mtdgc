@@ -8,6 +8,7 @@ import { pricesHidden } from "@/lib/price-visibility";
 import { LANDINGS } from "@/lib/landings";
 import { guidesWithOrderable, orderableOnly } from "@/lib/storefront-lists";
 import { isValidCatalogSlug } from "@/lib/server-input-validation";
+import { safeCatalogServerErrors } from "@/lib/safe-server-errors";
 
 export type Variant = {
   id: string;
@@ -179,15 +180,16 @@ function loadCatalog() {
   });
 }
 
-export const listCatalog = createServerFn({ method: "GET" }).handler(() => loadCatalog());
+export const listCatalog = createServerFn({ method: "GET" }).middleware([safeCatalogServerErrors]).handler(() => loadCatalog());
 
 /** Slugs of buying guides worth linking: general guides, or guides with a product that can be ordered now. */
-export const listLinkableGuideSlugs = createServerFn({ method: "GET" }).handler(async () => {
+export const listLinkableGuideSlugs = createServerFn({ method: "GET" }).middleware([safeCatalogServerErrors]).handler(async () => {
   const { products } = await loadCatalog();
   return guidesWithOrderable(LANDINGS, products).map((guide) => guide.slug);
 });
 
 export const getProductBySlug = createServerFn({ method: "GET" })
+  .middleware([safeCatalogServerErrors])
   .validator(parseSlugInput)
   .handler(({ data }) => {
     if (catalogFixtureEnabled()) return fixtureProduct(data.slug);
@@ -227,6 +229,7 @@ export const getProductBySlug = createServerFn({ method: "GET" })
   });
 
 export const getCategoryBySlug = createServerFn({ method: "GET" })
+  .middleware([safeCatalogServerErrors])
   .validator(parseSlugInput)
   .handler(async ({ data }) => {
     if (catalogFixtureEnabled()) return fixtureCategory(data.slug);

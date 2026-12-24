@@ -512,9 +512,10 @@ export const getPaymentSettings = createServerFn({ method: "GET" }).handler(asyn
   try {
     return await loadPaymentSettings();
   } catch {
-    // Missing server configuration or a storage/network failure shows checkout without payment details.
+    // Missing server configuration or a storage/network failure is a transient load failure, reported as
+    // unavailable so checkout can offer a retry instead of implying payment details are not set up.
     console.error("[orders] payment settings unavailable");
-    return { configured: false as const };
+    return { configured: false as const, unavailable: true as const };
   }
 });
 

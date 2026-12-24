@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { canonicalLinks } from "@/lib/seo";
 import { useServerFn } from "@tanstack/react-start";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { contactKind } from "@/lib/product-help";
 import { validateCheckoutContact } from "@/lib/customer-contact";
@@ -143,7 +143,24 @@ function CheckoutPage() {
   const placeOrderFn = useServerFn(placeOrder);
   const loadPay = useServerFn(getPaymentSettings);
   const [pay, setPay] = useState<Awaited<ReturnType<typeof getPaymentSettings>> | null>(null);
-  useEffect(() => { loadPay().then(setPay).catch(() => setPay(null)); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const [payRetrying, setPayRetrying] = useState(false);
+  const payRequest = useRef(0);
+  // A failed request (network or rejected call) counts as a transient load failure, not as "not set up".
+  const refreshPay = useCallback(async () => {
+    const id = ++payRequest.current;
+    setPayRetrying(true);
+    try {
+      const result = await loadPay();
+      if (id === payRequest.current) setPay(result);
+    } catch {
+      if (id === payRequest.current) setPay({ configured: false, unavailable: true });
+    } finally {
+      if (id === payRequest.current) setPayRetrying(false);
+    }
+    // loadPay is stable for the life of the page; listing it would refetch on every render.
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { void refreshPay(); }, [refreshPay]);
+  const payUnavailable = Boolean(pay && "unavailable" in pay && pay.unavailable);
 
   useEffect(() => {
     let saved: { name?: string; phone?: string; email?: string; note?: string; journey?: string; recipientName?: string; recipientContact?: string; giftNote?: string } = {};
@@ -722,7 +739,7 @@ function CheckoutPage() {
                         </>
                       ) : (
                         <>
-                          <li>{pay?.configured ? "The QR code and bank details appear on the next screen." : "Payment details are not set up here right now. Contact support with your order number before paying."}</li>
+                          <li>{pay?.configured ? "The QR code and bank details appear on the next screen." : payUnavailable ? "Payment details could not be loaded right now. You can still place your order and retry on the next screen." : "Payment details are not set up here right now. Contact support with your order number before paying."}</li>
                           <li>Pay the exact total, then upload your payment screenshot with the transaction reference.</li>
                         </>
                       )}
@@ -730,6 +747,9 @@ function CheckoutPage() {
                       <li>{UNPAID_ORDER_EXPIRY_NOTICE}</li>
                     </ol>
                   </div>
+                  {currency !== "AUD" && payUnavailable && (
+                    <PaymentSettingsRetry retrying={payRetrying} onRetry={() => void refreshPay()} showNextScreenNote={false} />
+                  )}
                 </Panel>
               )}
 
@@ -781,6 +801,8 @@ function CheckoutPage() {
                         {pay.accountNumber && <p>Account number: <strong className="font-mono">{pay.accountNumber}</strong></p>}
                         {pay.instructions && <p className="text-muted-foreground">{pay.instructions}</p>}
                       </div>
+                    ) : payUnavailable ? (
+                      <PaymentSettingsRetry retrying={payRetrying} onRetry={() => void refreshPay()} />
                     ) : (
                       <p className="mt-2">{MISSING_PAYMENT_DETAILS}</p>
                     )}
@@ -868,6 +890,19 @@ function CheckoutPage() {
         </AlertDialogContent>
       </AlertDialog>
       <SiteFooter />
+    </div>
+  );
+}
+
+/** Shown after an order is placed when payment details failed to load (a transient failure, not missing setup). */
+function PaymentSettingsRetry({ retrying, onRetry, showNextScreenNote = true }: { retrying: boolean; onRetry: () => void; showNextScreenNote?: boolean }) {
+  return (
+    <div className="mt-3 space-y-2 rounded-xl border border-border bg-background/40 p-4 text-sm" data-payment-settings-retry>
+      <p role="status" className="font-display font-medium">Payment details could not be loaded right now.</p>
+      <p className="text-xs text-muted-foreground">{showNextScreenNote ? "Do not pay yet. Retry, or contact support with your order number and we will confirm how to pay." : "This is usually temporary. Retry, or continue and check again after placing your order."}</p>
+      <Button type="button" variant="outline" className="min-h-11" onClick={onRetry} disabled={retrying}>
+        {retrying ? "Retrying" : "Retry"}
+      </Button>
     </div>
   );
 }
