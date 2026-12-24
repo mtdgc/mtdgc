@@ -31,8 +31,8 @@ export const GUARDED_PREFIXES = [
 
 /** Chunks that guarded chunks must never statically import. */
 export const FORBIDDEN_PATTERNS = [
-  { label: "Supabase JS", pattern: /^supabase-[\w-]+\.js$/ },
-  { label: "Sentry", pattern: /^esm-[\w-]+\.js$/ },
+  { label: "Supabase JS", pattern: /^supabase-[\w-]+\.m?js$/ },
+  { label: "Sentry", pattern: /^esm-[\w-]+\.m?js$/ },
 ];
 
 /** Chunks excluded from a guarded prefix because they belong to other areas (for example admin panels). */
@@ -46,15 +46,25 @@ const EXCLUDED = [/^checkout-region-/, /^support-panel-/];
 /** @param {string} source @returns {string[]} */
 export function staticImports(source) {
   const found = new Set();
-  const fromRe = /(?:^|[\s;{}()])(?:import|export)\s*(?:[^'"();]*?\s*from\s*)?["'](\.\/?[^"']+\.m?js)["']/g;
+  // Accept single quotes, double quotes and backticks; relative ("./x", "../x") and
+  // root-relative ("/assets/x") specifiers; ".js" and ".mjs"; and "?query" / "#hash" suffixes.
+  const fromRe =
+    /(?:^|[\s;{}()])(?:import|export)\s*(?:[^'"`();]*?\s*from\s*)?["'`]((?:\.{1,2}\/|\/)[^"'`?#]+\.m?js)(?:[?#][^"'`]*)?["'`]/g;
   for (const match of source.matchAll(fromRe)) found.add(match[1]);
   return [...found];
 }
 
 function resolveSpecifier(fromFile, specifier, assetsDir) {
-  const clean = specifier.replace(/^\.\//, "");
+  const bare = specifier.replace(/[?#].*$/, "");
+  // Root-relative specifiers such as "/assets/x.js" are served from the client output root.
+  if (bare.startsWith("/")) {
+    const rooted = bare.replace(/^\/+/, "");
+    if (rooted.startsWith("assets/")) return path.join(assetsDir, rooted.slice("assets/".length));
+    return path.join(assetsDir, rooted);
+  }
+  const clean = bare.replace(/^\.\//, "");
   if (clean.startsWith("assets/")) return path.join(assetsDir, clean.slice("assets/".length));
-  return path.resolve(path.dirname(fromFile), specifier);
+  return path.resolve(path.dirname(fromFile), bare);
 }
 
 export function findAssetsDir(cwd = process.cwd(), explicit) {
@@ -84,7 +94,12 @@ export function findStaticViolations(entryFile, assetsDir) {
     const [file, chain] = stack.pop();
     if (visited.has(file)) continue;
     visited.add(file);
-    if (!existsSync(file)) continue;
+    if (!existsSync(file)) {
+      // A statically imported chunk that is missing means the graph cannot be verified.
+      // Fail instead of silently skipping it and passing.
+      violations.push({ label: "missing chunk", chain });
+      continue;
+    }
     const source = readFileSync(file, "utf8");
     for (const specifier of staticImports(source)) {
       const target = resolveSpecifier(file, specifier, assetsDir);
@@ -93,6 +108,10 @@ export function findStaticViolations(entryFile, assetsDir) {
       const forbidden = FORBIDDEN_PATTERNS.find((entry) => entry.pattern.test(name));
       if (forbidden) {
         violations.push({ label: forbidden.label, chain: nextChain });
+        continue;
+      }
+      if (!existsSync(target)) {
+        violations.push({ label: "missing chunk", chain: nextChain });
         continue;
       }
       stack.push([target, nextChain]);

@@ -34,6 +34,10 @@ const baseChunks: Record<string, string> = {
   "payid-instructions-a.js": 'import{t}from"./lazy-client-a.js";',
   "supabase-a.js": "",
   "esm-a.js": "",
+  // Every statically imported chunk exists in a complete build; a missing one now fails the guard.
+  "rolldown-runtime-a.js": "",
+  "tslib-a.js": "",
+  "storefront-state-a.js": "",
 };
 
 describe("bundle isolation guard", () => {

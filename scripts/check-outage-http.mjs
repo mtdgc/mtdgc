@@ -234,6 +234,42 @@ export function checkSitemap(res) {
   return failures;
 }
 
+/** The server child started by the current run, tracked so signal handlers can stop it. */
+let activeChild;
+
+/** Synchronously stop a child server (used from signal and exit handlers). */
+export function killChildSync(child) {
+  if (!child || !child.pid || child.exitCode !== null || child.signalCode !== null) return false;
+  try {
+    // Kill only this exact child PID, never a name-based process match.
+    return child.kill("SIGTERM");
+  } catch {
+    return false;
+  }
+}
+
+let signalHandlersInstalled = false;
+/**
+ * Stop the spawned server if the check is interrupted (Ctrl+C, CI cancellation, runner timeout)
+ * so no background server is left listening.
+ */
+export function installSignalCleanup(proc = process) {
+  if (signalHandlersInstalled) return;
+  signalHandlersInstalled = true;
+  for (const [signal, code] of [
+    ["SIGINT", 130],
+    ["SIGTERM", 143],
+  ]) {
+    proc.on(signal, () => {
+      killChildSync(activeChild);
+      proc.exit(code);
+    });
+  }
+  proc.on("exit", () => {
+    killChildSync(activeChild);
+  });
+}
+
 async function stopChild(child) {
   if (!child || child.exitCode !== null || child.signalCode !== null) return;
   const exited = new Promise((resolve) => child.once("exit", resolve));
@@ -264,6 +300,7 @@ export async function runOutageCheck(options = {}) {
       stdio: ["ignore", "ignore", "pipe"],
       detached: false,
     });
+    activeChild = child;
     let stderr = "";
     child.stderr?.on("data", (chunk) => {
       stderr = (stderr + String(chunk)).slice(-4000);
@@ -331,6 +368,7 @@ export async function runOutageCheck(options = {}) {
     failures.push(error instanceof Error ? error.message : String(error));
   } finally {
     await stopChild(child);
+    if (activeChild === child) activeChild = undefined;
   }
   return failures;
 }
@@ -366,6 +404,7 @@ async function main() {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+  installSignalCleanup();
   main().catch((error) => {
     console.error(
       "check-outage-http: FAILED (" +
