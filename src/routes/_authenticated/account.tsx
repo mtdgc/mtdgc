@@ -6,6 +6,7 @@ import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
+import { createSubmissionGuard } from "@/lib/submission-guard";
 import { formatMoney, orderStatusLabel, SITE_URL } from "@/lib/format";
 import {
   ACCOUNT_LOAD_FAILED_MESSAGE,
@@ -70,6 +71,8 @@ function AccountPage() {
   const displayNameRef = useRef<HTMLInputElement>(null);
   const phoneRef = useRef<HTMLInputElement>(null);
   const deliveryEmailRef = useRef<HTMLInputElement>(null);
+  // Synchronous lock: a rapid double-tap can fire twice before React renders the disabled button.
+  const saveGuard = useRef(createSubmissionGuard());
 
   useEffect(() => {
     let active = true;
@@ -157,7 +160,7 @@ function AccountPage() {
 
   const saveProfile = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (saving) return;
+    if (saving || saveGuard.current.pending()) return;
     const validated = validateProfileForm({ displayName, phone, deliveryEmail });
     if (!validated.ok) {
       setSaved(false);
@@ -171,6 +174,7 @@ function AccountPage() {
       }
       return;
     }
+    if (!saveGuard.current.begin()) return;
     setFieldErrors({});
     setValidationFailed(false);
     setSaving(true);
@@ -188,6 +192,7 @@ function AccountPage() {
     } catch {
       setSaveError("Your profile could not be saved. Please try again.");
     } finally {
+      saveGuard.current.end();
       setSaving(false);
     }
   };

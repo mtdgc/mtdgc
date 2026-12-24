@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { loadSupabaseClient, loadSupabaseClientIfSession, type SupabaseBrowserClient } from "@/integrations/supabase/lazy-client";
+import { createSubmissionGuard } from "@/lib/submission-guard";
 
 export function WishlistButton({ productId }: { productId: string }) {
   const [userId, setUserId] = useState<string | null>(null);
@@ -11,6 +12,8 @@ export function WishlistButton({ productId }: { productId: string }) {
   const [busy, setBusy] = useState(false);
   const [ready, setReady] = useState(false);
   const clientRef = useRef<SupabaseBrowserClient | null>(null);
+  // Synchronous lock: a rapid double-tap can fire twice before React renders the disabled button.
+  const toggleGuard = useRef(createSubmissionGuard());
 
   useEffect(() => {
     let active = true;
@@ -58,8 +61,9 @@ export function WishlistButton({ productId }: { productId: string }) {
   }
 
   async function toggle() {
-    if (busy || !userId) return;
+    if (busy || !userId || !toggleGuard.current.begin()) return;
     setBusy(true);
+    try {
     const supabase = clientRef.current ?? (await loadSupabaseClient());
     clientRef.current = supabase;
     if (saved) {
@@ -69,7 +73,12 @@ export function WishlistButton({ productId }: { productId: string }) {
       const { error } = await supabase.from("wishlist_items").insert({ product_id: productId, user_id: userId });
       if (!error) setSaved(true);
     }
-    setBusy(false);
+    } catch {
+      // Keep the previous state; the customer can tap again.
+    } finally {
+      toggleGuard.current.end();
+      setBusy(false);
+    }
   }
 
   return (

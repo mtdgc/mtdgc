@@ -20,6 +20,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { SITE_URL } from "@/lib/format";
 import { safeInternalRedirectParam, sanitizeInternalRedirect } from "@/lib/internal-redirect";
 import { safeStorageGet, safeStorageRemove, safeStorageSet } from "@/lib/safe-storage";
+import { createSubmissionGuard } from "@/lib/submission-guard";
 import {
   authCallbackErrorMessage,
   cleanAuthCallbackUrl,
@@ -132,6 +133,8 @@ function AuthPage() {
   const [googleBusy, setGoogleBusy] = useState(false);
   // Set once recovery is detected, so a later session check never redirects away from the new-password form.
   const recoveryRef = useRef(false);
+  // Synchronous lock: a rapid double-tap can fire twice before React renders the disabled button.
+  const submitGuard = useRef(createSubmissionGuard());
 
   useEffect(() => {
     const { search, hash, href, recoveryVerifier } =
@@ -205,7 +208,7 @@ function AuthPage() {
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (busy) return;
+    if (busy || submitGuard.current.pending()) return;
     setError(null);
     setMessage(null);
     const nextErrors = validateAuthForm(mode, { email, password, confirm });
@@ -219,6 +222,8 @@ function AuthPage() {
     }
     setValidationFailed(false);
     setBusy(true);
+    // Take the synchronous lock before the first await, so a rapid second tap cannot send another request.
+    if (!submitGuard.current.begin()) return;
     try {
       if (mode === "signup") {
         // Confirmation links must land on an allow-listed /auth URL; the page then forwards to the target.
@@ -251,6 +256,7 @@ function AuthPage() {
     } catch (caught) {
       setError(friendly(caught));
     } finally {
+      submitGuard.current.end();
       setBusy(false);
     }
   };

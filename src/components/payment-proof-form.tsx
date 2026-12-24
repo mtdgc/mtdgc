@@ -6,6 +6,7 @@ import { getGuestAccessToken } from "@/integrations/supabase/lazy-client";
 import { reportOrderFlowError } from "@/lib/error-reporting";
 import { safeStorageGetEither } from "@/lib/safe-storage";
 import { submitPaymentProof } from "@/lib/orders.functions";
+import { createSubmissionGuard } from "@/lib/submission-guard";
 import {
   clearPaymentProofFieldError,
   firstInvalidPaymentProofField,
@@ -24,12 +25,14 @@ export function PaymentProofForm({ orderNumber, onDone }: { orderNumber: string;
   const [done, setDone] = useState(false);
   const refInput = useRef<HTMLInputElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  // Synchronous lock: a rapid double-tap can fire twice before React renders the disabled button.
+  const submitGuard = useRef(createSubmissionGuard());
 
   if (done) return <p role="status" className="mt-3 rounded-md bg-panel p-3 text-sm">Thanks, we have your payment proof. We will verify it and update your order.</p>;
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (busy) return;
+    if (busy || submitGuard.current.pending()) return;
     const r = ref.trim();
     const next = validatePaymentProofForm(ref, file);
     if (hasPaymentProofFieldErrors(next) || !file) {
@@ -39,6 +42,7 @@ export function PaymentProofForm({ orderNumber, onDone }: { orderNumber: string;
       else if (first === "file") fileInput.current?.focus();
       return;
     }
+    if (!submitGuard.current.begin()) return;
     setErrors(NO_PAYMENT_PROOF_ERRORS);
     setBusy(true);
     try {
@@ -58,6 +62,7 @@ export function PaymentProofForm({ orderNumber, onDone }: { orderNumber: string;
       reportOrderFlowError("payment_proof", caught);
       setErrors({ ...NO_PAYMENT_PROOF_ERRORS, form: "Something went wrong. Please try again." });
     } finally {
+      submitGuard.current.end();
       setBusy(false);
     }
   }

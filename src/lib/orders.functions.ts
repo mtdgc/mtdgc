@@ -628,7 +628,9 @@ async function savePaymentProof(
       return { ok: false as const, error: `This order expired because it was not paid within ${UNPAID_ORDER_EXPIRY_HOURS} hours. Please place a new order.` };
     }
 
-    const { data: latest } = await supabaseAdmin.from("payment_proofs").select("resubmit_requested").eq("order_id", order.id).order("created_at", { ascending: false }).limit(1).maybeSingle();
+    const { data: latest, error: latestError } = await supabaseAdmin.from("payment_proofs").select("resubmit_requested").eq("order_id", order.id).order("created_at", { ascending: false }).limit(1).maybeSingle();
+    // A failed read is not "no proof yet": never accept a second proof because the check itself failed.
+    if (latestError) throw new Error("payment proof lookup failed");
     if (latest && !latest.resubmit_requested) return { ok: false as const, error: "We already have a payment proof for this order." };
 
     const file = data.file;
@@ -658,7 +660,12 @@ async function savePaymentProof(
     if (proofInsertError) {
       // The order already moved to payment_submitted; never report success without a saved proof record.
       console.error("[orders] payment proof record could not be saved");
-      return { ok: false as const, error: "We could not save your payment proof. Please contact support with your order number." };
+      await supabaseAdmin.storage.from("payment-proofs").remove([association.storagePath]);
+      // Put the order back to pending_payment so the customer can retry instead of being stuck in
+      // "payment submitted" with no proof for admins to verify.
+      const { error: revertError } = await supabaseAdmin.from("orders").update({ status: "pending_payment", updated_at: order.updated_at }).eq("id", order.id).eq("status", "payment_submitted");
+      if (revertError) console.error("[orders] payment proof order could not be reopened");
+      return { ok: false as const, error: "We could not save your payment proof. Please try again or contact support with your order number." };
     }
     await supabaseAdmin.from("order_status_events").insert({ order_id: order.id, status: "payment_submitted", note: "Payment proof submitted by customer" });
     return { ok: true as const };

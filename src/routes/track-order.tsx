@@ -17,6 +17,7 @@ import { GIFT_CARD_PRICE_DISCLOSURE } from "@/lib/gift-card-pricing";
 import { lookupOrder } from "@/lib/orders.functions";
 import { reportOrderFlowError } from "@/lib/error-reporting";
 import { isSupportedOrderReference, normalizeOrderReference } from "@/lib/order-reference";
+import { createSubmissionGuard } from "@/lib/submission-guard";
 
 import { breadcrumbLd, pageLd, canonicalLinks } from "@/lib/seo";
 import { ORDER_RECEIPT_SUMMARY, ORDER_TRACKING_TIMELINE, REFUND_NO_CREDENTIALS } from "@/lib/trust-copy";
@@ -67,6 +68,8 @@ function TrackOrderPage() {
   const [loading, setLoading] = useState(false);
   const orderRef = useRef<HTMLInputElement>(null);
   const contactRef = useRef<HTMLInputElement>(null);
+  // Synchronous lock: a rapid double-tap can fire twice before React renders the disabled button.
+  const lookupGuard = useRef(createSubmissionGuard());
   useEffect(() => {
     setOrderNumber(initialOrder ?? "");
     setFound(null);
@@ -88,7 +91,7 @@ function TrackOrderPage() {
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (loading) return;
+    if (loading || lookupGuard.current.pending()) return;
     const order = normalizeOrderReference(orderNumber);
     const who = contact.trim();
     setFound(null);
@@ -112,6 +115,7 @@ function TrackOrderPage() {
       return;
     }
     // Show the cleaned order number (no spaces or leading #) so the customer sees what was checked.
+    if (!lookupGuard.current.begin()) return;
     if (order !== orderNumber) setOrderNumber(order);
     setLoading(true);
     try {
@@ -124,6 +128,7 @@ function TrackOrderPage() {
       reportOrderFlowError("order_lookup", caught);
       setFormError("We could not check your order right now. Please try again shortly or contact us through the support page.");
     } finally {
+      lookupGuard.current.end();
       setLoading(false);
     }
   };

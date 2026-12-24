@@ -10,6 +10,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { SITE_URL } from "@/lib/format";
 import { availabilityLabel, isPurchasable } from "@/lib/product-availability";
 import { EmptyState } from "@/components/empty-state";
+import { createSubmissionGuard } from "@/lib/submission-guard";
 import { FocusSafeRetryButton, RetryStatus } from "@/components/focus-safe-retry";
 import {
   RETRYING_STATUS,
@@ -52,6 +53,8 @@ function WishlistPage() {
   const focusHeadingAfterRetry = useRef(false);
   const [removeStatus, setRemoveStatus] = useState("");
   const pendingRemoveFocus = useRef<WishlistFocusTarget | null>(null);
+  // Synchronous lock: a rapid double-tap can fire twice before React renders the disabled button.
+  const removeGuard = useRef(createSubmissionGuard());
 
   const fetchRows = async () => {
     // Bounded so a hung database shows the Retry notice instead of loading forever.
@@ -122,7 +125,7 @@ function WishlistPage() {
   }, [rows]);
 
   async function remove(productId: string) {
-    if (removing) return;
+    if (removing || !removeGuard.current.begin()) return;
     setRemoving(productId);
     setError(null);
     const before = rows ?? [];
@@ -136,6 +139,7 @@ function WishlistPage() {
     } catch (failure) {
       setError(customerSafeErrorMessage(failure, "wishlist-remove"));
     } finally {
+      removeGuard.current.end();
       setRemoving(null);
     }
   }

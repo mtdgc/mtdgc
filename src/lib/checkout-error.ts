@@ -24,10 +24,23 @@ const GENERIC = CHECKOUT_GENERIC_ERROR;
  * customer-written server messages pass through (stock, currency, throttle and
  * "Field: problem" detail checks); anything else gets the generic message so
  * internal errors are never shown.
+ *
+ * Internal infrastructure wording (configuration, environment variables, Supabase, Postgres, database,
+ * secrets, keys, tokens, stack traces). Any message containing it is replaced by the generic error, even
+ * when it is shaped like a "Label: problem" detail check or starts with a known prefix.
  */
+const INTERNAL_DETAIL_PATTERN =
+  /\b(?:env|environment|config|configuration|supabase|postgres|postgresql|postgrest|pg|database|db|sql|relation|column|schema|secret|secrets|key|keys|apikey|token|jwt|service[_ ]role|stack|econn\w*|etimedout)\b|SUPABASE_|SERVICE_ROLE|process\.env|\bat\s+\S+\s+\(/i;
+
+/** True when a message mentions internal configuration, database or credential details. */
+export function mentionsInternalDetails(message: string): boolean {
+  return INTERNAL_DETAIL_PATTERN.test(message);
+}
+
 export function checkoutErrorMessage(raw: string): string {
   const message = raw.trim();
   if (!message || message.length > 240) return GENERIC;
+  if (mentionsInternalDetails(message)) return GENERIC;
   if (SAFE_PREFIXES.some((prefix) => message.startsWith(prefix))) {
     return message.startsWith("An item in your cart is no longer available")
       ? `${message} Remove it from your cart and try again.`

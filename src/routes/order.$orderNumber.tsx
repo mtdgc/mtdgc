@@ -11,6 +11,7 @@ import { formatMoney, orderStatusLabel, whatsappLink, SITE_URL } from "@/lib/for
 import { GIFT_CARD_PRICE_DISCLOSURE } from "@/lib/gift-card-pricing";
 import { getOrderForViewer } from "@/lib/orders.functions";
 import { PaymentProofForm } from "@/components/payment-proof-form";
+import { createSubmissionGuard } from "@/lib/submission-guard";
 import { OrderLoading } from "@/components/order-loading";
 import { FocusSafeRetryButton, RetryStatus } from "@/components/focus-safe-retry";
 import { safeStorageGetEither } from "@/lib/safe-storage";
@@ -80,6 +81,9 @@ function OrderPage() {
   // True once the customer has submitted the unlock form or pressed Try again; only then may the
   // unavailable fallback take focus, so the initial page load never steals focus.
   const userActed = useRef(false);
+  // Synchronous lock: a rapid double-tap can fire twice before React renders the disabled button.
+  const unlockGuard = useRef(createSubmissionGuard());
+  const retryGuard = useRef(createSubmissionGuard());
 
   async function load(withContact?: string): Promise<OrderPageState> {
     let next: OrderPageState;
@@ -106,14 +110,18 @@ function OrderPage() {
   }
 
   async function retryUnavailable() {
-    if (retrying) return;
+    if (retrying || !retryGuard.current.begin()) return;
     setRetrying(true);
+    try {
     setRetryStatus(RETRYING_STATUS);
     const next = await load(contact || undefined);
     setRetrying(false);
     setRetryStatus(next === "unavailable" ? ORDER_RETRY_FAILED_STATUS : "");
     // A successful retry replaces the fallback, so move focus to the page heading instead of <body>.
     if (next !== "unavailable") window.setTimeout(() => pageHeading.current?.focus(), 0);
+    } finally {
+      retryGuard.current.end();
+    }
   }
 
   useEffect(() => {
@@ -141,18 +149,23 @@ function OrderPage() {
 
   async function submitUnlock(e: React.FormEvent) {
     e.preventDefault();
-    if (busy) return;
+    if (busy || unlockGuard.current.pending()) return;
     const problem = validateOrderUnlockContact(contact);
     if (problem) {
       setContactError(problem);
       contactInput.current?.focus();
       return;
     }
+    if (!unlockGuard.current.begin()) return;
     setContactError("");
     userActed.current = true;
     setBusy(true);
-    await load(contact);
-    setBusy(false);
+    try {
+      await load(contact);
+    } finally {
+      unlockGuard.current.end();
+      setBusy(false);
+    }
   }
 
   return (

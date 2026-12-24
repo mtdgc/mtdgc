@@ -14,6 +14,7 @@ import { MAX_SUPPORT_DESCRIPTION_LENGTH, MAX_SUPPORT_ORDER_NUMBER_LENGTH } from 
 import { clearSupportFieldError, firstInvalidSupportField, validateSupportForm, buildSupportTicketData, type SupportField, type SupportFieldErrors } from "@/lib/support-form";
 import { restoreSupportIssueType, SUPPORT_ISSUE_TYPES, type SupportIssueType } from "@/lib/support-issues";
 import { safeStorageGet, safeStorageRemove, safeStorageSet } from "@/lib/safe-storage";
+import { createSubmissionGuard } from "@/lib/submission-guard";
 import { breadcrumbLd, pageLd, canonicalLinks } from "@/lib/seo";
 
 export const Route = createFileRoute("/support")({
@@ -70,6 +71,8 @@ function SupportPage() {
   const issueRef = useRef<HTMLSelectElement>(null);
   const orderRef = useRef<HTMLInputElement>(null);
   const descriptionRef = useRef<HTMLTextAreaElement>(null);
+  // Synchronous lock: a rapid double-tap can fire twice before React renders the disabled button.
+  const submitGuard = useRef(createSubmissionGuard());
 
   // Editing a field clears its own inline error straight away; the other fields keep theirs until edited.
   const clearFieldError = (field: SupportField) => {
@@ -90,7 +93,7 @@ function SupportPage() {
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (status === "sending") return;
+    if (status === "sending" || submitGuard.current.pending()) return;
     if (website) return;
     const nextErrors = validateSupportForm({ issueType, orderNumber, description });
     const firstInvalid = firstInvalidSupportField(nextErrors);
@@ -103,8 +106,10 @@ function SupportPage() {
       return;
     }
     const validated = { data: buildSupportTicketData({ issueType, orderNumber, description }) };
+    if (!submitGuard.current.begin()) return;
     setErrorMessage(null);
     setStatus("sending");
+    try {
     // Signed-out visitors have no stored session, so they get the sign-in prompt without downloading Supabase JS.
     const supabase = await loadSupabaseClientIfSession();
     const user = supabase ? (await supabase.auth.getUser()).data.user : null;
@@ -123,6 +128,13 @@ function SupportPage() {
       return;
     }
     setStatus("sent");
+    } catch {
+      // A network failure must not leave the form stuck on "Sending"; the typed request stays in the fields.
+      setErrorMessage("We could not send your request right now. Please try again or message us on WhatsApp.");
+      setStatus("error");
+    } finally {
+      submitGuard.current.end();
+    }
   };
 
   return (
