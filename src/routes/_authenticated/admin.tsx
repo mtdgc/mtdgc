@@ -76,7 +76,7 @@ async function loadAllAdminProducts(): Promise<{ data: ProductRow[]; error: unkn
   for (let offset = 0; ; offset += ADMIN_PRODUCT_PAGE_SIZE) {
     const { data, error } = await supabase
       .from("products")
-      .select("id, name, slug, status, is_published, product_variants(sku, name, price_minor, stock_quantity, status)")
+      .select("id, name, slug, status, is_published, currency, product_variants(sku, name, price_minor, stock_quantity, status, currency)")
       .order("name")
       .order("id")
       .range(offset, offset + ADMIN_PRODUCT_PAGE_SIZE - 1);

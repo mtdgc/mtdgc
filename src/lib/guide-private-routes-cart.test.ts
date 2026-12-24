@@ -82,8 +82,10 @@ describe("private routes are noindex, nofollow with matching social tags", () =>
   ];
   const value = (source: string, key: string, attr: "name" | "property" | "title") => {
     if (attr === "title") return source.match(/\{ title: "([^"]+)" \}/)?.[1];
-    const re = new RegExp("\\{ " + attr + ": \"" + key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\", content: \"([^\"]+)\"\\s*\\}");
-    return source.match(re)?.[1];
+    const re = new RegExp("\\{ " + attr + ": \"" + key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\", content: (?:\"([^\"]+)\"|([A-Za-z_$][\\w$]*\\([^}]*?\\)))\\s*\\}");
+    // Descriptions may be a quoted string or a helper call such as checkoutMetaDescription(isPayIdEnabled()).
+    const match = source.match(re);
+    return match?.[1] ?? match?.[2];
   };
 
   for (const file of files) {

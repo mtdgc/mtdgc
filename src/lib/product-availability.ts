@@ -19,11 +19,14 @@ export type AvailabilityProduct = {
   variants: readonly AvailabilityVariant[];
 };
 
-/** Variants that can actually be purchased and whose price uses the storefront's NPR currency. */
+/** Currencies the storefront can price and sell in: NPR (QR or bank transfer) and AUD (PayID). */
+export const STOREFRONT_CURRENCIES: ReadonlySet<string> = new Set(["NPR", "AUD"]);
+
+/** Variants that can actually be purchased, priced in the product's own storefront currency (NPR or AUD). */
 export function purchasableVariants<T extends AvailabilityProduct>(product: T): T["variants"][number][] {
-  if (pricesHidden(product) || !isOrderable(product.status) || product.currency !== "NPR") return [];
+  if (pricesHidden(product) || !isOrderable(product.status) || !STOREFRONT_CURRENCIES.has(product.currency)) return [];
   return product.variants.filter((variant) =>
-    isOrderable(variant.status) && variant.price_minor > 0 && variant.currency === "NPR"
+    isOrderable(variant.status) && variant.price_minor > 0 && variant.currency === product.currency
   );
 }
 

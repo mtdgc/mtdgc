@@ -52,7 +52,8 @@ import {
 import { MIXED_CURRENCY_MESSAGE } from "@/lib/checkout-error";
 import { CUSTOMER_CREDENTIAL_WARNING } from "@/lib/supplier-safety";
 import { MISSING_PAYMENT_DETAILS } from "@/lib/customer-copy";
-import { enabledProviders, payIdConfig, providersFor, type PaymentCurrency } from "@/lib/payments";
+import { enabledProviders, isPayIdEnabled, payIdConfig, providersFor, type PaymentCurrency } from "@/lib/payments";
+import { checkoutMetaDescription } from "@/lib/meta-descriptions";
 import { Check, ChevronDown, Lock, QrCode, ShieldCheck, Wallet } from "lucide-react";
 import { PayIdInstructions } from "@/components/payid-instructions";
 
@@ -60,11 +61,11 @@ export const Route = createFileRoute("/checkout")({
   head: () => ({
     meta: [
       { title: "Checkout | MTDGC" },
-      { name: "description", content: "Place your MTDGC order, then pay by QR or bank transfer and upload your payment screenshot for verification." },
+      { name: "description", content: checkoutMetaDescription(isPayIdEnabled()) },
       { property: "og:title", content: "Checkout | MTDGC" },
-      { property: "og:description", content: "Place your MTDGC order, then pay by QR or bank transfer and upload your payment screenshot for verification." },
+      { property: "og:description", content: checkoutMetaDescription(isPayIdEnabled()) },
       { name: "twitter:title", content: "Checkout | MTDGC"  },
-      { name: "twitter:description", content: "Place your MTDGC order, then pay by QR or bank transfer and upload your payment screenshot for verification."  },
+      { name: "twitter:description", content: checkoutMetaDescription(isPayIdEnabled())  },
       { property: "og:url", content: `${SITE_URL}/checkout` },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },

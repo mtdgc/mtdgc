@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { bulkSetProductStatus, duplicateProducts } from "@/lib/admin.functions";
 import { adminSafeErrorMessage } from "@/lib/admin-safe-errors";
-import { formatNpr } from "@/lib/format";
+import { formatMoney } from "@/lib/format";
 import { MAIN_STATUSES, OTHER_STATUSES, STATUS_HELP, statusLabel, type ProductStatus } from "@/lib/product-admin-form";
 import type { ProductRow } from "./panel-types";
 
@@ -133,7 +133,9 @@ export function ProductBulkList({ products, onEdit, onArchive, onReload }: Props
       )}
       <ul className="mt-2 divide-y divide-border">
         {products.map((product) => {
-          const prices = (product.product_variants ?? []).filter((v) => v.status !== "archived").map((v) => v.price_minor);
+          const priced = (product.product_variants ?? []).filter((v) => v.status !== "archived");
+          const lowest = [...priced].sort((a, b) => a.price_minor - b.price_minor)[0];
+          const prices = priced.map((v) => v.price_minor);
           return (
             <li key={product.id} className={`flex items-start gap-3 py-3 ${selected.has(product.id) ? "bg-secondary/40" : ""}`}>
               <input type="checkbox" className="mt-1 size-5 shrink-0" checked={selected.has(product.id)} onChange={() => toggle(product.id)} aria-label={`Select ${product.name}`} />
@@ -147,7 +149,7 @@ export function ProductBulkList({ products, onEdit, onArchive, onReload }: Props
                   {!product.is_published && <span className="rounded-md bg-secondary px-2 py-1 text-muted-foreground">Draft</span>}
                 </div>
                 <p className="mt-1 text-xs text-muted-foreground md:mt-0 md:text-sm">
-                  {prices.length} option{prices.length === 1 ? "" : "s"} · {prices.length ? `from ${formatNpr(Math.min(...prices))}` : "no price"}
+                  {prices.length} option{prices.length === 1 ? "" : "s"} · {lowest ? `from ${formatMoney(lowest.price_minor, lowest.currency ?? product.currency)}` : "no price"}
                 </p>
                 <div className="mt-2 flex gap-2 md:mt-0">
                   <Button size="sm" variant="outline" onClick={() => onEdit(product.id)}>Edit</Button>

@@ -42,7 +42,7 @@ export function productJsonLdImage(imageUrl: string | null | undefined): string 
 
 /**
  * Product structured data. Offers are emitted only for variants the storefront can actually sell
- * (see purchasableVariants: not coming soon, not a sample, product and variant open, NPR price above zero).
+ * (see purchasableVariants: not coming soon, not a sample, product and variant open, NPR or AUD price above zero).
  * A listing that cannot be ordered gets a plain Product with no offers, so it never reads as buyable.
  */
 export function productJsonLd(
@@ -87,13 +87,13 @@ export function productJsonLd(
   };
 }
 
-/** Open Graph price tags: the lowest orderable NPR price, or nothing when the listing cannot be ordered. */
+/** Open Graph price tags: the lowest orderable price in the listing's own currency, or nothing when it cannot be ordered. */
 export function productPriceMeta(product: ProductSeoProduct): ProductMetaTag[] {
   const lowest = lowestPurchasableVariant(product);
   if (!lowest || !(lowest.price_minor > 0) || !Number.isFinite(lowest.price_minor)) return [];
   return [
     { property: "product:price:amount", content: (lowest.price_minor / 100).toFixed(2) },
-    { property: "product:price:currency", content: "NPR" },
+    { property: "product:price:currency", content: lowest.currency === "AUD" ? "AUD" : "NPR" },
   ];
 }
 

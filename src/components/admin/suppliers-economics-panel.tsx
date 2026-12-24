@@ -15,7 +15,7 @@ import {
   type VariantUnitEconomicsRow,
 } from "@/lib/admin.functions";
 import { adminSafeErrorMessage } from "@/lib/admin-safe-errors";
-import { formatAudGuide, formatNpr, NPR_PER_AUD_GUIDE } from "@/lib/format";
+import { formatAudGuide, formatMoney, formatNpr, NPR_PER_AUD_GUIDE } from "@/lib/format";
 import {
   calculateVariantEconomics,
   ECONOMICS_CURRENCIES,
@@ -790,7 +790,8 @@ export function SuppliersEconomicsPanel({
               {filteredVariants.map(({ variant, econ, calc, supplier }) => {
                 const badge = MARGIN_BADGE[calc.status];
                 const isEditing = editingVariantId === variant.id && economicsForm !== null;
-                const audGuide = formatAudGuide(variant.price_minor);
+                // An AUD-priced variant is already in AUD, so it gets no converted AUD guide.
+                const audGuide = variant.currency === "AUD" ? null : formatAudGuide(variant.price_minor);
 
                 return (
                   <li
@@ -814,7 +815,7 @@ export function SuppliersEconomicsPanel({
                           </span>
                         </div>
                         <p className="mt-1 break-all font-mono text-xs text-muted-foreground">
-                          SKU: {variant.sku} | Sell: {formatNpr(variant.price_minor)}
+                          SKU: {variant.sku} | Sell: {formatMoney(variant.price_minor, variant.currency)}
                           {audGuide ? " (" + audGuide + ")" : ""}
                         </p>
                       </div>

@@ -5,6 +5,7 @@ type ProductIdentity = ListingIdentity & {
   category?: { name?: string | null } | null;
   region?: string | null;
   platform?: string | null;
+  currency?: string | null;
 };
 
 const clean = (value?: string | null) => value?.trim().replace(/\s+/g, " ") || "";
@@ -17,8 +18,18 @@ export function listingCanonical(kind: "products" | "categories", slug: string) 
   return `${SITE_URL}/${kind}/${encodeURIComponent(identity)}`;
 }
 
-/** `orderable: false` marks a coming-soon or unavailable listing; its metadata must not read as buyable. */
-export function productListingSeo(product: ProductIdentity, orderable = true) {
+/** Price sentence for a product meta description, in the listing's own currency. */
+export function productPriceMetaSentence(currency?: string | null): string {
+  return currency === "AUD"
+    ? "Priced in AUD and paid by PayID. Delivered after payment is verified."
+    : "Priced in NPR with an Australian dollar guide. Delivered after payment is verified.";
+}
+
+/**
+ * `orderable: false` marks a coming-soon or unavailable listing; its metadata must not read as buyable.
+ * `currency` is the listing's price currency (AUD listings are described in AUD, others in NPR with an AUD guide).
+ */
+export function productListingSeo(product: ProductIdentity, orderable = true, currency: string | null | undefined = product.currency) {
   const name = listingName(product, "Product");
   const type = clean(product.category?.name);
   const region = clean(product.region);
@@ -31,7 +42,7 @@ export function productListingSeo(product: ProductIdentity, orderable = true) {
       type ? `Category: ${type}.` : "",
       region ? `Region: ${region}.` : "",
       platform ? `Platform: ${platform}.` : "",
-      orderable ? "Priced in NPR with an Australian dollar guide. Delivered after payment is verified." : "This listing cannot be ordered and takes no payment until it opens.",
+      orderable ? productPriceMetaSentence(currency) : "This listing cannot be ordered and takes no payment until it opens.",
     ].filter(Boolean).join(" "),
     url: listingCanonical("products", product.slug),
   };

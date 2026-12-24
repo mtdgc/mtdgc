@@ -108,9 +108,9 @@ describe("public route metadata stays accurate", () => {
     }
   });
 
-  test("product offers keep the variant currency, which is NPR for Nepal listings", () => {
+  test("product offers keep the variant currency, NPR or AUD", () => {
     const product = read("lib/product-seo.ts");
     assert.match(product, /priceCurrency: variant\.currency/);
-    assert.match(product, /"product:price:currency", content: "NPR"/);
+    assert.match(product, /"product:price:currency", content: lowest\.currency === "AUD" \? "AUD" : "NPR"/);
   });
 });

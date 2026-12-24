@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 
 import { ProductArt } from "@/components/product-art";
 import type { CatalogProduct } from "@/lib/catalog.functions";
-import { formatAudGuide, formatNpr } from "@/lib/format";
+import { formatAudGuide, formatMoney } from "@/lib/format";
 import { availabilityLabel, isPurchasable, lowestPurchasableVariant } from "@/lib/product-availability";
 import { lowestPrice, productMeta } from "@/lib/product-card";
 import { bestDeal } from "@/lib/pricing";
@@ -21,6 +21,10 @@ export function ProductTile({ product, priority = false, className = "" }: { pro
   const lowestVariant = orderable ? lowestPurchasableVariant(product) : null;
   const candidateDeal = orderable ? bestDeal(product) : null;
   const deal = candidateDeal?.variant.sku === lowestVariant?.sku ? candidateDeal : null;
+  // Price in the item's own currency: an AUD-priced item shows A$, never Rs or an A$ guide.
+  const currency = (deal ? deal.variant.currency : lowestVariant?.currency) ?? product.currency;
+  const displayMinor = deal ? deal.variant.price_minor : price;
+  const audGuide = currency === "AUD" || displayMinor === null ? null : formatAudGuide(displayMinor);
   const badge = orderable ? product.badges.find((b) => !HIDDEN_BADGES.has(b.toLowerCase())) : undefined;
 
   return (
@@ -57,15 +61,15 @@ export function ProductTile({ product, priority = false, className = "" }: { pro
             {orderable && price !== null ? (
               <>
                 <span className="text-muted-foreground">{isGiftCardCategory(product.category?.slug) ? "MTDGC price from " : "From "}</span>
-                <span className="font-bold text-price">{formatNpr(deal ? deal.variant.price_minor : price)}</span>
-                {deal && <span className="ml-1.5 text-xs text-muted-foreground line-through">{formatNpr(deal.was)}</span>}
+                <span className="font-bold text-price">{formatMoney(deal ? deal.variant.price_minor : price, currency)}</span>
+                {deal && <span className="ml-1.5 text-xs text-muted-foreground line-through">{formatMoney(deal.was, currency)}</span>}
               </>
             ) : (
               <span className="text-muted-foreground">{pricesHidden(product) ? PRICE_COMING_SOON : availabilityLabel(product)}</span>
             )}
           </p>
           <p className="min-h-4 font-mono text-xs leading-4 text-muted-foreground">
-            {orderable && price !== null ? formatAudGuide(deal ? deal.variant.price_minor : price) : "\u00a0"}
+            {orderable && price !== null && audGuide ? audGuide : "\u00a0"}
           </p>
         </div>
       </Link>
@@ -80,6 +84,7 @@ export const ProductCard = ProductTile;
 export function ProductRow({ product }: { product: CatalogProduct }) {
   const price = lowestPrice(product);
   const orderable = isPurchasable(product);
+  const currency = (orderable ? lowestPurchasableVariant(product)?.currency : null) ?? product.currency;
   return (
     <Link
       to="/products/$slug"
@@ -95,7 +100,7 @@ export function ProductRow({ product }: { product: CatalogProduct }) {
         <p className="text-[11px] text-muted-foreground">{availabilityLabel(product)}</p>
       </div>
       <span className="shrink-0 font-mono text-xs">
-        {orderable && price !== null ? <span className="font-bold text-price">{formatNpr(price)}</span> : <span className="text-warn">{pricesHidden(product) ? PRICE_COMING_SOON : availabilityLabel(product)}</span>}
+        {orderable && price !== null ? <span className="font-bold text-price">{formatMoney(price, currency)}</span> : <span className="text-warn">{pricesHidden(product) ? PRICE_COMING_SOON : availabilityLabel(product)}</span>}
       </span>
     </Link>
   );

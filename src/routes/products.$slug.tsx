@@ -27,7 +27,7 @@ import { requiredProductFields } from "@/lib/product-fields";
 import { safeStorageGetJson, safeStorageSet } from "@/lib/safe-storage";
 import { listingRegion } from "@/lib/product-region";
 import { useCart } from "@/lib/cart";
-import { categoryTypeFromSlug, formatAudGuide, formatNpr, isOrderable, publicDeliveryMethod, publicDeliveryTime, SITE_URL, SUPPORT_MESSAGE, whatsappLink } from "@/lib/format";
+import { categoryTypeFromSlug, formatAudGuide, formatMoney, isOrderable, publicDeliveryMethod, publicDeliveryTime, SITE_URL, SUPPORT_MESSAGE, whatsappLink } from "@/lib/format";
 import { enabledProviders } from "@/lib/payments";
 import { compareAt } from "@/lib/pricing";
 import { GIFT_CARD_PRICE_DISCLOSURE, isGiftCardCategory } from "@/lib/gift-card-pricing";
@@ -62,7 +62,7 @@ export const Route = createFileRoute("/products/$slug")({
       return { meta: [{ title: "Product not found | MTDGC" }, { name: "robots", content: "noindex" }] };
     }
     const product = loaded.product;
-    const { url, title, description } = productListingSeo(product, isPurchasable(product));
+    const { url, title, description } = productListingSeo(product, isPurchasable(product), product.currency);
     const image = product.image_url ? (product.image_url.startsWith("http") ? product.image_url : `${SITE_URL}${product.image_url}`) : undefined;
     return {
       meta: [
@@ -206,7 +206,7 @@ function ProductContent({ data }: { data: { product: CatalogProduct; related: Ca
       priceMinor: variant.price_minor,
       image: product.image_url,
       region: product.region,
-      ...(product.currency === "AUD" ? { currency: "AUD" as const } : {}),
+      ...((variant.currency ?? product.currency) === "AUD" ? { currency: "AUD" as const } : {}),
       categorySlug: product.category?.slug,
       fields: requiredProductFields(safeRequirements, fields),
     });
@@ -218,14 +218,18 @@ function ProductContent({ data }: { data: { product: CatalogProduct; related: Ca
   const packStep = hasDetails || unsafeRequirement ? 2 : 1;
   const payStep = packStep + 1;
   const wa = whatsappLink(`${SUPPORT_MESSAGE} with ${product.name}`);
-  const providers = enabledProviders();
   const variantWas = orderable && variant ? compareAt(variant) : null;
   const productType = categoryTypeFromSlug(product.category?.slug ?? "");
   const isPlan = productType === "software" || productType === "subscription";
   const isGiftCard = isGiftCardCategory(product.category?.slug);
   const deliveryTime = publicDeliveryTime(product.delivery_time);
   const deliveryMethod = publicDeliveryMethod(product.delivery_method);
-  const audGuide = orderable && variant && !hidePrices ? formatAudGuide(variant.price_minor) : null;
+  const priceCurrency = variant?.currency ?? product.currency;
+  const priceAud = priceCurrency === "AUD";
+  const priceText = (minor: number) => formatMoney(minor, priceCurrency);
+  // An item already priced in AUD never shows an AUD guide under its price.
+  const audGuide = orderable && variant && !hidePrices && !priceAud ? formatAudGuide(variant.price_minor) : null;
+  const providers = enabledProviders(priceAud ? "AUD" : "NPR");
 
   const purchaseDetails = [
     { label: "Region", value: product.region?.trim() },
@@ -253,7 +257,7 @@ function ProductContent({ data }: { data: { product: CatalogProduct; related: Ca
 
   const trust = (
     <ul className="space-y-2 text-[13px] text-foreground/85">
-      <li className="flex gap-2"><ShieldCheck className="mt-0.5 size-4 shrink-0 text-primary" />Pay the NPR total by QR code or bank transfer. Delivery follows payment verification.</li>
+      <li className="flex gap-2"><ShieldCheck className="mt-0.5 size-4 shrink-0 text-primary" />{priceAud ? "Pay the AUD total by PayID from your Australian bank app. Delivery follows payment verification." : "Pay the NPR total by QR code or bank transfer. Delivery follows payment verification."}</li>
       <li className="flex gap-2"><Check className="mt-0.5 size-4 shrink-0 text-primary" /><span>Refunds follow our <Link to="/policies/refunds" className="text-primary underline underline-offset-2">refund policy</Link>.</span></li>
       <li className="flex gap-2"><ShieldCheck className="mt-0.5 size-4 shrink-0 text-primary" /><span>{CUSTOMER_CREDENTIAL_WARNING}</span></li>
       {wa && <li className="flex gap-2"><MessageCircle className="mt-0.5 size-4 shrink-0 text-primary" /><span>Questions first? <a href={wa} target="_blank" rel="noopener noreferrer" className="text-primary underline underline-offset-2">Ask on WhatsApp</a>.</span></li>}
@@ -316,8 +320,8 @@ function ProductContent({ data }: { data: { product: CatalogProduct; related: Ca
                 <div className="shrink-0 text-right">
                   <p className="font-mono text-[10px] uppercase tracking-[0.1em] text-muted-foreground">{orderable ? (isGiftCard ? "MTDGC selling price" : "Price") : "Availability"}</p>
                   <p className="font-mono text-xl font-bold text-price">
-                    {hidePrices ? PRICE_COMING_SOON : orderable && variant ? formatNpr(variant.price_minor) : selectedAvailability}
-                    {orderable && variantWas && <span className="ml-2 text-sm font-normal text-muted-foreground line-through">{formatNpr(variantWas)}</span>}
+                    {hidePrices ? PRICE_COMING_SOON : orderable && variant ? priceText(variant.price_minor) : selectedAvailability}
+                    {orderable && variantWas && <span className="ml-2 text-sm font-normal text-muted-foreground line-through">{priceText(variantWas)}</span>}
                   </p>
                   {audGuide && <p className="font-mono text-[11px] text-muted-foreground">{audGuide}</p>}
                 </div>
@@ -341,7 +345,7 @@ function ProductContent({ data }: { data: { product: CatalogProduct; related: Ca
               <ResellerNotice className="mt-2" />
             </div>
 
-            <p role="status" aria-live="polite" aria-atomic="true" className="sr-only">{variant?.name ? `${variant.name}. ` : ""}{selectedAvailability}{orderable && variant && !hidePrices ? `. ${formatNpr(variant.price_minor)}` : ""}</p>
+            <p role="status" aria-live="polite" aria-atomic="true" className="sr-only">{variant?.name ? `${variant.name}. ` : ""}{selectedAvailability}{orderable && variant && !hidePrices ? `. ${priceText(variant.price_minor)}` : ""}</p>
             <ul className="mt-1 flex flex-wrap gap-1.5 md:mt-4">
               <li className={`rounded-full border px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.08em] ${orderable ? "border-primary/40 text-primary" : "border-warn/40 text-warn"}`}>{selectedAvailability}</li>
               {!isPlan && deliveryMethod && <li className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1 text-[11px]"><Zap className="size-3.5 text-primary" />{deliveryMethod}</li>}
@@ -416,9 +420,9 @@ function ProductContent({ data }: { data: { product: CatalogProduct; related: Ca
                           <span className="pr-5 font-mono text-[10px] uppercase tracking-[0.08em] text-muted-foreground">{isGiftCard ? "Face value" : "Option"}</span>
                           <span className="pr-5 font-mono text-[13px] font-medium leading-tight">{item.name}</span>
                           <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-muted-foreground">{itemOrderable ? (isGiftCard ? "MTDGC selling price" : "Price") : "Availability"}</span>
-                          <span className="font-mono text-sm font-bold text-price">{hidePrices ? PRICE_COMING_SOON : itemOrderable ? formatNpr(item.price_minor) : itemAvailability}</span>
-                          {itemOrderable && !hidePrices && <span className="font-mono text-xs text-muted-foreground">{formatAudGuide(item.price_minor)}</span>}
-                          {itemOrderable && was && <span className="font-mono text-xs text-muted-foreground line-through">{formatNpr(was)}</span>}
+                          <span className="font-mono text-sm font-bold text-price">{hidePrices ? PRICE_COMING_SOON : itemOrderable ? formatMoney(item.price_minor, item.currency ?? product.currency) : itemAvailability}</span>
+                          {itemOrderable && !hidePrices && (item.currency ?? product.currency) !== "AUD" && <span className="font-mono text-xs text-muted-foreground">{formatAudGuide(item.price_minor)}</span>}
+                          {itemOrderable && was && <span className="font-mono text-xs text-muted-foreground line-through">{formatMoney(was, item.currency ?? product.currency)}</span>}
                           {item.status === "low_stock" && <span className="font-mono text-xs uppercase text-warn">Limited</span>}
                           <span className="font-mono text-xs text-muted-foreground">{itemAvailability}</span>
                         </label>
@@ -444,7 +448,7 @@ function ProductContent({ data }: { data: { product: CatalogProduct; related: Ca
                 ))}
               </ul>
               <ol aria-label="How payment works" className="mt-3 space-y-1.5 text-xs text-foreground/85">
-                <li className="flex gap-2"><span className="font-mono text-primary">1.</span><span>Place your order. Your order page shows the QR code or bank details for the NPR total.</span></li>
+                <li className="flex gap-2"><span className="font-mono text-primary">1.</span><span>{priceAud ? "Place your order. Your order page shows the PayID details for the AUD total." : "Place your order. Your order page shows the QR code or bank details for the NPR total."}</span></li>
                 <li className="flex gap-2"><span className="font-mono text-primary">2.</span><span>Pay that total, then upload your payment confirmation.</span></li>
                 <li className="flex gap-2"><span className="font-mono text-primary">3.</span><span>We verify the payment, then deliver. Contact support with your order number if it is taking longer than expected.</span></li>
               </ol>
@@ -534,7 +538,7 @@ function ProductContent({ data }: { data: { product: CatalogProduct; related: Ca
           <div className="flex min-w-0 items-baseline justify-between gap-3">
             <p className="min-w-0 truncate text-xs text-muted-foreground">{isGiftCard ? "Face value: " + (variant?.name ?? "Choose a denomination") : variant?.name ?? "Choose an option"}</p>
             <p className="flex shrink-0 items-baseline gap-2 whitespace-nowrap">
-              <span className={`font-mono font-bold leading-tight text-price ${hidePrices ? "text-[13px]" : "text-[15px]"}`}>{hidePrices ? PRICE_COMING_SOON : orderable && variant ? (isGiftCard ? "MTDGC price " : "") + formatNpr(variant.price_minor) : selectedAvailability}</span>
+              <span className={`font-mono font-bold leading-tight text-price ${hidePrices ? "text-[13px]" : "text-[15px]"}`}>{hidePrices ? PRICE_COMING_SOON : orderable && variant ? (isGiftCard ? "MTDGC price " : "") + priceText(variant.price_minor) : selectedAvailability}</span>
               {audGuide && <span className="font-mono text-xs leading-4 text-muted-foreground">{audGuide}</span>}
             </p>
           </div>

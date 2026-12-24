@@ -80,7 +80,7 @@ describe("Product JSON-LD for products that cannot be ordered", () => {
     ["every variant out of stock", { variants: [variant("A", 10000, "out_of_stock"), variant("B", 20000, "temporarily_unavailable")] }],
     ["no variants", { variants: [] }],
     ["zero prices", { variants: [variant("A", 0)] }],
-    ["non-NPR product", { currency: "AUD", variants: [variant("A", 10000, "available", "AUD")] }],
+    ["unsupported currency product", { currency: "USD", variants: [variant("A", 10000, "available", "USD")] }],
   ];
 
   for (const [label, over] of cases) {

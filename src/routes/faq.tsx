@@ -10,6 +10,7 @@ import { SITE_URL } from "@/lib/format";
 import { breadcrumbLd, pageLd, canonicalLinks, serializeJsonLd } from "@/lib/seo";
 import { AUD_PAYMENT_NOTE, DELIVERY_RESULT, DELIVERY_TIMING, PAYMENT_STEPS } from "@/lib/customer-copy";
 import { isPayIdEnabled } from "@/lib/payments";
+import { faqMetaDescription } from "@/lib/meta-descriptions";
 import { GIFT_NOT_REMITTANCE, marketJourneyCopy, ORDER_RECEIPT_SUMMARY, ORDER_TRACKING_TIMELINE } from "@/lib/trust-copy";
 
 const FAQS: [string, string][] = [
@@ -70,14 +71,14 @@ export const Route = createFileRoute("/faq")({
       {
         name: "description",
         content:
-          "Answers from MTDGC, Matrix Digital Goods & Commerce, on delivery times, NPR payment, player IDs, gift card regions, refunds and account security.",
+          faqMetaDescription(isPayIdEnabled()),
       },
       { property: "og:title", content: "Frequently asked questions | MTDGC" },
       { property: "og:description", content:
-          "Answers from MTDGC, Matrix Digital Goods & Commerce, on delivery times, NPR payment, player IDs, gift card regions, refunds and account security.",
+          faqMetaDescription(isPayIdEnabled()),
       },
       { name: "twitter:title", content: "Frequently asked questions | MTDGC" },
-      { name: "twitter:description", content: "Answers from MTDGC, Matrix Digital Goods & Commerce, on delivery times, NPR payment, player IDs, gift card regions, refunds and account security." },
+      { name: "twitter:description", content: faqMetaDescription(isPayIdEnabled()) },
       { property: "og:url", content: `${SITE_URL}/faq` },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
