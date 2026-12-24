@@ -22,6 +22,9 @@ import { FocusSafeRetryButton, RetryStatus } from "@/components/focus-safe-retry
 import { withDbTimeout } from "@/lib/db-timeout";
 import { ACCOUNT_RETRY_FAILED_STATUS, RETRYING_STATUS } from "@/lib/customer-safe-errors";
 import { MAX_PROFILE_DISPLAY_NAME_LENGTH, MAX_PROFILE_EMAIL_LENGTH, MAX_PROFILE_PHONE_LENGTH } from "@/lib/server-input-validation";
+import { isMissingJourneyColumnError, orderGiftBadge } from "@/lib/market-journeys";
+import { withUiTimeout } from "@/lib/ui-timeout";
+import { Gift } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/account")({
   head: () => ({
@@ -42,7 +45,7 @@ export const Route = createFileRoute("/_authenticated/account")({
   component: AccountPage,
 });
 
-type OrderRow = { id: string; order_number: string; status: string; currency?: string | null; total_minor: number; created_at: string };
+type OrderRow = { id: string; order_number: string; status: string; currency?: string | null; total_minor: number; created_at: string; market_journey?: string | null; recipient_name?: string | null };
 type WishRow = { product_id: string; products: { slug: string; name: string } | null };
 type TicketRow = { id: string; issue_type: string; status: string; created_at: string };
 
@@ -111,7 +114,14 @@ function AccountPage() {
       const userId = user.id;
       const [profile, orderRows, wishRows, ticketRows] = await withDbTimeout((signal) => Promise.all([
         supabase.from("profiles").select("display_name, phone, delivery_email").eq("id", userId).abortSignal(signal).maybeSingle(),
-        supabase.from("orders").select("id, order_number, status, currency, total_minor, created_at").order("created_at", { ascending: false }).abortSignal(signal),
+        (async () => {
+          // Journey and recipient let gift orders show their badge; before that migration, read without them.
+          const withJourney = await supabase.from("orders").select("id, order_number, status, currency, total_minor, created_at, market_journey, recipient_name").order("created_at", { ascending: false }).abortSignal(signal);
+          if (withJourney.error && isMissingJourneyColumnError(withJourney.error)) {
+            return supabase.from("orders").select("id, order_number, status, currency, total_minor, created_at").order("created_at", { ascending: false }).abortSignal(signal);
+          }
+          return withJourney;
+        })(),
         supabase.from("wishlist_items").select("product_id, products(slug, name)").abortSignal(signal),
         supabase.from("support_tickets").select("id, issue_type, status, created_at").order("created_at", { ascending: false }).abortSignal(signal),
       ]));
@@ -181,13 +191,17 @@ function AccountPage() {
     setSaved(false);
     setSaveError(null);
     try {
-      const { data: userData } = await supabase.auth.getUser();
-      const user = userData.user;
-      if (!user) throw new Error("Sign in again to save your profile.");
-      const { error } = await supabase
-        .from("profiles")
-        .upsert({ id: user.id, ...validated.data });
-      if (error) throw error;
+      // The wait is bounded so a hung request cannot leave the button stuck on "Saving".
+      // The save itself is not aborted; a late result is ignored.
+      await withUiTimeout((async () => {
+        const { data: userData } = await supabase.auth.getUser();
+        const user = userData.user;
+        if (!user) throw new Error("Sign in again to save your profile.");
+        const { error } = await supabase
+          .from("profiles")
+          .upsert({ id: user.id, ...validated.data });
+        if (error) throw error;
+      })());
       setSaved(true);
     } catch {
       setSaveError("Your profile could not be saved. Please try again.");
@@ -266,22 +280,44 @@ function AccountPage() {
           ) : loadError ? (
             <p className="mt-2 text-sm text-muted-foreground">Your order history is unavailable right now.</p>
           ) : orders.length === 0 ? (
-            <p className="mt-2 text-sm text-muted-foreground">
-              No orders on your account yet. Orders you place at checkout while signed in appear here.
-            </p>
+            <div className="mt-2">
+              <p className="text-sm text-muted-foreground">
+                No orders on your account yet. Orders you place at checkout while signed in appear here.
+              </p>
+              <Button asChild variant="outline" className="mt-3 min-h-11"><Link to="/catalog">Browse catalog</Link></Button>
+            </div>
           ) : (
             <ul className="mt-3 divide-y divide-border">
-              {orders.map((order) => (
-                <li key={order.id} className="flex items-center justify-between py-3">
-                  <div>
-                    <p className="font-display text-sm font-medium">{order.order_number}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {new Date(order.created_at).toLocaleDateString()} · {orderStatusLabel(order.status)}
-                    </p>
-                  </div>
-                  <span className="font-display text-sm">{formatMoney(order.total_minor, order.currency)}</span>
+              {orders.map((order) => {
+                const gift = orderGiftBadge(order);
+                return (
+                <li key={order.id}>
+                  <Link
+                    to="/order/$orderNumber"
+                    params={{ orderNumber: order.order_number }}
+                    aria-label={`Open order ${order.order_number}`}
+                    className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-1 py-3 hover:text-primary"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="break-words font-display text-sm font-medium underline-offset-2 hover:underline">{order.order_number}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {new Date(order.created_at).toLocaleDateString("en-GB")} · {orderStatusLabel(order.status)}
+                      </p>
+                      {gift && (
+                        <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs" data-gift-badge>
+                          <span className="inline-flex items-center gap-1 rounded-full border border-border bg-secondary/70 px-2.5 py-0.5 font-mono text-[10px] uppercase tracking-[0.08em] text-foreground">
+                            <Gift className="size-3" aria-hidden="true" />
+                            {gift.badge}
+                          </span>
+                          {gift.recipientName && <span className="min-w-0 break-words text-muted-foreground">Gift recipient: <span className="text-foreground">{gift.recipientName}</span></span>}
+                        </p>
+                      )}
+                    </div>
+                    <span className="shrink-0 font-display text-sm">{formatMoney(order.total_minor, order.currency)}</span>
+                  </Link>
                 </li>
-              ))}
+                );
+              })}
             </ul>
           )}
         </section>

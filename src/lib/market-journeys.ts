@@ -252,3 +252,23 @@ export function isMissingJourneyColumnError(error: unknown): boolean {
     (combined.includes("does not exist") || combined.includes("schema cache") || combined.includes("could not find"))
   );
 }
+
+/**
+ * Gift badge and recipient for an order card on /orders and /account.
+ * Only Australia to Nepal gift orders get a badge; the recipient name is shown only when present.
+ */
+export function orderGiftBadge(order: {
+  marketJourney?: string | null | undefined;
+  market_journey?: string | null | undefined;
+  currency?: string | null | undefined;
+  recipientName?: string | null | undefined;
+  recipient_name?: string | null | undefined;
+}): { badge: string; recipientName: string | null } | null {
+  const journey = inferOrderMarketJourney({
+    market_journey: order.marketJourney ?? order.market_journey,
+    currency: order.currency,
+  });
+  if (journey !== "au_to_np_gift") return null;
+  const name = (order.recipientName ?? order.recipient_name ?? "").trim();
+  return { badge: getMarketJourneyMeta("au_to_np_gift").shortBadge, recipientName: name || null };
+}

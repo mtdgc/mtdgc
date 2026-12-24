@@ -22,7 +22,7 @@ import { SITE_URL, whatsappLink } from "@/lib/format";
 import { LANDINGS } from "@/lib/landings";
 import { bestDeal } from "@/lib/pricing";
 import { canonicalLinks, faqLd, serializeJsonLd } from "@/lib/seo";
-import { DELIVERY_RESULT, DELIVERY_TIMING, PAYMENT_STEPS } from "@/lib/customer-copy";
+import { DELIVERY_RESULT, DELIVERY_TIMING, paymentSteps } from "@/lib/customer-copy";
 import { availabilityTier, categoriesByOrderable, guidesWithOrderable, orderableOnly } from "@/lib/storefront-lists";
 import { isPayIdEnabled } from "@/lib/payments";
 import { homePriceLine } from "@/lib/trust-copy";
@@ -30,7 +30,7 @@ import { homePriceLine } from "@/lib/trust-copy";
 const FAQS: [string, string][] = [
   [
     "How do I pay?",
-    PAYMENT_STEPS,
+    paymentSteps(isPayIdEnabled()),
   ],
   [
     "How fast is delivery?",

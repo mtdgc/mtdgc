@@ -409,23 +409,43 @@ const safeOrderListErrors = createMiddleware({ type: "function" }).server(async 
 export const listMyOrders = createServerFn({ method: "GET" })
   .middleware([safeOrderListErrors, requireSupabaseAuth])
   .handler(async ({ context }) => {
-    const { data, error } = await withDbTimeout((signal) => context.supabase
-      .from("orders")
-      .select("id, order_number, status, currency, total_minor, created_at, order_items(product_name, variant_name, quantity, unit_price_minor, line_total_minor, products(categories(slug))), order_status_events(status, created_at)")
-      .eq("user_id", context.userId)
-      .order("created_at", { ascending: false })
-      .abortSignal(signal));
+    const baseListSelect = "id, order_number, status, currency, total_minor, created_at, order_items(product_name, variant_name, quantity, unit_price_minor, line_total_minor, products(categories(slug))), order_status_events(status, created_at)";
+    // One bounded read: if the market journey columns are not there yet, the same callback retries without them.
+    const { data, error } = await withDbTimeout(async (signal) => {
+      const listResult = await context.supabase
+        .from("orders")
+        .select(`market_journey, recipient_name, ${baseListSelect}`)
+        .eq("user_id", context.userId)
+        .order("created_at", { ascending: false })
+        .abortSignal(signal);
+      if (listResult.error && isMissingJourneyColumnError(listResult.error)) {
+        const fallback = await context.supabase
+          .from("orders")
+          .select(baseListSelect)
+          .eq("user_id", context.userId)
+          .order("created_at", { ascending: false })
+          .abortSignal(signal);
+        return { data: fallback.data as typeof listResult.data, error: fallback.error };
+      }
+      return listResult;
+    });
     if (error) throw new Error("We could not load your orders.");
-    return (data ?? []).map((o) => ({
+    return (data ?? []).map((o) => {
+      const marketJourney = inferOrderMarketJourney(o);
+      return {
       id: o.id,
       orderNumber: o.order_number,
       status: o.status as string,
       currency: o.currency,
+      marketJourney,
+      // Only the recipient name is returned, and only for gift orders.
+      recipientName: marketJourney === "au_to_np_gift" ? (o.recipient_name ?? null) : null,
       totalMinor: o.total_minor,
       createdAt: o.created_at,
       items: (o.order_items ?? []).map((i) => summariseOrderItem(i)),
       events: (o.order_status_events ?? []).map((e) => ({ status: e.status, at: e.created_at })),
-    }));
+      };
+    });
   });
 
 export const getOrderForViewer = createServerFn({ method: "POST" })

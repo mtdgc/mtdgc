@@ -19,6 +19,20 @@ export const DELIVERY_RESULT =
 export const PAYMENT_STEPS =
   "Place the order on this site. The order confirmation screen shows the QR code or bank details for the NPR total. Pay that amount, then upload your payment screenshot and transaction reference on your order page. Our team verifies the payment before delivery.";
 
+/** Payment steps for the current PayID setting: NPR orders pay by QR or bank transfer, AUD orders by PayID. */
+export function paymentSteps(payIdEnabled: boolean): string {
+  return payIdEnabled
+    ? "Place the order on this site. The order confirmation screen shows the QR code or bank details for an NPR order, or the PayID details for an AUD order. Pay the amount shown, then upload your payment screenshot and transaction reference on your order page. Our team verifies the payment before delivery."
+    : PAYMENT_STEPS;
+}
+
+/** Short "how to pay and upload a screenshot" answer for the support page, following the PayID setting. */
+export function paymentUploadAnswer(payIdEnabled: boolean): string {
+  return payIdEnabled
+    ? "Place your order on the site. Use the QR code or bank details for an NPR order, or the PayID details for an AUD order, shown when you place the order. Then upload the payment screenshot and transaction reference on your order page. If no payment details are shown, do not pay yet; contact support with your order number. Delivery follows payment verification."
+    : "Place your order on the site. Use the QR or bank details shown when you place the order, then upload the payment screenshot and transaction reference on your order page. If no payment details are shown, do not pay yet; contact support with your order number. Delivery follows payment verification.";
+}
+
 /** PayID (AUD) is not open: the A$ figure is only a guide. */
 export const AUD_PAYMENT_NOTE_COMING_SOON =
   "Paying in Australian dollars by PayID is coming soon and is not open yet. The A$ figure is a reading guide; you pay the NPR total.";

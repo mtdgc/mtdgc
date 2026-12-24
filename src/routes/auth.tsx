@@ -237,7 +237,8 @@ function AuthPage() {
         else setMessage("Check your email to confirm your account. The link brings you back here signed in.");
       } else if (mode === "reset") {
         const { error: resetError } = await supabase.auth.resetPasswordForEmail(email, {
-          redirectTo: `${window.location.origin}/auth`,
+          // Keep a safe post-sign-in destination through the reset email; unsafe values are dropped.
+          redirectTo: `${window.location.origin}/auth${redirect ? `?redirect=${encodeURIComponent(target)}` : ""}`,
         });
         if (resetError) throw resetError;
         setMessage("If that email has an account, a reset link is on its way.");

@@ -59,7 +59,9 @@ function AboutPage() {
             {BRAND_DESCRIPTION}
           </p>
           <p>
-            You order on this website. Each listing shows the pack, the region and the details we need from you. Checkout gives you an order number and the NPR total. You pay that total by QR code or bank transfer, upload your payment confirmation, and the top-up or code is delivered after payment is verified.
+            {isPayIdEnabled()
+              ? "You order on this website. Each listing shows the pack, the region and the details we need from you. Checkout gives you an order number and the total to pay: NPR orders are paid by QR code or bank transfer, and AUD orders by PayID. You upload your payment confirmation, and the top-up or code is delivered after payment is verified."
+              : "You order on this website. Each listing shows the pack, the region and the details we need from you. Checkout gives you an order number and the NPR total. You pay that total by QR code or bank transfer, upload your payment confirmation, and the top-up or code is delivered after payment is verified."}
           </p>
           <p>
             {marketPricingLine(isPayIdEnabled())}

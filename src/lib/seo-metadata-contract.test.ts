@@ -27,7 +27,7 @@ const PUBLIC_ROUTES = [
   "/about", "/how-it-works", "/support", "/policies", "/policies/privacy", "/policies/terms",
   "/policies/refunds", "/policies/delivery", "/guides/$slug", "/track-order",
 ];
-const REDIRECT_ROUTES = ["/delivery", "/privacy", "/terms", "/refund", "/track"];
+const REDIRECT_ROUTES = ["/delivery", "/privacy", "/terms", "/refund", "/refund-policy", "/track"];
 
 type Meta = Record<string, unknown>;
 type Head = { meta?: Meta[]; links?: { rel?: string; href?: string }[] };

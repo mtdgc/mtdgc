@@ -8,7 +8,7 @@ import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { SITE_URL } from "@/lib/format";
 import { breadcrumbLd, pageLd, canonicalLinks, serializeJsonLd } from "@/lib/seo";
-import { AUD_PAYMENT_NOTE, DELIVERY_RESULT, DELIVERY_TIMING, PAYMENT_STEPS } from "@/lib/customer-copy";
+import { AUD_PAYMENT_NOTE, DELIVERY_RESULT, DELIVERY_TIMING, paymentSteps } from "@/lib/customer-copy";
 import { isPayIdEnabled } from "@/lib/payments";
 import { faqMetaDescription } from "@/lib/meta-descriptions";
 import { GIFT_NOT_REMITTANCE, marketJourneyCopy, ORDER_RECEIPT_SUMMARY, ORDER_TRACKING_TIMELINE } from "@/lib/trust-copy";
@@ -24,7 +24,7 @@ const FAQS: [string, string][] = [
   ],
   [
     "How do I pay?",
-    `${PAYMENT_STEPS} No card payments are taken on this site. ${AUD_PAYMENT_NOTE}`,
+    `${paymentSteps(isPayIdEnabled())} No card payments are taken on this site. ${AUD_PAYMENT_NOTE}`,
   ],
   [
     "What order options are there?",
@@ -131,8 +131,8 @@ function FaqPage() {
         />
 
         <p className="mt-8 text-sm">
-          Still stuck? Visit <Link to="/support" className="text-primary">support</Link> or read{" "}
-          <Link to="/how-it-works" className="text-primary">how ordering works</Link>.
+          Still stuck? Visit <Link to="/support" className="inline-flex min-h-11 items-center text-primary">support</Link> or read{" "}
+          <Link to="/how-it-works" className="inline-flex min-h-11 items-center text-primary">how ordering works</Link>.
         </p>
       </main>
       <SiteFooter />

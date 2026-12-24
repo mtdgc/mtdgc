@@ -9,12 +9,15 @@ import { SiteHeader } from "@/components/site-header";
 import { Button } from "@/components/ui/button";
 import { loadSupabaseClientIfSession } from "@/integrations/supabase/lazy-client";
 import { SITE_URL, WHATSAPP_DISPLAY, whatsappLink } from "@/lib/format";
+import { paymentUploadAnswer } from "@/lib/customer-copy";
+import { isPayIdEnabled } from "@/lib/payments";
 import { CUSTOMER_CREDENTIAL_WARNING } from "@/lib/supplier-safety";
 import { MAX_SUPPORT_DESCRIPTION_LENGTH, MAX_SUPPORT_ORDER_NUMBER_LENGTH } from "@/lib/server-input-validation";
 import { clearSupportFieldError, firstInvalidSupportField, validateSupportForm, buildSupportTicketData, type SupportField, type SupportFieldErrors } from "@/lib/support-form";
 import { restoreSupportIssueType, SUPPORT_ISSUE_TYPES, type SupportIssueType } from "@/lib/support-issues";
 import { safeStorageGet, safeStorageRemove, safeStorageSet } from "@/lib/safe-storage";
 import { createSubmissionGuard } from "@/lib/submission-guard";
+import { withUiTimeout } from "@/lib/ui-timeout";
 import { breadcrumbLd, pageLd, canonicalLinks } from "@/lib/seo";
 
 export const Route = createFileRoute("/support")({
@@ -58,7 +61,7 @@ const SUPPORT_ANSWERS = [
   ["My delivery is delayed", "Delivery follows payment verification. Payment checks or supplier downtime can cause delays. If it is taking longer than expected, contact support with your order number."],
   ["When will a refund arrive?", "Contact support to check the refund status. We do not promise a fixed refund time. If we cannot deliver, a full refund applies; other requests follow the refund policy."],
   ["Which details do you need?", "Send your order number and a description of the problem. Include the details the listing asked for, such as your player ID. Never send passwords, OTPs or payment PINs."],
-  ["How do I pay and upload a screenshot?", "Place your order on the site. Use the QR or bank details shown when you place the order, then upload the payment screenshot and transaction reference on your order page. If no payment details are shown, do not pay yet; contact support with your order number. Delivery follows payment verification."],
+  ["How do I pay and upload a screenshot?", paymentUploadAnswer(isPayIdEnabled())],
   ["Where can I find my order number?", "Your order number is on the confirmation page and, for signed-in orders, in Your orders. Tracking also requires the contact details used for the order; the order number alone does not reveal it."],
 ] as const;
 
@@ -113,24 +116,28 @@ function SupportPage() {
     setErrorMessage(null);
     setStatus("sending");
     try {
-    // Signed-out visitors have no stored session, so they get the sign-in prompt without downloading Supabase JS.
-    const supabase = await loadSupabaseClientIfSession();
-    const user = supabase ? (await supabase.auth.getUser()).data.user : null;
-    if (!supabase || !user) {
+    // The wait is bounded so a hung request cannot leave the button stuck on "Sending".
+    // The request itself is not aborted; a late result is ignored and the typed request stays in the fields.
+    const outcome = await withUiTimeout((async (): Promise<"signin" | "error" | "sent"> => {
+      // Signed-out visitors have no stored session, so they get the sign-in prompt without downloading Supabase JS.
+      const supabase = await loadSupabaseClientIfSession();
+      const user = supabase ? (await supabase.auth.getUser()).data.user : null;
+      if (!supabase || !user) return "signin";
+      const { error } = await supabase.from("support_tickets").insert({
+        user_id: user.id,
+        ...validated.data,
+      });
+      return error ? "error" : "sent";
+    })());
+    if (outcome === "signin") {
       safeStorageSet("session", DRAFT_KEY, JSON.stringify({ issueType, orderNumber, description }));
       setStatus("signin");
-      return;
-    }
-    const { error } = await supabase.from("support_tickets").insert({
-      user_id: user.id,
-      ...validated.data,
-    });
-    if (error) {
+    } else if (outcome === "error") {
       setErrorMessage("We could not send your request right now. Please try again or message us on WhatsApp.");
       setStatus("error");
-      return;
+    } else {
+      setStatus("sent");
     }
-    setStatus("sent");
     } catch {
       // A network failure must not leave the form stuck on "Sending"; the typed request stays in the fields.
       setErrorMessage("We could not send your request right now. Please try again or message us on WhatsApp.");

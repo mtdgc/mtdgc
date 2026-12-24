@@ -18,7 +18,8 @@ import {
   customerSafeErrorMessage,
 } from "@/lib/customer-safe-errors";
 import { OrderNextStep } from "@/components/order-next-step";
-import { Package } from "lucide-react";
+import { Gift, Package } from "lucide-react";
+import { orderGiftBadge } from "@/lib/market-journeys";
 
 type Order = Awaited<ReturnType<typeof listMyOrders>>[number];
 
@@ -114,6 +115,7 @@ function OrdersPage() {
           <ul className="mt-6 space-y-3">
             {orders.map((order) => {
               const current = orderStepIndex(order.status);
+              const gift = orderGiftBadge(order);
               return (
                 <li key={order.id} className="rounded-lg border border-glass-border bg-glass-bg p-4">
                   <div className="flex flex-wrap items-center gap-3">
@@ -127,6 +129,15 @@ function OrdersPage() {
                       {orderStatusLabel(order.status)}
                     </span>
                   </div>
+                  {gift && (
+                    <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs" data-gift-badge>
+                      <span className="inline-flex items-center gap-1 rounded-full border border-border bg-secondary/70 px-2.5 py-0.5 font-mono text-[10px] uppercase tracking-[0.08em]">
+                        <Gift className="size-3" aria-hidden="true" />
+                        {gift.badge}
+                      </span>
+                      {gift.recipientName && <span className="min-w-0 break-words text-muted-foreground">Gift recipient: <span className="text-foreground">{gift.recipientName}</span></span>}
+                    </p>
+                  )}
                   <OrderNextStep status={order.status} currency={order.currency} />
                   <ol className="mt-3 grid gap-2 sm:grid-cols-4">
                     {ORDER_STEPS.map((step, index) => (

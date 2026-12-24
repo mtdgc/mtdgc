@@ -39,7 +39,8 @@ describe("customer order reads are bounded by withDbTimeout", () => {
   test("the signed-in order list read is bounded and abortable", () => {
     const list = block(ordersSource, "export const listMyOrders");
     assert.equal(count(list, /withDbTimeout\(/g), 1);
-    assert.equal(count(list, /\.abortSignal\(signal\)/g), 1);
+    // The list read and its pre-migration fallback (without journey columns) are both abortable.
+    assert.equal(count(list, /\.abortSignal\(signal\)/g), 2);
   });
 
   test("the order page viewer reads (order, fallback, owner check, rate-limit count) are bounded", () => {
@@ -162,7 +163,8 @@ describe("read-only admin queries are bounded by withDbTimeout", () => {
 describe("signed-in customer page reads are bounded", () => {
   test("/account load reads are bounded and abortable", () => {
     assert.equal(count(accountSource, /withDbTimeout\(/g), 2);
-    assert.equal(count(accountSource, /\.abortSignal\(signal\)/g), 4);
+    // Profile, orders (plus its pre-migration fallback without journey columns), wishlist and tickets.
+    assert.equal(count(accountSource, /\.abortSignal\(signal\)/g), 5);
   });
 
   test("/wishlist load read is bounded and abortable", () => {

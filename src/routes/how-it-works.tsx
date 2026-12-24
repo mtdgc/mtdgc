@@ -7,7 +7,7 @@ import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { SITE_URL } from "@/lib/format";
 import { breadcrumbLd, pageLd, canonicalLinks } from "@/lib/seo";
-import { AUD_PAYMENT_NOTE, DELIVERY_RESULT, PAYMENT_STEPS } from "@/lib/customer-copy";
+import { AUD_PAYMENT_NOTE, DELIVERY_RESULT, paymentSteps } from "@/lib/customer-copy";
 import { isPayIdEnabled } from "@/lib/payments";
 import { GIFT_NOT_REMITTANCE, marketJourneyCopy } from "@/lib/trust-copy";
 
@@ -38,7 +38,7 @@ export const Route = createFileRoute("/how-it-works")({
     ],
     links: canonicalLinks(`${SITE_URL}/how-it-works`),
     scripts: [
-      pageLd("WebPage", "MTDGC How it works", "/how-it-works", "Choose a product, provide delivery details, place an order, pay by QR or bank transfer and upload your screenshot and transaction reference for verification."),
+      pageLd("WebPage", "MTDGC How it works", "/how-it-works", isPayIdEnabled() ? "Choose a product, provide delivery details, place an order, pay in NPR by QR or bank transfer or in AUD by PayID, and upload your screenshot and transaction reference for verification." : "Choose a product, provide delivery details, place an order, pay by QR or bank transfer and upload your screenshot and transaction reference for verification."),
       breadcrumbLd([{ name: "Home", path: "/" }, { name: "How it works", path: "/how-it-works" }]),
     ],
   }),
@@ -114,7 +114,7 @@ function HowItWorksPage() {
         <section className="mt-10">
           <h2 className="font-display text-lg font-medium">Payments</h2>
           <p className="mt-2 text-sm text-foreground/80">
-            MTDGC does not take card numbers on this website. {PAYMENT_STEPS} {AUD_PAYMENT_NOTE}
+            MTDGC does not take card numbers on this website. {paymentSteps(isPayIdEnabled())} {AUD_PAYMENT_NOTE}
           </p>
         </section>
 
@@ -143,8 +143,8 @@ function HowItWorksPage() {
         </section>
 
         <p className="mt-10 text-sm">
-          Questions left over? Read the <Link to="/faq" className="text-primary">FAQ</Link> or contact{" "}
-          <Link to="/support" className="text-primary">support</Link>.
+          Questions left over? Read the <Link to="/faq" className="inline-flex min-h-11 items-center text-primary">FAQ</Link> or contact{" "}
+          <Link to="/support" className="inline-flex min-h-11 items-center text-primary">support</Link>.
         </p>
       </main>
       <SiteFooter />
