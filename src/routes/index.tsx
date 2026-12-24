@@ -143,7 +143,7 @@ function Index() {
   const orderable = useMemo(() => orderableOnly(sorted), [sorted]);
   const notOpenCount = products.length - orderable.length;
   const popular = useMemo(() => orderable.slice(0, 10), [orderable]);
-  const slides = useMemo(() => buildSlides(sorted), [sorted]);
+  const slides = useMemo(() => buildSlides(sorted, isPayIdEnabled()), [sorted]);
   const deals = useMemo(() => orderable.filter((p) => bestDeal(p)), [orderable]);
   const rankedCategories = useMemo(() => categoriesByOrderable(categories, products), [categories, products]);
   const shelves = useMemo(

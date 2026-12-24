@@ -9,6 +9,9 @@ import {
   setCartLineQuantity,
   type CartContextValue,
 } from "@/lib/cart";
+import { keepLinesInCurrency } from "@/lib/mixed-cart";
+import { lineCurrency } from "@/lib/checkout-region";
+import type { PaymentCurrency } from "@/lib/payments";
 import { CART_STORAGE_KEY, parseStoredCart, readStoredCart, writeStoredCart, type CartLine } from "@/lib/cart-storage";
 
 
@@ -73,6 +76,19 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   const clear = useCallback(() => setLines(clearCartLines()), []);
 
+  const keepCurrency = useCallback((currency: PaymentCurrency) => {
+    setLines((current) => {
+      const kept = keepLinesInCurrency(current, currency);
+      if (kept.length !== current.length) {
+        const removed = current.filter((item) => lineCurrency(item) !== currency).length;
+        setAnnouncement(
+          `Kept ${currency === "AUD" ? "Australia (AUD)" : "Nepal (NPR)"} items. ${removed} ${removed === 1 ? "item" : "items"} in the other currency removed from your cart.`,
+        );
+      }
+      return kept;
+    });
+  }, []);
+
   const value = useMemo<CartContextValue>(() => {
     const { count, subtotalMinor } = calculateCartTotals(lines);
     return {
@@ -85,11 +101,12 @@ export function CartProvider({ children }: { children: ReactNode }) {
       updateFields,
       updateSnapshot,
       clear,
+      keepCurrency,
       drawerOpen,
       setDrawerOpen,
       hydrated,
     };
-  }, [lines, add, setQuantity, remove, updateFields, updateSnapshot, clear, drawerOpen, hydrated]);
+  }, [lines, add, setQuantity, remove, updateFields, updateSnapshot, clear, keepCurrency, drawerOpen, hydrated]);
 
   return (
     <CartContext.Provider value={value}>

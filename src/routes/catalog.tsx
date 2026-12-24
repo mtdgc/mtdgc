@@ -18,6 +18,8 @@ import { outageHeaders, outageRobotsMeta } from "@/lib/outage-seo";
 import { catalogFacetOptions, compareCatalogProducts, matchesCatalogFacets, searchScore } from "@/lib/catalog-search";
 import { CATALOG_QUERY_MAX, resolveCatalogCategory, validateCatalogSearch, type CatalogSearch } from "@/lib/catalog-query";
 import { SITE_URL } from "@/lib/format";
+import { isPayIdEnabled } from "@/lib/payments";
+import { listPriceMetaClause, listPriceSentence } from "@/lib/trust-copy";
 import { availabilityCounts, isComingSoon, isPurchasable, isUnavailable } from "@/lib/product-availability";
 import { breadcrumbLd, itemListLd, canonicalLinks } from "@/lib/seo";
 import { honestCategoryDescription, orderableItemList, orderableSummary } from "@/lib/storefront-lists";
@@ -34,14 +36,14 @@ export const Route = createFileRoute("/catalog")({
       {
         name: "description",
         content:
-          "Browse the MTDGC catalog: game top-ups and gift cards you can order now for Nepal and Australia, with other listings labelled coming soon. Prices in NPR, with an Australian dollar guide.",
+          "Browse the MTDGC catalog: game top-ups and gift cards you can order now for Nepal and Australia, with other listings labelled coming soon. " + listPriceMetaClause(isPayIdEnabled()),
       },
       { property: "og:title", content: "Catalog | MTDGC, Matrix Digital Goods & Commerce" },
       { property: "og:description", content:
-          "Browse the MTDGC catalog: game top-ups and gift cards you can order now for Nepal and Australia, with other listings labelled coming soon. Prices in NPR, with an Australian dollar guide.",
+          "Browse the MTDGC catalog: game top-ups and gift cards you can order now for Nepal and Australia, with other listings labelled coming soon. " + listPriceMetaClause(isPayIdEnabled()),
       },
       { name: "twitter:title", content: "Catalog | MTDGC, Matrix Digital Goods & Commerce" },
-      { name: "twitter:description", content: "Browse the MTDGC catalog: game top-ups and gift cards you can order now for Nepal and Australia, with other listings labelled coming soon. Prices in NPR, with an Australian dollar guide." },
+      { name: "twitter:description", content: "Browse the MTDGC catalog: game top-ups and gift cards you can order now for Nepal and Australia, with other listings labelled coming soon. " + listPriceMetaClause(isPayIdEnabled()) },
       { property: "og:url", content: `${SITE_URL}/catalog` },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -52,7 +54,7 @@ export const Route = createFileRoute("/catalog")({
     ],
     links: canonicalLinks(`${SITE_URL}/catalog`),
     scripts: [
-      itemListLd("MTDGC Catalog", "/catalog", "Digital goods sold by MTDGC in NPR.", orderableItemList(loadedCatalogData(loaderData)?.products ?? [])),
+      itemListLd("MTDGC Catalog", "/catalog", "Digital goods sold by MTDGC for Nepal and Australia.", orderableItemList(loadedCatalogData(loaderData)?.products ?? [])),
       breadcrumbLd([{ name: "Home", path: "/" }, { name: "Catalog", path: "/catalog" }]),
     ],
   }),
@@ -355,7 +357,7 @@ function CatalogContent({ data }: { data: { products: CatalogProduct[]; categori
             <p className="mt-10 max-w-[62ch] text-xs text-muted-foreground">
               {activeCategory ? `${honestCategoryDescription(activeCategory, products)} ` : ""}
               {orderableSummary(activeCategory ? products.filter((p) => p.category?.slug === activeCategory.slug) : products)}{" "}
-              Each product page shows the region, delivery method and what we need from you. Prices are in Nepalese rupees.
+              Each product page shows the region, delivery method and what we need from you. {listPriceSentence(isPayIdEnabled())}
             </p>
           </div>
         </div>

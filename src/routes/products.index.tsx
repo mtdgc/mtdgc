@@ -13,6 +13,7 @@ import { listCatalog } from "@/lib/catalog.functions";
 import { isCatalogUnavailable, loadedCatalogData, loadCatalogListSafely } from "@/lib/catalog-route-resilience";
 import { outageHeaders, outageRobotsMeta } from "@/lib/outage-seo";
 import { SITE_URL } from "@/lib/format";
+import { isPayIdEnabled } from "@/lib/payments";
 import { availabilityCounts } from "@/lib/product-availability";
 import { breadcrumbLd, itemListLd, canonicalLinks } from "@/lib/seo";
 import { orderableItemList } from "@/lib/storefront-lists";
@@ -22,18 +23,18 @@ export const Route = createFileRoute("/products/")({
   loader: () => loadCatalogListSafely(() => listCatalog()),
   head: ({ loaderData }) => ({
     meta: [
-      { title: "All digital products for Nepal and Australia, prices in NPR | MTDGC" },
+      { title: `${isPayIdEnabled() ? "All digital products for Nepal and Australia, NPR and AUD" : "All digital products for Nepal and Australia, prices in NPR"} | MTDGC` },
       {
         name: "description",
         content:
-          "Products at MTDGC, Matrix Digital Goods & Commerce: game top-ups and gift cards you can order now for Nepal and Australia, priced in NPR with an Australian dollar guide. Other listings are labelled coming soon.",
+          "Products at MTDGC, Matrix Digital Goods & Commerce: game top-ups and gift cards you can order now for Nepal and Australia, " + (isPayIdEnabled() ? "Nepal products priced in NPR and Australian products priced in AUD" : "priced in NPR with an Australian dollar guide") + ". Other listings are labelled coming soon.",
       },
-      { property: "og:title", content: "All digital products for Nepal and Australia, prices in NPR | MTDGC" },
+      { property: "og:title", content: `${isPayIdEnabled() ? "All digital products for Nepal and Australia, NPR and AUD" : "All digital products for Nepal and Australia, prices in NPR"} | MTDGC` },
       { property: "og:description", content:
-          "Products at MTDGC, Matrix Digital Goods & Commerce: game top-ups and gift cards you can order now for Nepal and Australia, priced in NPR with an Australian dollar guide. Other listings are labelled coming soon.",
+          "Products at MTDGC, Matrix Digital Goods & Commerce: game top-ups and gift cards you can order now for Nepal and Australia, " + (isPayIdEnabled() ? "Nepal products priced in NPR and Australian products priced in AUD" : "priced in NPR with an Australian dollar guide") + ". Other listings are labelled coming soon.",
       },
-      { name: "twitter:title", content: "All digital products for Nepal and Australia, prices in NPR | MTDGC" },
-      { name: "twitter:description", content: "Products at MTDGC, Matrix Digital Goods & Commerce: game top-ups and gift cards you can order now for Nepal and Australia, priced in NPR with an Australian dollar guide. Other listings are labelled coming soon." },
+      { name: "twitter:title", content: `${isPayIdEnabled() ? "All digital products for Nepal and Australia, NPR and AUD" : "All digital products for Nepal and Australia, prices in NPR"} | MTDGC` },
+      { name: "twitter:description", content: "Products at MTDGC, Matrix Digital Goods & Commerce: game top-ups and gift cards you can order now for Nepal and Australia, " + (isPayIdEnabled() ? "Nepal products priced in NPR and Australian products priced in AUD" : "priced in NPR with an Australian dollar guide") + ". Other listings are labelled coming soon." },
       { property: "og:url", content: `${SITE_URL}/products` },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -44,7 +45,7 @@ export const Route = createFileRoute("/products/")({
     ],
     links: canonicalLinks(`${SITE_URL}/products`),
     scripts: [
-      itemListLd("MTDGC Products", "/products", "Digital goods sold by MTDGC in NPR.", orderableItemList(loadedCatalogData(loaderData)?.products ?? [])),
+      itemListLd("MTDGC Products", "/products", "Digital goods sold by MTDGC for Nepal and Australia.", orderableItemList(loadedCatalogData(loaderData)?.products ?? [])),
       breadcrumbLd([{ name: "Home", path: "/" }, { name: "Products", path: "/products" }]),
     ],
   }),

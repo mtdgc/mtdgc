@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { MAX_QTY, useCart } from "@/lib/cart";
 import { formatMoney } from "@/lib/format";
 import { cartCurrency, lineCurrency } from "@/lib/checkout-region";
+import { MixedCartRecovery } from "@/components/mixed-cart-recovery";
 import { GIFT_CARD_PRICE_DISCLOSURE, isGiftCardCategory } from "@/lib/gift-card-pricing";
 
 export function CartDrawer() {
@@ -34,8 +35,21 @@ function OpenCartDrawer() {
       else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
     };
     document.addEventListener("keydown", onKey);
+    // Lock background scrolling while the cart is open (wheel, touch and keyboard), then restore it on close
+    // or when a link inside the drawer navigates away and the drawer unmounts.
+    const body = document.body;
+    const previousOverflow = body.style.overflow;
+    const previousPaddingRight = body.style.paddingRight;
+    const scrollbarGap = window.innerWidth - document.documentElement.clientWidth;
+    body.style.overflow = "hidden";
+    if (scrollbarGap > 0) {
+      const currentPadding = Number.parseFloat(window.getComputedStyle(body).paddingRight) || 0;
+      body.style.paddingRight = `${currentPadding + scrollbarGap}px`;
+    }
     return () => {
       document.removeEventListener("keydown", onKey);
+      body.style.overflow = previousOverflow;
+      body.style.paddingRight = previousPaddingRight;
       returnFocusRef.current?.focus();
     };
   }, [setDrawerOpen]);
@@ -109,10 +123,14 @@ function OpenCartDrawer() {
             </ul>
 
             <div className="shrink-0 bg-background">
-            <div className="mt-5 flex items-center justify-between font-display">
-              <span>Estimated total</span>
-              <strong>{cartCurrency(lines) === "mixed" ? "Mixed NPR and AUD" : formatMoney(subtotalMinor, cartCurrency(lines))}</strong>
-            </div>
+            {cartCurrency(lines) === "mixed" ? (
+              <MixedCartRecovery className="mt-4" />
+            ) : (
+              <div className="mt-5 flex items-center justify-between font-display">
+                <span>Estimated total</span>
+                <strong>{formatMoney(subtotalMinor, cartCurrency(lines))}</strong>
+              </div>
+            )}
             {lines.some((line) => isGiftCardCategory(line.categorySlug)) && <p className="mt-3 rounded-md bg-secondary p-3 text-xs text-muted-foreground">{GIFT_CARD_PRICE_DISCLOSURE}</p>}
             <p className="mt-3 rounded-md bg-secondary p-3 text-xs text-muted-foreground">
               Check out on this site to get your order number and payment details, then upload your payment

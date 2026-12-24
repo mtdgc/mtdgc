@@ -15,7 +15,7 @@ export type Slide = {
 };
 
 /** Builds slides only from products that exist and can be ordered today. */
-export function buildSlides(products: CatalogProduct[]): Slide[] {
+export function buildSlides(products: CatalogProduct[], payIdEnabled = false): Slide[] {
   const live = products.filter((p) => isPurchasable(p));
   const bySlug = (slug: string) => live.find((p) => p.slug === slug);
   const inCategory = (slug: string) => live.filter((p) => p.category?.slug === slug);
@@ -27,7 +27,7 @@ export function buildSlides(products: CatalogProduct[]): Slide[] {
       id: "top-ups",
       eyebrow: "Game top-ups",
       title: "Game top-ups, credited to your ID",
-      body: `${topUps.slice(0, 3).map((p) => p.name.replace(/ (UC|Diamonds|Passes)$/, "")).join(", ")}${topUps.length > 3 ? " and more" : ""}. Priced in NPR, with an A$ guide.`,
+      body: `${topUps.slice(0, 3).map((p) => p.name.replace(/ (UC|Diamonds|Passes)$/, "")).join(", ")}${topUps.length > 3 ? " and more" : ""}. ${payIdEnabled ? "Nepal products in NPR, Australian products in AUD." : "Priced in NPR, with an A$ guide."}`,
       cta: "Shop top-ups",
       to: "/catalog",
       search: { category: "game-top-ups" },
@@ -40,7 +40,7 @@ export function buildSlides(products: CatalogProduct[]): Slide[] {
     slides.push({
       id: "netflix",
       eyebrow: "Subscriptions",
-      title: "Netflix plans, paid in rupees",
+      title: netflix.currency === "AUD" ? "Netflix plans, paid in Australian dollars" : "Netflix plans, paid in rupees",
       body: "Pick a plan length and check out. We deliver once your payment is verified.",
       cta: "See plans",
       to: "/products/$slug",

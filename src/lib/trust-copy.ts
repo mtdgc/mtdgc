@@ -74,3 +74,30 @@ export const REFUND_REVIEW_PROCESS =
 
 export const REFUND_NO_CREDENTIALS =
   "Never include your password, one-time code (OTP) or payment PIN in a refund or support request. MTDGC never asks for them.";
+
+/** Rotating header notices, following the PayID setting. */
+export function headerNotices(payIdEnabled: boolean): string[] {
+  return [
+    "MTDGC · Matrix Digital Goods & Commerce",
+    payIdEnabled
+      ? "Nepal orders in NPR. Australian orders in AUD by PayID."
+      : "Prices in NPR, with an A$ guide. You pay in NPR.",
+    payIdEnabled
+      ? "Pay by QR code, bank transfer or PayID. Delivered after payment is verified."
+      : "Pay by QR code or bank transfer. Delivered after payment is verified.",
+  ];
+}
+
+/** Short price sentence for list pages, following the PayID setting. */
+export function listPriceSentence(payIdEnabled: boolean): string {
+  return payIdEnabled
+    ? "Nepal products are priced in NPR, and Australian products in AUD."
+    : "Prices are in Nepalese rupees.";
+}
+
+/** Price clause for catalog and product list meta descriptions. */
+export function listPriceMetaClause(payIdEnabled: boolean): string {
+  return payIdEnabled
+    ? "Nepal products are priced in NPR, and Australian products in AUD, paid by PayID."
+    : "Prices in NPR, with an Australian dollar guide.";
+}

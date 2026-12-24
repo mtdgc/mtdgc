@@ -9,6 +9,8 @@ import { MAX_QTY, useCart } from "@/lib/cart";
 import { requirementHelp } from "@/lib/product-help";
 import { formatMoney, SITE_URL } from "@/lib/format";
 import { cartCurrency, lineCurrency } from "@/lib/checkout-region";
+import { MixedCartRecovery } from "@/components/mixed-cart-recovery";
+import { isPayIdEnabled } from "@/lib/payments";
 import { GIFT_CARD_PRICE_DISCLOSURE, isGiftCardCategory } from "@/lib/gift-card-pricing";
 
 export const Route = createFileRoute("/cart")({
@@ -104,9 +106,13 @@ function CartPage() {
                 <strong className="font-mono text-lg text-price">{cartCurrency(lines) === "mixed" ? "Mixed NPR and AUD" : formatMoney(subtotalMinor, cartCurrency(lines))}</strong>
               </div>
               {hasGiftCard && <p className="mt-2 text-xs text-muted-foreground">{GIFT_CARD_PRICE_DISCLOSURE}</p>}
+              {cartCurrency(lines) === "mixed" && <MixedCartRecovery className="mt-4" />}
               <p className="mt-2 text-xs text-muted-foreground">
-                No card is charged on this site. After you place the order you pay by QR code or bank transfer, then upload
-                your payment screenshot.
+                {cartCurrency(lines) === "AUD" && isPayIdEnabled()
+                  ? "No card is charged on this site. After you place the order you pay the AUD total by PayID from your Australian bank app, then upload your payment receipt."
+                  : cartCurrency(lines) === "mixed" && isPayIdEnabled()
+                    ? "No card is charged on this site. After you place an order you pay NPR orders by QR code or bank transfer, or AUD orders by PayID, then upload your payment confirmation."
+                    : "No card is charged on this site. After you place the order you pay by QR code or bank transfer, then upload your payment screenshot."}
               </p>
               <div className="mt-4 flex flex-wrap gap-2">
                 <Button asChild size="lg"><Link to="/checkout">Continue to checkout</Link></Button>

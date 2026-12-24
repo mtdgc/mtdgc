@@ -38,7 +38,8 @@ import {
   requiresOrderDetailsConfirmation,
 } from "@/lib/order-confirmation";
 import { formatMoney, SITE_URL } from "@/lib/format";
-import { cartCurrency, UNPAID_ORDER_EXPIRY_NOTICE } from "@/lib/checkout-region";
+import { cartCurrency, lineCurrency, UNPAID_ORDER_EXPIRY_NOTICE } from "@/lib/checkout-region";
+import { MixedCartRecovery } from "@/components/mixed-cart-recovery";
 import {
   defaultJourneyForCurrency,
   getMarketJourneyMeta,
@@ -78,7 +79,7 @@ const STEPS = ["Your details", "Payment", "Review"] as const;
 const inputCls = "mt-1 h-11 w-full rounded-lg border bg-background/60 px-3 font-display text-[15px] outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-primary/20";
 
 type Errors = Record<string, string>;
-type CheckoutLine = Pick<CartLine, "sku" | "productName" | "variantName" | "priceMinor" | "image" | "categorySlug" | "quantity">;
+type CheckoutLine = Pick<CartLine, "sku" | "productName" | "variantName" | "priceMinor" | "image" | "categorySlug" | "quantity" | "currency">;
 
 const CONTACT_KEY = "mtdgc-checkout-contact";
 
@@ -421,6 +422,11 @@ function CheckoutPage() {
   const totalMinor = placed?.totalMinor ?? subtotalMinor;
   const currency: PaymentCurrency = placed?.currency ?? cartPayCurrency;
   const money = (minor: number) => formatMoney(minor, currency);
+  // A mixed NPR + AUD cart has no single total: never add the two currencies together or label AUD lines as Rs.
+  const mixedCart = !placed && cartCur === "mixed";
+  const MIXED_TOTAL_LABEL = "Mixed NPR and AUD";
+  const lineMoney = (line: { currency?: string | undefined }, minor: number) =>
+    placed ? money(minor) : formatMoney(minor, lineCurrency(line));
   const provider = enabledProviders(currency)[0];
   const methodList = currency === "NPR" ? enabledProviders("NPR") : providersFor(currency);
   const stepIndex = Math.min(step, 2);
@@ -437,9 +443,9 @@ function CheckoutPage() {
           <span className="min-w-0 flex-1 text-sm">
             <span className="block truncate font-display font-medium">{line.productName}</span>
             <span className="block text-xs text-muted-foreground">{isGiftCardCategory(line.categorySlug) ? "Face value: " + line.variantName : line.variantName} · Qty {line.quantity}</span>
-            <span className="block text-xs text-muted-foreground">{isGiftCardCategory(line.categorySlug) ? "MTDGC selling price" : "Price"}: {money(line.priceMinor)} each</span>
+            <span className="block text-xs text-muted-foreground">{isGiftCardCategory(line.categorySlug) ? "MTDGC selling price" : "Price"}: {lineMoney(line, line.priceMinor)} each</span>
           </span>
-          <span className="shrink-0 text-right font-mono text-sm font-bold text-price">{money(line.priceMinor * line.quantity)}<span className="block text-[10px] font-normal text-muted-foreground">Line total</span></span>
+          <span className="shrink-0 text-right font-mono text-sm font-bold text-price">{lineMoney(line, line.priceMinor * line.quantity)}<span className="block text-[10px] font-normal text-muted-foreground">Line total</span></span>
         </li>
       ))}
     </ul>
@@ -450,7 +456,7 @@ function CheckoutPage() {
       <div className="flex justify-between text-muted-foreground"><span>Items</span><span>{itemCount}</span></div>
       <div className="flex items-baseline justify-between pt-1 font-display">
         <span className="font-semibold">Total</span>
-        <strong className="font-mono text-xl text-price">{money(totalMinor)}</strong>
+        <strong className="font-mono text-xl text-price">{mixedCart ? MIXED_TOTAL_LABEL : money(totalMinor)}</strong>
       </div>
       {shownLines.some((line) => isGiftCardCategory(line.categorySlug)) && <p className="mt-3 text-xs leading-relaxed text-muted-foreground">{GIFT_CARD_PRICE_DISCLOSURE}</p>}
     </div>
@@ -537,7 +543,7 @@ function CheckoutPage() {
               <details className="group rounded-2xl border border-border bg-card md:hidden">
                 <summary className="flex cursor-pointer list-none items-center justify-between gap-3 p-4">
                   <span className="font-display text-sm font-medium">Order summary <span className="text-muted-foreground">({itemCount} {itemCount === 1 ? "item" : "items"})</span></span>
-                  <span className="flex items-center gap-2 font-mono text-sm font-bold text-price">{money(totalMinor)}<ChevronDown className="size-4 text-muted-foreground transition-transform group-open:rotate-180" /></span>
+                  <span className="flex items-center gap-2 font-mono text-sm font-bold text-price">{mixedCart ? MIXED_TOTAL_LABEL : money(totalMinor)}<ChevronDown className="size-4 text-muted-foreground transition-transform group-open:rotate-180" /></span>
                 </summary>
                 <div className="border-t border-border p-4">{summaryLines}{totals}</div>
               </details>
@@ -589,7 +595,13 @@ function CheckoutPage() {
                       })}
                     </div>
                     <p id="co-journey-help" className="mt-2 text-xs text-muted-foreground">{selectedJourneyMeta.description}</p>
-                    {regionBlock && <p id="co-region-note" role="status" className="mt-2 rounded-lg border border-border bg-secondary/60 p-2.5 text-xs">{regionBlock}</p>}
+                    {regionBlock && cartCur !== "mixed" && <p id="co-region-note" role="status" className="mt-2 rounded-lg border border-border bg-secondary/60 p-2.5 text-xs">{regionBlock}</p>}
+                    {regionBlock && cartCur === "mixed" && (
+                      <>
+                        <p id="co-region-note" className="sr-only">{regionBlock}</p>
+                        <MixedCartRecovery className="mt-3" />
+                      </>
+                    )}
                   </fieldset>
                   <p className="text-xs text-muted-foreground">Add a mobile number, an email, or both, so we can reach you about this order. No account needed.</p>
                   <div className="mt-3 space-y-3">
@@ -630,6 +642,8 @@ function CheckoutPage() {
                               {...aria("co-recipient-name")}
                               value={recipientName}
                               maxLength={80}
+                              autoComplete="off"
+                              autoCapitalize="words"
                               placeholder="e.g. Sita Sharma"
                               onChange={(e) => { setRecipientName(e.target.value); clearFieldError("co-recipient-name"); }}
                               onBlur={(e) => revalidateOnBlur("co-recipient-name", e.target.value)}
@@ -644,6 +658,9 @@ function CheckoutPage() {
                               {...aria("co-recipient-contact")}
                               value={recipientContact}
                               maxLength={120}
+                              autoComplete="off"
+                              autoCapitalize="none"
+                              spellCheck={false}
                               placeholder="+977 98XXXXXXXX or email"
                               onChange={(e) => { setRecipientContact(e.target.value); clearFieldError("co-recipient-contact"); }}
                               onBlur={(e) => revalidateOnBlur("co-recipient-contact", e.target.value)}
@@ -879,7 +896,7 @@ function CheckoutPage() {
             )}
             <div className="min-w-0 flex-1">
               <p className="font-mono text-[10px] uppercase tracking-[0.1em] text-muted-foreground">Total</p>
-              <p className="font-mono text-[17px] font-bold leading-tight text-price">{money(totalMinor)}</p>
+              <p className="font-mono text-[17px] font-bold leading-tight text-price">{mixedCart ? MIXED_TOTAL_LABEL : money(totalMinor)}</p>
             </div>
             <Button className="h-11 shrink-0 px-5" disabled={primaryAction.disabled} onClick={primaryAction.onClick}>{primaryAction.label}</Button>
           </div>
@@ -903,7 +920,7 @@ function CheckoutPage() {
                 <p className="font-display font-semibold">{line.productName}</p>
                 <p className="mt-1 text-xs text-muted-foreground">
                   {isGiftCardCategory(line.categorySlug) ? "Face value / denomination" : "Selected option"}: {line.variantName}
-                  {" · "}Qty {line.quantity} · Line total {money(line.priceMinor * line.quantity)}
+                  {" · "}Qty {line.quantity} · Line total {lineMoney(line, line.priceMinor * line.quantity)}
                 </p>
                 {line.region?.trim() && <p className="mt-1 text-xs text-muted-foreground">Listed region: {line.region}</p>}
                 {Object.entries(line.fields ?? {}).length > 0 ? (

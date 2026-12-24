@@ -8,6 +8,8 @@ import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { useCart } from "@/lib/cart";
 import { SUPPORT_MESSAGE, whatsappLink } from "@/lib/format";
 import { useLinkableGuides } from "@/lib/linkable-guides";
+import { isPayIdEnabled } from "@/lib/payments";
+import { headerNotices } from "@/lib/trust-copy";
 
 const CATEGORIES = [
   { slug: "game-top-ups", label: "Game top-ups", icon: Gamepad2 },
@@ -23,11 +25,7 @@ const NAV = [
   { to: "/support", label: "Support" },
 ] as const;
 
-const NOTICES = [
-  "MTDGC · Matrix Digital Goods & Commerce",
-  "Prices in NPR, with an A$ guide. You pay in NPR.",
-  "Pay by QR code or bank transfer. Delivered after payment is verified.",
-];
+const NOTICES = headerNotices(isPayIdEnabled());
 
 // WCAG 2.2.2: the rotating notice can be paused, pauses on hover or focus, and never rotates with reduced motion.
 function Notices() {
@@ -206,7 +204,8 @@ export function SiteHeader() {
             }}
           >
           <div className="flex h-14 items-center justify-between border-b border-border px-4">
-            <SheetTitle asChild><span><Wordmark /></span></SheetTitle>
+            <SheetTitle className="sr-only">Menu</SheetTitle>
+            <span aria-hidden="true"><Wordmark decorative /></span>
             <Button variant="ghost" size="icon" aria-label="Close menu" onClick={() => setMenuOpen(false)}><X className="size-5" /></Button>
           </div>
           <div className="px-4 py-4">

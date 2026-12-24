@@ -40,7 +40,7 @@ export const Route = createFileRoute("/categories/")({
     ],
     links: canonicalLinks(`${SITE_URL}/categories`),
     scripts: [
-      itemListLd("MTDGC Categories", "/categories", "Digital goods sold by MTDGC in NPR.", (loadedCatalogData(loaderData)?.categories ?? []).map((c) => ({ name: c.name, path: `/categories/${c.slug}` }))),
+      itemListLd("MTDGC Categories", "/categories", "Digital goods sold by MTDGC for Nepal and Australia.", (loadedCatalogData(loaderData)?.categories ?? []).map((c) => ({ name: c.name, path: `/categories/${c.slug}` }))),
       breadcrumbLd([{ name: "Home", path: "/" }, { name: "Categories", path: "/categories" }]),
     ],
   }),

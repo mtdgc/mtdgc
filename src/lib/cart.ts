@@ -1,5 +1,6 @@
 import { createContext, useContext } from "react";
 import { MAX_QTY, type CartLine } from "./cart-storage";
+import type { PaymentCurrency } from "@/lib/payments";
 
 export { MAX_QTY } from "./cart-storage";
 export type { CartLine } from "./cart-storage";
@@ -14,6 +15,8 @@ export type CartContextValue = {
   updateFields: (sku: string, fields: Record<string, string>) => void;
   updateSnapshot: (sku: string, snapshot: Pick<CartLine, "productName" | "variantName" | "priceMinor" | "image" | "categorySlug">) => void;
   clear: () => void;
+  /** Mixed-cart recovery: keep only the items priced in one currency. */
+  keepCurrency: (currency: PaymentCurrency) => void;
   drawerOpen: boolean;
   setDrawerOpen: (open: boolean) => void;
   hydrated: boolean;

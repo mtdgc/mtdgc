@@ -4,11 +4,14 @@ import { PageHero } from "@/components/sections/page-hero";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { SITE_URL } from "@/lib/format";
+import { isPayIdEnabled } from "@/lib/payments";
 import { dealsListed } from "@/lib/pricing";
 import { breadcrumbLd, canonicalLinks } from "@/lib/seo";
 
 const title = "Deals | MTDGC, Matrix Digital Goods & Commerce";
-const description = "Sale prices at MTDGC are published here when a listed price is reduced. Prices stay in NPR, with an Australian dollar guide on each listing.";
+const description = isPayIdEnabled()
+  ? "Sale prices at MTDGC are published here when a listed price is reduced. Each listing shows its price in NPR or AUD, the currency you pay at checkout."
+  : "Sale prices at MTDGC are published here when a listed price is reduced. Prices stay in NPR, with an Australian dollar guide on each listing.";
 
 export const Route = createFileRoute("/deals")({
   head: () => ({
