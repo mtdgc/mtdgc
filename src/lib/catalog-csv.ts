@@ -20,6 +20,8 @@ export type CurrentProduct = {
   region: string; platform: string | null; delivery_method: string; delivery_time: string; requirements: string[] | null;
   redemption_instructions: string | null; refund_eligibility: string; tags: string[] | null; image_url: string | null;
   seo_title: string; seo_description: string; status: string; is_published: boolean;
+  /** Listing currency. The CSV format is NPR-only, so import skips products priced in another currency. */
+  currency?: string | null;
   product_variants: CurrentVariant[] | null;
 };
 export type CurrentCategory = { id: string; slug: string; name: string };

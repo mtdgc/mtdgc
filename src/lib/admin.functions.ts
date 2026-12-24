@@ -18,6 +18,7 @@ import { checkQrImageMagicBytes } from "@/lib/payment-proof-policy";
 import { customerText, nullableCustomerText } from "@/lib/customer-text";
 import { buildImportPlan, CSV_COLUMNS, MAX_IMPORT_BATCH_ROWS, type CsvColumn, type CurrentCatalog, type CurrentProduct, type ParsedRow } from "@/lib/catalog-csv";
 import { planDuplicate } from "@/lib/product-duplicate";
+import { LISTING_CURRENCIES, LISTING_CURRENCY_ERROR, alignedVariantCurrency, normalizeListingCurrency } from "@/lib/product-admin-form";
 import { DUPLICATE_REFERENCE_ERROR, PAYMENT_GATE_ERROR, hasDuplicatePaymentReference, hasVerifiedOrderPayment } from "@/lib/payment-verification";
 import { assertValidOrderTransition, isSameOrderStatus } from "@/lib/order-transitions";
 import {
@@ -167,6 +168,11 @@ export const approveReview = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
+/** Shown per row when a CSV import would touch a product priced in AUD. */
+const CSV_AUD_PRODUCT_SKIP_MESSAGE = "This product is priced in AUD. The CSV uses NPR prices, so it was skipped. Edit AUD prices in the product editor.";
+
+const listingCurrency = z.enum(LISTING_CURRENCIES, { message: LISTING_CURRENCY_ERROR });
+
 const productSchema = z.object({
   id: z.string().uuid().optional(),
   name: z.string().trim().min(2).max(120),
@@ -192,6 +198,8 @@ const productSchema = z.object({
   redemption_instructions: z.string().trim().max(2000).nullable().optional(),
   refund_eligibility: z.string().trim().min(1).max(300).optional(),
   tags: z.array(z.string().trim().min(1).max(40)).max(12).optional(),
+  // Listing currency: NPR (default) or AUD. Omitted keeps the saved value on update and means NPR on create.
+  currency: listingCurrency.optional(),
 });
 
 export const saveProduct = createServerFn({ method: "POST" })
@@ -199,19 +207,27 @@ export const saveProduct = createServerFn({ method: "POST" })
   .validator((d: unknown) => productSchema.parse(d))
   .handler(async ({ data, context }) => {
     await assertAdmin(context as Ctx);
-    const { id, redemption_instructions, refund_eligibility, tags, ...base } = data;
+    const { id, redemption_instructions, refund_eligibility, tags, currency, ...base } = data;
+    // New products default to NPR; an update that omits currency leaves the saved currency untouched.
+    const nextCurrency = currency ?? (id ? undefined : "NPR");
     // Only write the optional fields when the editor sent them.
     const row = {
       ...base,
       ...(redemption_instructions !== undefined ? { redemption_instructions } : {}),
       ...(refund_eligibility !== undefined ? { refund_eligibility } : {}),
       ...(tags !== undefined ? { tags } : {}),
+      ...(nextCurrency !== undefined ? { currency: nextCurrency } : {}),
     };
     const q = id
       ? context.supabase.from("products").update({ ...row, updated_at: new Date().toISOString() }).eq("id", id).select("id").single()
       : context.supabase.from("products").insert(row).select("id").single();
     const { data: saved, error } = await q;
     if (error) throw new Error(error.code === "23505" ? "That slug is already used" : "Could not save the product");
+    if (nextCurrency !== undefined) {
+      // Keep every option in the product's currency: checkout and purchasable options require a match.
+      const { error: syncError } = await context.supabase.from("product_variants").update({ currency: nextCurrency }).eq("product_id", saved.id as string).neq("currency", nextCurrency);
+      if (syncError) throw new Error(id ? "The product was saved, but its options could not be switched to the new currency. Save the product again." : "The product was created, but its currency could not be confirmed. Open it and save again.");
+    }
     await recordAdminAuditLog(loadAuditAdminClient, {
       actorUserId: context.userId,
       actorEmail: getAuditActorEmail((context as Ctx).claims),
@@ -226,6 +242,7 @@ export const saveProduct = createServerFn({ method: "POST" })
         status: data.status,
         isPublished: data.is_published,
         region: data.region,
+        ...(nextCurrency !== undefined ? { currency: nextCurrency } : {}),
         changedFields: Object.keys(row),
       },
     });
@@ -261,6 +278,8 @@ const variantSchema = z.object({
   status: productStatus,
   is_default: z.boolean(),
   sort_order: z.number().int().min(0).max(1000),
+  // Optional: when sent it must match the product's currency. Omitted options inherit the product currency.
+  currency: listingCurrency.optional(),
 });
 
 export const saveVariant = createServerFn({ method: "POST" })
@@ -268,10 +287,17 @@ export const saveVariant = createServerFn({ method: "POST" })
   .validator((d: unknown) => variantSchema.parse(d))
   .handler(async ({ data, context }) => {
     await assertAdmin(context as Ctx);
-    const { id, ...row } = data;
+    const { id, currency: requestedCurrency, ...row } = data;
+    const { data: parent, error: parentError } = await context.supabase.from("products").select("currency").eq("id", data.product_id).maybeSingle();
+    if (parentError || !parent) throw new Error("Could not save the option");
+    const productCurrency = normalizeListingCurrency(parent.currency);
+    if (!productCurrency) throw new Error("This product uses a currency other than NPR or AUD. Choose NPR or AUD on the product first.");
+    const currency = alignedVariantCurrency(productCurrency, requestedCurrency);
+    if (!currency) throw new Error("Option currency must match the product currency. Change the product currency instead.");
+    // Options always take their product's currency, so a new option under an AUD product is priced in AUD.
     const { error } = id
-      ? await context.supabase.from("product_variants").update(row).eq("id", id)
-      : await context.supabase.from("product_variants").insert({ ...row, currency: "NPR" });
+      ? await context.supabase.from("product_variants").update({ ...row, currency }).eq("id", id)
+      : await context.supabase.from("product_variants").insert({ ...row, currency });
     if (error) throw new Error(error.code === "23505" ? "That SKU is already used" : "Could not save the option");
     await recordAdminAuditLog(loadAuditAdminClient, {
       actorUserId: context.userId,
@@ -285,6 +311,7 @@ export const saveVariant = createServerFn({ method: "POST" })
         sku: data.sku,
         name: data.name,
         priceMinor: data.price_minor,
+        currency,
         stockQuantity: data.stock_quantity,
         status: data.status,
         isDefault: data.is_default,
@@ -537,7 +564,7 @@ export const reviewPayment = createServerFn({ method: "POST" })
 // ---------- Catalog bulk actions and CSV import ----------
 
 const CATALOG_SELECT =
-  "id, slug, name, brand, summary, description, category_id, region, platform, delivery_method, delivery_time, requirements, redemption_instructions, refund_eligibility, tags, image_url, seo_title, seo_description, status, is_published, product_variants(id, sku, name, price_minor, stock_quantity, status, is_default, sort_order)";
+  "id, slug, name, brand, summary, description, category_id, region, platform, delivery_method, delivery_time, requirements, redemption_instructions, refund_eligibility, tags, image_url, seo_title, seo_description, status, is_published, currency, product_variants(id, sku, name, price_minor, currency, stock_quantity, status, is_default, sort_order)";
 
 async function loadAdminCatalog(supabase: SupabaseClient<Database>): Promise<CurrentCatalog> {
   const products: CurrentProduct[] = [];
@@ -664,7 +691,9 @@ export const applyCatalogImport = createServerFn({ method: "POST" })
       values: Object.fromEntries(Object.entries(r.values).filter(([k]) => known.has(k))) as ParsedRow["values"],
     }));
     // Rebuild the plan from current data so validation never relies on the browser.
-    const plan = buildImportPlan({ headers: data.headers, rows }, await loadAdminCatalog(context.supabase));
+    const currentCatalog = await loadAdminCatalog(context.supabase);
+    const catalogCurrencyById = new Map(currentCatalog.products.map((c) => [c.id, c.currency ?? "NPR"]));
+    const plan = buildImportPlan({ headers: data.headers, rows }, currentCatalog);
     const results: ImportRowResult[] = [];
     for (const message of plan.fileErrors) {
       const rowNumber = Number(/^Row (\d+)/.exec(message)?.[1] ?? 0);
@@ -679,6 +708,12 @@ export const applyCatalogImport = createServerFn({ method: "POST" })
         continue;
       }
       let productId = p.id;
+      // The CSV format is NPR-only (price_npr). Never rewrite an AUD-priced product or its options from it.
+      const existingCurrency = productId ? catalogCurrencyById.get(productId) : undefined;
+      if (existingCurrency !== undefined && existingCurrency !== "NPR") {
+        for (const rowNumber of p.rowNumbers) results.push({ rowNumber, product: p.key, outcome: "skipped", message: CSV_AUD_PRODUCT_SKIP_MESSAGE });
+        continue;
+      }
       try {
         if (!productId) {
           const row = productSchema.parse(p.payload);
@@ -704,9 +739,10 @@ export const applyCatalogImport = createServerFn({ method: "POST" })
         if (o.action === "unchanged") { results.push({ rowNumber: o.rowNumber, product: p.key, outcome: productOutcome === "unchanged" ? "unchanged" : productOutcome }); continue; }
         try {
           const row = variantSchema.parse({ ...(o.id ? { id: o.id } : {}), product_id: productId, ...o.payload });
-          const { id, ...values } = row;
+          const { id, currency: _csvCurrency, ...values } = row;
+          // CSV prices are NPR (price_npr). Products priced in AUD are skipped above, so NPR options stay aligned.
           const { error } = id
-            ? await context.supabase.from("product_variants").update(values).eq("id", id)
+            ? await context.supabase.from("product_variants").update({ ...values, currency: "NPR" }).eq("id", id)
             : await context.supabase.from("product_variants").insert({ ...values, currency: "NPR" });
           if (error) throw new Error(error.code === "23505" ? `Option code ${o.payload.sku} is already used` : "Could not save the option");
           results.push({ rowNumber: o.rowNumber, product: p.key, outcome: o.action === "create" ? "created" : "updated" });

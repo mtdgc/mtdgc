@@ -69,13 +69,13 @@ export type VariantDraft = { sku: string; name: string; price: string; stock: st
 export type ParsedVariant = { sku: string; name: string; price_minor: number; stock_quantity: number | null; sort_order: number };
 
 /** Checks one option row and converts NPR text to minor units, or returns a plain-language problem. */
-export function parseVariantDraft(row: VariantDraft, productSlug: string): { ok: true; value: ParsedVariant } | { ok: false; error: string } {
+export function parseVariantDraft(row: VariantDraft, productSlug: string, currency: ListingCurrency = "NPR"): { ok: true; value: ParsedVariant } | { ok: false; error: string } {
   const name = row.name.trim();
   if (!name) return { ok: false, error: "Add an option name, for example 60 UC or 1 month." };
   if (name.length > 80) return { ok: false, error: `Keep the option name ${name.slice(0, 20)}… under 80 characters.` };
   const priceText = row.price.replace(/,/g, "").trim();
   const price = Number(priceText);
-  if (!priceText || !Number.isFinite(price) || price < 0) return { ok: false, error: `Add a price in NPR for ${name}.` };
+  if (!priceText || !Number.isFinite(price) || price < 0) return { ok: false, error: `Add a price in ${currency} for ${name}.` };
   if (price > 1_000_000) return { ok: false, error: `The price for ${name} looks too high.` };
   const stockText = row.stock.trim();
   const stock = stockText === "" ? null : Number(stockText);
@@ -150,3 +150,49 @@ export function productPayload(f: ProductFields) {
   };
 }
 export type ProductPayload = ReturnType<typeof productPayload>;
+
+/** Currencies a storefront listing (product and its options) can be priced and sold in. */
+export const LISTING_CURRENCIES = ["NPR", "AUD"] as const;
+export type ListingCurrency = (typeof LISTING_CURRENCIES)[number];
+
+export const LISTING_CURRENCY_LABEL: Record<ListingCurrency, string> = {
+  NPR: "NPR (Rs), Nepal",
+  AUD: "AUD (A$), Australia",
+};
+
+export const LISTING_CURRENCY_ERROR = "Choose NPR or AUD as the listing currency.";
+
+/** True only for the exact storefront listing currencies NPR and AUD (USD, EUR and others are rejected). */
+export function isListingCurrency(value: unknown): value is ListingCurrency {
+  return typeof value === "string" && (LISTING_CURRENCIES as readonly string[]).includes(value);
+}
+
+/**
+ * Listing currency from admin input. Omitted, null or blank means NPR (backward compatible with older
+ * admin clients). Unsupported values such as USD or EUR return null so the caller can reject them.
+ */
+export function normalizeListingCurrency(value: unknown): ListingCurrency | null {
+  if (value === undefined || value === null) return "NPR";
+  if (typeof value !== "string") return null;
+  const text = value.trim().toUpperCase();
+  if (!text) return "NPR";
+  return isListingCurrency(text) ? text : null;
+}
+
+/**
+ * Currency a saved option must use: always its product's currency, so checkout's
+ * "option currency must match product currency" rule holds. A requested option currency that differs
+ * from the product currency is a mismatch and returns null.
+ */
+export function alignedVariantCurrency(productCurrency: unknown, requested?: unknown): ListingCurrency | null {
+  const product = normalizeListingCurrency(productCurrency);
+  if (!product) return null;
+  if (requested === undefined || requested === null || (typeof requested === "string" && !requested.trim())) return product;
+  const wanted = normalizeListingCurrency(requested);
+  return wanted === product ? product : null;
+}
+
+/** Short symbol shown before option prices in the admin editor. */
+export function listingCurrencySymbol(currency: ListingCurrency): string {
+  return currency === "AUD" ? "A$" : "Rs";
+}

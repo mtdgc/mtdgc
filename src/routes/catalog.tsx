@@ -7,7 +7,6 @@ import { EmptyState } from "@/components/empty-state";
 import { StorefrontError, StorefrontLoading } from "@/components/storefront-state";
 import { StorefrontUnavailable } from "@/components/storefront-unavailable";
 import { ProductCard } from "@/components/product-card";
-import { lowestPrice } from "@/lib/product-card";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
@@ -15,12 +14,12 @@ import { Button } from "@/components/ui/button";
 import { listCatalog, type CatalogCategory, type CatalogProduct } from "@/lib/catalog.functions";
 import { isCatalogUnavailable, loadedCatalogData, loadCatalogListSafely } from "@/lib/catalog-route-resilience";
 import { outageHeaders, outageRobotsMeta } from "@/lib/outage-seo";
-import { catalogFacetOptions, compareCatalogProducts, matchesCatalogFacets, searchScore } from "@/lib/catalog-search";
+import { catalogFacetOptions, compareCatalogProducts, matchesCatalogFacets, matchesCatalogPriceBand, searchScore } from "@/lib/catalog-search";
 import { CATALOG_QUERY_MAX, resolveCatalogCategory, validateCatalogSearch, type CatalogSearch } from "@/lib/catalog-query";
 import { SITE_URL } from "@/lib/format";
 import { isPayIdEnabled } from "@/lib/payments";
 import { listPriceMetaClause, listPriceSentence } from "@/lib/trust-copy";
-import { availabilityCounts, isComingSoon, isPurchasable, isUnavailable } from "@/lib/product-availability";
+import { availabilityCounts, isComingSoon, isPurchasable, isUnavailable, lowestPurchasableNprEquivalent } from "@/lib/product-availability";
 import { breadcrumbLd, itemListLd, canonicalLinks } from "@/lib/seo";
 import { honestCategoryDescription, orderableItemList, orderableSummary } from "@/lib/storefront-lists";
 
@@ -109,15 +108,15 @@ function CatalogContent({ data }: { data: { products: CatalogProduct[]; categori
   const matching = useMemo(() => products.filter((product) => {
     const matchesCategory = category === "all" || product.category?.slug === category;
     const matchesFacets = matchesCatalogFacets(product, { platform, region });
-    const lowest = lowestPrice(product);
-    const matchesPrice = price === "all" || (lowest !== null && (price === "under-1000" ? lowest < 100000 : price === "1000-3000" ? lowest >= 100000 && lowest <= 300000 : lowest > 300000));
+    // Price bands are in NPR, so AUD listings are compared by their NPR-equivalent guide value.
+    const matchesPrice = matchesCatalogPriceBand(lowestPurchasableNprEquivalent(product), price);
     return matchesCategory && matchesFacets && matchesPrice && searchScore(product, query) > 0;
   }), [products, query, category, price, platform, region]);
 
   const visible = useMemo(() => {
     const filtered = matching.filter((product) => availability === "all" || (availability === "available" ? isPurchasable(product) : availability === "coming_soon" ? isComingSoon(product) : isUnavailable(product)));
     const sorted = [...filtered];
-    sorted.sort((a, b) => compareCatalogProducts(a, b, sort, query, lowestPrice));
+    sorted.sort((a, b) => compareCatalogProducts(a, b, sort, query, lowestPurchasableNprEquivalent));
     return sorted;
   }, [matching, query, availability, sort]);
   // Listings the default view leaves out; offered behind an explicit, labelled link.

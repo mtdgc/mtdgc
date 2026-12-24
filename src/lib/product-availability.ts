@@ -1,4 +1,4 @@
-import { isOrderable, STATUS_LABEL } from "./format";
+import { isOrderable, NPR_PER_AUD_GUIDE, STATUS_LABEL } from "./format";
 import { pricesHidden } from "./price-visibility";
 
 export type AvailabilityVariant = {
@@ -87,4 +87,24 @@ export function availabilityCounts(products: readonly AvailabilityProduct[]) {
     comingSoon,
     unavailable: products.length - available - comingSoon,
   };
+}
+
+/**
+ * Cross-currency comparison value in NPR minor units (paisa). AUD cents are converted with the
+ * NPR_PER_AUD_GUIDE reading rate (A$20.00 = 2000 cents becomes about Rs 1,800 = 180000 paisa), so
+ * A$20.00 sorts above Rs 155 instead of below it. NPR and unknown currencies are returned unchanged.
+ * Comparison only: never use this value for display, cart lines or orders.
+ */
+export function priceMinorInNprEquivalent(minor: number, currency?: string | null): number {
+  return currency === "AUD" ? Math.round(minor * NPR_PER_AUD_GUIDE) : minor;
+}
+
+/**
+ * Lowest purchasable price expressed in NPR-equivalent paisa, for sorting and NPR price-band filters
+ * across NPR and AUD listings. The display price stays lowestPurchasableVariant(product), which keeps
+ * the winning variant's own price_minor and currency.
+ */
+export function lowestPurchasableNprEquivalent(product: AvailabilityProduct): number | null {
+  const lowest = lowestPurchasableVariant(product);
+  return lowest ? priceMinorInNprEquivalent(lowest.price_minor, lowest.currency) : null;
 }

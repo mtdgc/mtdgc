@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { archiveVariant, saveVariant } from "@/lib/admin.functions";
 import { adminSafeErrorMessage } from "@/lib/admin-safe-errors";
-import { MAIN_STATUSES, OTHER_STATUSES, isProductStatus, parseVariantDraft, statusLabel, suggestSku, type ProductStatus } from "@/lib/product-admin-form";
+import { MAIN_STATUSES, OTHER_STATUSES, isProductStatus, listingCurrencySymbol, parseVariantDraft, statusLabel, suggestSku, type ListingCurrency, type ProductStatus } from "@/lib/product-admin-form";
 
 type Row = {
   key: string; id?: string; sku: string; name: string; price: string; stock: string;
@@ -20,8 +20,8 @@ const blank = (sortOrder: number): Row => ({
 const cell = "min-h-11 w-full rounded-md border border-input bg-card px-2 text-sm";
 const mobileLabel = "font-display text-xs text-muted-foreground md:sr-only";
 
-export function VariantsEditor({ productId, productSlug = "", isGiftCard = false, onVariantsChange }: {
-  productId: string; productSlug?: string; isGiftCard?: boolean;
+export function VariantsEditor({ productId, productSlug = "", isGiftCard = false, currency = "NPR", onVariantsChange }: {
+  productId: string; productSlug?: string; isGiftCard?: boolean; currency?: ListingCurrency;
   onVariantsChange?: (variants: { status: string; price_minor: number }[]) => void;
 }) {
   const [rows, setRows] = useState<Row[]>([]);
@@ -64,11 +64,11 @@ export function VariantsEditor({ productId, productSlug = "", isGiftCard = false
   const removeUnsaved = (key: string) => setRows((r) => r.filter((row) => row.key !== key));
 
   const persist = async (row: Row): Promise<boolean> => {
-    const parsed = parseVariantDraft(row, productSlug);
+    const parsed = parseVariantDraft(row, productSlug, currency);
     if (!parsed.ok) { setMessage(parsed.error); return false; }
     await save({
       data: {
-        ...(row.id ? { id: row.id } : {}), product_id: productId, ...parsed.value, status: row.status, is_default: row.is_default,
+        ...(row.id ? { id: row.id } : {}), product_id: productId, ...parsed.value, status: row.status, is_default: row.is_default, currency,
       },
     });
     // Drop the local unsaved copy; the reload brings back the saved one.
@@ -116,10 +116,10 @@ export function VariantsEditor({ productId, productSlug = "", isGiftCard = false
 
   return (
     <div className="min-w-0 md:col-span-2">
-      {isGiftCard && <p className="mb-2 max-w-3xl text-xs text-muted-foreground">Enter the issuer denomination and currency in Name (for example, USD 10 Card). Price (NPR) is MTDGC’s selling price, not the card’s face value. Checkout adds no separate MTDGC fee; bank or payment-provider charges may still apply.</p>}
+      {isGiftCard && <p className="mb-2 max-w-3xl text-xs text-muted-foreground">Enter the issuer denomination and currency in Name (for example, USD 10 Card). Price ({currency}) is MTDGC’s selling price, not the card’s face value. Checkout adds no separate MTDGC fee; bank or payment-provider charges may still apply.</p>}
 
       <div className={`hidden px-1 pb-1 text-xs text-muted-foreground ${grid}`} aria-hidden="true">
-        <span>{isGiftCard ? "Face value / denomination" : "Option name"}</span><span>{isGiftCard ? "MTDGC price (NPR)" : "Price (NPR)"}</span><span>Stock</span><span>Status</span><span>Default</span><span className="text-right">Actions</span>
+        <span>{isGiftCard ? "Face value / denomination" : "Option name"}</span><span>{isGiftCard ? "MTDGC price" : "Price"} ({currency})</span><span>Stock</span><span>Status</span><span>Default</span><span className="text-right">Actions</span>
       </div>
 
       <ul className="grid gap-3 md:gap-1">
@@ -131,10 +131,10 @@ export function VariantsEditor({ productId, productSlug = "", isGiftCard = false
                 <input aria-label={isGiftCard ? "Face value / denomination" : "Option name"} placeholder={isGiftCard ? "USD 10 Card" : "60 UC"} className={cell} value={row.name} onKeyDown={onEnter(row)} onChange={(e) => update(row.key, { name: e.target.value })} />
               </label>
               <label className="block">
-                <span className={mobileLabel}>{isGiftCard ? "MTDGC price (NPR)" : "Price (NPR)"}</span>
+                <span className={mobileLabel}>{isGiftCard ? "MTDGC price" : "Price"} ({currency})</span>
                 <span className="relative block">
-                  <span className="pointer-events-none absolute left-2 top-1/2 z-10 -translate-y-1/2 text-xs text-muted-foreground">Rs</span>
-                  <input aria-label={isGiftCard ? "MTDGC selling price in NPR" : "Price in NPR"} inputMode="decimal" placeholder="0" className={`${cell} pl-7`} value={row.price} onKeyDown={onEnter(row)} onChange={(e) => update(row.key, { price: e.target.value })} />
+                  <span className="pointer-events-none absolute left-2 top-1/2 z-10 -translate-y-1/2 text-xs text-muted-foreground">{listingCurrencySymbol(currency)}</span>
+                  <input aria-label={isGiftCard ? "MTDGC selling price in " + currency : "Price in " + currency} inputMode="decimal" placeholder="0" className={`${cell} pl-7`} value={row.price} onKeyDown={onEnter(row)} onChange={(e) => update(row.key, { price: e.target.value })} />
                 </span>
               </label>
               <label className="block">

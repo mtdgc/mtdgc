@@ -6,18 +6,18 @@ import { supabase } from "@/integrations/supabase/client";
 import { saveProduct } from "@/lib/admin.functions";
 import { adminSafeErrorMessage } from "@/lib/admin-safe-errors";
 import { publicDeliveryMethod, publicDeliveryTime } from "@/lib/format";
-import { MAIN_STATUSES, OTHER_STATUSES, STATUS_HELP, isProductStatus, slugify, splitList, statusLabel, validateProductFields as validate, withProductDefaults as withDefaults, productPayload, type ProductFields } from "@/lib/product-admin-form";
+import { LISTING_CURRENCIES, LISTING_CURRENCY_LABEL, MAIN_STATUSES, OTHER_STATUSES, STATUS_HELP, isListingCurrency, isProductStatus, slugify, splitList, statusLabel, validateProductFields as validate, withProductDefaults as withDefaults, productPayload, type ListingCurrency, type ProductFields } from "@/lib/product-admin-form";
 import { publicationBlockReason } from "@/lib/publication-check";
 import { UNSAFE_CUSTOMER_REQUIREMENT_MESSAGE } from "@/lib/supplier-safety";
 import { VariantsEditor } from "./variants-editor";
 
-type Form = ProductFields;
+type Form = ProductFields & { currency: ListingCurrency };
 
 const EMPTY: Form = {
   name: "", slug: "", brand: "", summary: "", description: "", category_id: "", region: "Global", platform: "",
   delivery_method: "Manual digital fulfilment", delivery_time: "Confirmed after order review", requirements: "",
   redemption_instructions: "", refund_eligibility: "Reviewed before fulfilment", tags: "",
-  image_url: "", seo_title: "", seo_description: "", status: "coming_soon", is_published: false,
+  image_url: "", seo_title: "", seo_description: "", status: "coming_soon", is_published: false, currency: "NPR",
 };
 
 const SECTIONS = [
@@ -50,6 +50,8 @@ export function ProductForm({ productId, onSaved, onCancel }: { productId?: stri
   const [errors, setErrors] = useState<Partial<Record<keyof Form, string>>>({});
   const [message, setMessage] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  // Currency saved on the server; options are priced in this until the product is saved again.
+  const [savedCurrency, setSavedCurrency] = useState<ListingCurrency>("NPR");
   const [variants, setVariants] = useState<{ status: string; price_minor: number }[] | null>(productId ? null : []);
   const publicationReason = variants === null ? "Checking option prices before publishing." : publicationBlockReason(form, variants);
   const save = useServerFn(saveProduct);
@@ -69,7 +71,9 @@ export function ProductForm({ productId, onSaved, onCancel }: { productId?: stri
         tags: (data.tags ?? []).join(", "),
         image_url: data.image_url ?? "", seo_title: data.seo_title, seo_description: data.seo_description,
         status: isProductStatus(data.status) ? data.status : "coming_soon", is_published: data.is_published,
+        currency: isListingCurrency(data.currency) ? data.currency : "NPR",
       });
+      setSavedCurrency(isListingCurrency(data.currency) ? data.currency : "NPR");
     });
   }, [productId]);
 
@@ -98,9 +102,10 @@ export function ProductForm({ productId, onSaved, onCancel }: { productId?: stri
       const result = await save({
         data: {
           ...(productId ? { id: productId } : {}),
-          ...productPayload(filled), is_published: filled.is_published && !publicationReason,
+          ...productPayload(filled), currency: filled.currency, is_published: filled.is_published && !publicationReason,
         },
       });
+      setSavedCurrency(filled.currency);
       setMessage(productId ? "Product saved." : "Product created. You can now add its options and prices.");
       onSaved(result?.id);
     } catch (err) {
@@ -170,6 +175,17 @@ export function ProductForm({ productId, onSaved, onCancel }: { productId?: stri
               {errors.slug ?? `mtdgc.com/products/${form.slug || slugify(form.name) || "…"}${productId ? " · changing this changes the product link" : ""}`}
             </span>
           </label>
+          <label className="block">
+            <span className="font-display text-xs text-muted-foreground">Listing currency</span>
+            <select aria-label="Listing currency" value={form.currency} onChange={(e) => set("currency", e.target.value)} className={inputClass}>
+              {LISTING_CURRENCIES.map((c) => <option key={c} value={c}>{LISTING_CURRENCY_LABEL[c]}</option>)}
+            </select>
+            <span className="mt-1 block text-xs text-muted-foreground">
+              {form.currency !== savedCurrency
+                ? "Save the product to switch it. Its options move to the new currency and keep their typed amounts, so check each option price afterwards."
+                : "Every option of this product is priced in this currency. Customers pay in the same currency at checkout."}
+            </span>
+          </label>
           {field("region", "Region", { placeholder: "Global, Nepal, India…" })}
           {field("platform", "Platform (optional)", { placeholder: "Android, iOS, PC…" })}
           {field("image_url", "Image link (optional)", { placeholder: "https://…", wide: true })}
@@ -177,7 +193,7 @@ export function ProductForm({ productId, onSaved, onCancel }: { productId?: stri
 
         <Section id="options" step={2} title="Options & prices" hint="Each option is one thing a customer can pick, for example 60 UC or 1 month, with its own price.">
           {productId ? (
-            <VariantsEditor productId={productId} productSlug={form.slug} isGiftCard={isGiftCard} onVariantsChange={onVariantsChange} />
+            <VariantsEditor productId={productId} productSlug={form.slug} isGiftCard={isGiftCard} currency={savedCurrency} onVariantsChange={onVariantsChange} />
           ) : (
             <p className="text-sm text-muted-foreground md:col-span-2">Save the product first (button at the bottom). The options table appears here straight after.</p>
           )}

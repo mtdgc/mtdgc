@@ -141,3 +141,16 @@ export function compareCatalogProducts<T extends SearchProduct>(a: T, b: T, sort
   if (sort === "popular") return tier || rank;
   return tier || searchScore(b, query) - searchScore(a, query) || rank;
 }
+/**
+ * NPR price bands on /catalog ("Under Rs 1,000", "Rs 1,000 to 3,000", "Over Rs 3,000"). Pass the
+ * lowest purchasable price in NPR-equivalent paisa (lowestPurchasableNprEquivalent) so AUD listings
+ * land in the band matching their NPR value, for example A$20.00 (about Rs 1,800) in Rs 1,000 to 3,000.
+ */
+export function matchesCatalogPriceBand(lowestNprEquivalent: number | null, price: string): boolean {
+  if (price === "all") return true;
+  if (lowestNprEquivalent === null) return false;
+  if (price === "under-1000") return lowestNprEquivalent < 100000;
+  if (price === "1000-3000") return lowestNprEquivalent >= 100000 && lowestNprEquivalent <= 300000;
+  if (price === "over-3000") return lowestNprEquivalent > 300000;
+  return true;
+}
