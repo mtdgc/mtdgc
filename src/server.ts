@@ -2,6 +2,7 @@ import "./lib/error-capture";
 
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
+import { isH3SwallowedErrorBody } from "./lib/h3-error-body";
 import { applyHtmlCache } from "./lib/html-cache";
 import { applyOutageStatus } from "./lib/outage-seo";
 import { pathRedirect } from "./lib/path-redirects";
@@ -54,14 +55,6 @@ async function normalizeCatastrophicSsrResponse(response: Response): Promise<Res
   });
 }
 
-function isH3SwallowedErrorBody(body: string): boolean {
-  try {
-    const payload = JSON.parse(body) as { unhandled?: unknown; message?: unknown };
-    return payload.unhandled === true && payload.message === "HTTPError";
-  } catch {
-    return false;
-  }
-}
 
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {

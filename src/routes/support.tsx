@@ -16,7 +16,7 @@ import { isPayIdEnabled } from "@/lib/payments";
 import { CUSTOMER_CREDENTIAL_WARNING } from "@/lib/supplier-safety";
 import { MAX_SUPPORT_DESCRIPTION_LENGTH, MAX_SUPPORT_ORDER_NUMBER_LENGTH } from "@/lib/server-input-validation";
 import { clearSupportFieldError, firstInvalidSupportField, validateSupportForm, buildSupportTicketData, type SupportField, type SupportFieldErrors } from "@/lib/support-form";
-import { restoreSupportIssueType, SUPPORT_ISSUE_TYPES, type SupportIssueType } from "@/lib/support-issues";
+import { restoreSupportDraft, restoreSupportIssueType, SUPPORT_ISSUE_TYPES, type SupportIssueType } from "@/lib/support-issues";
 import { safeStorageGet, safeStorageRemove, safeStorageSet } from "@/lib/safe-storage";
 import { createSubmissionGuard } from "@/lib/submission-guard";
 import { customerFailureMessage } from "@/lib/offline-errors";
@@ -92,10 +92,14 @@ function SupportPage() {
     try {
       const raw = safeStorageGet("session", DRAFT_KEY);
       if (!raw) return;
-      const d = JSON.parse(raw) as { issueType?: string; orderNumber?: string; description?: string };
-      if (d.issueType) setIssueType(restoreSupportIssueType(d.issueType));
-      setOrderNumber(d.orderNumber ?? "");
-      setDescription(d.description ?? "");
+      const d = restoreSupportDraft(raw);
+      if (!d) {
+        safeStorageRemove("session", DRAFT_KEY);
+        return;
+      }
+      if (d.issueType) setIssueType(d.issueType);
+      setOrderNumber(d.orderNumber);
+      setDescription(d.description);
       safeStorageRemove("session", DRAFT_KEY);
     } catch { /* ignore */ }
   }, []);

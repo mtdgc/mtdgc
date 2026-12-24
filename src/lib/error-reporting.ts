@@ -57,14 +57,33 @@ export function initErrorReporting(): void {
  * to Sentry explicitly. This is a no-op when Sentry is not configured (no VITE_SENTRY_DSN).
  */
 export function reportAppError(error: unknown, context: Record<string, unknown> = {}) {
-  if (typeof window === "undefined") return;
-  const route = window.location.pathname;
-  void loadSentry().then((Sentry) => {
-    Sentry?.captureException(error, {
-      tags: { source: "react_error_boundary" },
-      extra: { route, ...context },
-    });
-  });
+  // Reporting must never break the recovery UI: every failure here (missing window APIs, a blocked or
+  // failing Sentry chunk, a throwing captureException) is swallowed.
+  try {
+    if (typeof window === "undefined") return;
+    let route: string | undefined;
+    try {
+      route = window.location.pathname;
+    } catch {
+      route = undefined;
+    }
+    void loadSentry()
+      .then((Sentry) => {
+        try {
+          Sentry?.captureException(error, {
+            tags: { source: "react_error_boundary" },
+            extra: { route, ...context },
+          });
+        } catch {
+          /* reporting unavailable */
+        }
+      })
+      .catch(() => {
+        /* reporting unavailable */
+      });
+  } catch {
+    /* reporting unavailable */
+  }
 }
 
 /**

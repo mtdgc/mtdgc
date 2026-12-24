@@ -1,4 +1,5 @@
 import { Link, useRouter } from "@tanstack/react-router";
+import { useEffect } from "react";
 import { AlertCircle } from "lucide-react";
 
 import { EmptyState } from "@/components/empty-state";
@@ -6,6 +7,7 @@ import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { reportAppError } from "@/lib/error-reporting";
 import { isChunkLoadError, STALE_DEPLOY_MESSAGE, STALE_DEPLOY_TITLE } from "@/lib/route-error";
 
 export function StorefrontLoading() {
@@ -36,6 +38,11 @@ export function StorefrontLoading() {
 export function StorefrontError({ error, reset }: { error?: unknown; reset: () => void }) {
   const router = useRouter();
   const staleDeploy = isChunkLoadError(error);
+  // Route-level boundaries catch the error before the root boundary, so report it here as well.
+  useEffect(() => {
+    if (error === undefined) return;
+    reportAppError(error instanceof Error ? error : new Error(String(error)), { boundary: "tanstack_storefront_error_component" });
+  }, [error]);
   return (
     <div className="min-h-dvh bg-background font-body text-foreground">
       <SiteHeader />
