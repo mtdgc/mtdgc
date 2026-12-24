@@ -1,5 +1,7 @@
 import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
 
+import { safeInternalRedirectParam } from "@/lib/internal-redirect";
+
 import { LoaderCircle } from "lucide-react";
 import { Wordmark } from "@/components/brand/wordmark";
 
@@ -11,7 +13,11 @@ export const Route = createFileRoute("/_authenticated")({
   beforeLoad: async ({ location }) => {
     const { supabase } = await import("@/integrations/supabase/client");
     const { data, error } = await supabase.auth.getUser();
-    if (error || !data.user) throw redirect({ to: "/auth", search: { redirect: location.href } });
+    if (error || !data.user) {
+      // Keep where the visitor was headed, but only as a plain same-origin path.
+      const back = safeInternalRedirectParam(location.href);
+      throw redirect({ to: "/auth", search: back ? { redirect: back } : {} });
+    }
     return { user: data.user };
   },
   component: () => <Outlet />,

@@ -99,7 +99,9 @@ describe("/account accessibility markup", () => {
   });
 
   test("signed-out visitors are redirected to sign in with a way back", () => {
-    assert.match(layout, /if \(error \|\| !data\.user\) throw redirect\(\{ to: "\/auth", search: \{ redirect: location\.href \} \}\);/);
+    assert.match(layout, /if \(error \|\| !data\.user\) \{/);
+    assert.match(layout, /const back = safeInternalRedirectParam\(location\.href\);/);
+    assert.match(layout, /throw redirect\(\{ to: "\/auth", search: back \? \{ redirect: back \} : \{\} \}\);/);
     assert.match(layout, /<div role="status" className="flex items-center gap-3 text-muted-foreground">/);
   });
 });

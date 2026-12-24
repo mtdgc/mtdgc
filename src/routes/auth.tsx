@@ -18,6 +18,7 @@ import { SiteHeader } from "@/components/site-header";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { SITE_URL } from "@/lib/format";
+import { safeInternalRedirectParam, sanitizeInternalRedirect } from "@/lib/internal-redirect";
 import { safeStorageGet, safeStorageRemove, safeStorageSet } from "@/lib/safe-storage";
 import {
   authCallbackErrorMessage,
@@ -32,13 +33,10 @@ import {
 // Google sign-in stays hidden until the provider is configured in Supabase Auth.
 const GOOGLE_AUTH_ENABLED = import.meta.env["VITE_ENABLE_GOOGLE_AUTH"] === "true";
 
-function safePath(value: unknown): string | undefined {
-  return typeof value === "string" && value.startsWith("/") && !value.startsWith("//") ? value : undefined;
-}
-
 export const Route = createFileRoute("/auth")({
   validateSearch: (search: Record<string, unknown>): { redirect?: string } => {
-    const redirect = safePath(search["redirect"]);
+    // Strict shared sanitizer: only plain same-origin paths survive, and never back to /auth.
+    const redirect = safeInternalRedirectParam(search["redirect"]);
     return redirect ? { redirect } : {};
   },
   head: () => ({
@@ -116,7 +114,8 @@ function AuthPage() {
   captureCallback();
   const navigate = useNavigate();
   const { redirect } = Route.useSearch();
-  const target = redirect ?? "/account";
+  // Sanitized again at the point of use, so every post-sign-in navigation stays same-origin.
+  const target = sanitizeInternalRedirect(redirect, "/account");
   const [mode, setMode] = useState<Mode>("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -263,7 +262,7 @@ function AuthPage() {
     writeRecoveryFlag(false);
     const { error: oauthError } = await supabase.auth.signInWithOAuth({
       provider: "google",
-      options: { redirectTo: `${window.location.origin}/auth${redirect ? `?redirect=${encodeURIComponent(redirect)}` : ""}` },
+      options: { redirectTo: `${window.location.origin}/auth${redirect ? `?redirect=${encodeURIComponent(target)}` : ""}` },
     });
     // On success the browser leaves for Google, so the button stays disabled until then.
     if (oauthError) {

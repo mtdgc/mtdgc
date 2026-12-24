@@ -17,6 +17,30 @@ export type ProductSeoProduct = AvailabilityProduct & {
 export type ProductMetaTag = { property: string; content: string } | { name: string; content: string };
 
 /**
+ * Absolute https URL for the Product image, or undefined when there is no usable image.
+ * Site paths become https://mtdgc.com/..., protocol-relative URLs get https:, plain http:// is
+ * upgraded to https://, and www.mtdgc.com is normalized to mtdgc.com. Anything else is dropped
+ * so structured data never carries a relative, insecure or non-web URL.
+ */
+export function productJsonLdImage(imageUrl: string | null | undefined): string | undefined {
+  const raw = imageUrl?.trim();
+  if (!raw) return undefined;
+  let absolute: string;
+  if (raw.startsWith("//")) absolute = `https:${raw}`;
+  else if (/^https?:\/\//i.test(raw)) absolute = raw.replace(/^http:\/\//i, "https://");
+  else if (/^[a-z][a-z0-9+.-]*:/i.test(raw)) return undefined;
+  else absolute = `${SITE_URL}${raw.startsWith("/") ? "" : "/"}${raw}`;
+  try {
+    const url = new URL(absolute);
+    if (url.protocol !== "https:") return undefined;
+    if (url.hostname.toLowerCase() === "www.mtdgc.com") url.hostname = "mtdgc.com";
+    return url.href;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * Product structured data. Offers are emitted only for variants the storefront can actually sell
  * (see purchasableVariants: not coming soon, not a sample, product and variant open, NPR price above zero).
  * A listing that cannot be ordered gets a plain Product with no offers, so it never reads as buyable.
@@ -26,7 +50,7 @@ export function productJsonLd(
   url: string,
   reviews?: PublicReview[] | null,
 ): Record<string, unknown> {
-  const image = product.image_url ? (product.image_url.startsWith("http") ? product.image_url : `${SITE_URL}${product.image_url}`) : undefined;
+  const image = productJsonLdImage(product.image_url);
   const orderableVariants = purchasableVariants(product);
   const reviewsLd = reviewStructuredData(reviews);
   return {
