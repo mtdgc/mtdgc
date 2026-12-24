@@ -334,7 +334,11 @@ function AdminPage() {
                 </Button>
               ))}
             </div>
-            <Suspense fallback={<AdminPanelFallback />}>
+            {/* Inactive tabs keep a hidden, empty tabpanel so every tab's aria-controls resolves to a rendered element. Their lazy panels stay unmounted. */}
+            {ADMIN_TABS.filter((t) => t !== tab).map((t) => (
+              <div key={t} role="tabpanel" id={adminTabPanelId(t)} aria-labelledby={adminTabId(t)} hidden />
+            ))}
+            <Suspense fallback={<div role="tabpanel" id={adminTabPanelId(tab)} aria-labelledby={adminTabId(tab)} tabIndex={0}><AdminPanelFallback /></div>}>
             {tab === "verify" && <div role="tabpanel" id="admin-verify" aria-labelledby="admin-tab-verify" tabIndex={0} className="mt-6"><VerifyPanel /></div>}
             {tab === "payments" && <div role="tabpanel" id="admin-payments" aria-labelledby="admin-tab-payments" tabIndex={0} className="mt-6"><PaymentsPanel /></div>}
             {tab === "disputes" && <div role="tabpanel" id="admin-disputes" aria-labelledby="admin-tab-disputes" tabIndex={0} className="mt-6"><DisputesPanel /></div>}

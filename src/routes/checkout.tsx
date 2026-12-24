@@ -103,7 +103,7 @@ function Done({ n, title, onEdit, children }: { n: number; title: string; onEdit
         <p className="font-mono text-xs uppercase tracking-[0.08em] text-muted-foreground">Step {n} · {title}</p>
         <div className="mt-1 text-sm text-foreground/85">{children}</div>
       </div>
-      <button type="button" onClick={onEdit} className="shrink-0 text-xs text-primary underline-offset-2 hover:underline">Edit</button>
+      <button type="button" onClick={onEdit} className="-my-2 inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center px-2 text-xs text-primary underline-offset-2 hover:underline">Edit</button>
     </div>
   );
 }

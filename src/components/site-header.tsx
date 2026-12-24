@@ -49,7 +49,7 @@ function Notices() {
       onFocus={() => setHeld(true)}
       onBlur={() => setHeld(false)}
     >
-      <div className="mx-auto flex h-7 max-w-6xl items-center gap-2 px-4">
+      <div className="mx-auto flex min-h-11 max-w-6xl items-center gap-2 px-4">
         <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-primary" />
         <p key={index} className="notice-fade min-w-0 flex-1 truncate font-mono text-[10px] uppercase tracking-[0.08em]">{NOTICES[index]}</p>
         {!reduced && (
@@ -58,7 +58,7 @@ function Notices() {
             aria-pressed={paused}
             aria-label={paused ? "Play notices" : "Pause notices"}
             onClick={() => setPaused((value) => !value)}
-            className="grid size-6 shrink-0 place-items-center rounded text-foreground/80 hover:text-foreground"
+            className="grid size-11 shrink-0 place-items-center rounded text-foreground/80 hover:text-foreground"
           >
             {paused ? <Play className="size-3" aria-hidden="true" /> : <Pause className="size-3" aria-hidden="true" />}
           </button>
@@ -188,7 +188,7 @@ export function SiteHeader() {
       </header>
 
       <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
-        <SheetContent side="left" className="w-[86%] max-w-sm overflow-y-auto border-border bg-background p-0">
+        <SheetContent side="left" className="w-[86%] max-w-sm overflow-y-auto border-border bg-background p-0 [&>button]:hidden">
           <div className="flex h-14 items-center justify-between border-b border-border px-4">
             <SheetTitle asChild><span><Wordmark /></span></SheetTitle>
             <Button variant="ghost" size="icon" aria-label="Close menu" onClick={() => setMenuOpen(false)}><X className="size-5" /></Button>

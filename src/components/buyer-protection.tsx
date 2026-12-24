@@ -22,14 +22,14 @@ export function BuyerProtection() {
       <ul className="mt-4 grid gap-3 sm:grid-cols-2">
         {LINKS.map((item) => (
           <li key={item.to} className="rounded-2xl border border-border bg-card p-4">
-            <Link to={item.to} className="font-display text-sm font-medium text-primary">{item.title}</Link>
+            <Link to={item.to} className="inline-flex min-h-11 items-center font-display text-sm font-medium text-primary">{item.title}</Link>
             <p className="mt-1 text-sm text-muted-foreground">{item.body}</p>
           </li>
         ))}
       </ul>
       {wa && (
         <p className="mt-3 text-sm">
-          <a href={wa} className="text-primary underline underline-offset-4" target="_blank" rel="noopener noreferrer">Message support on WhatsApp</a>
+          <a href={wa} className="inline-flex min-h-11 items-center text-primary underline underline-offset-4" target="_blank" rel="noopener noreferrer">Message support on WhatsApp</a>
         </p>
       )}
     </section>

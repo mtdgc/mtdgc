@@ -140,7 +140,8 @@ describe("admin tablist keyboard navigation", () => {
     assert.match(route, /role="tab" aria-selected=\{tab === t\} tabIndex=\{tab === t \? 0 : -1\}/);
     assert.match(route, /onKeyDown=\{\(event\) => onTabKeyDown\(event, index\)\}/);
     assert.match(route, /nextAdminTabIndex\(index, event\.key, ADMIN_TABS\.length\)/);
-    assert.equal((route.match(/role="tabpanel"/g) ?? []).length, ADMIN_TABS.length);
+    // Ten active panels, one hidden placeholder template for inactive tabs, and the loading fallback panel.
+    assert.equal((route.match(/role="tabpanel"/g) ?? []).length, ADMIN_TABS.length + 2);
     assert.equal(ADMIN_TABS.length, 10);
     for (const tab of ADMIN_TABS) {
       assert.equal(adminTabId(tab), "admin-tab-" + tab);
