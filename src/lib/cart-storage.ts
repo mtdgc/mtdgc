@@ -1,3 +1,4 @@
+import { MAX_ORDER_LINE_FIELDS } from "./order-input-validation";
 import { getBrowserStorage } from "./safe-storage";
 
 export type CartLine = {
@@ -16,8 +17,22 @@ export type CartLine = {
 };
 
 export const MAX_QTY = 10;
-/** Upper bound on distinct cart lines restored from browser storage. */
-export const MAX_CART_LINES = 50;
+/**
+ * Most distinct items one order can contain. Mirrors the server checkout limit (orders.functions.ts
+ * accepts 1 to 20 lines), so a cart restored from storage can never hold more lines than checkout accepts.
+ */
+export const MAX_ORDER_LINES = 20;
+/** Upper bound on distinct cart lines restored from browser storage, matching the checkout line limit. */
+export const MAX_CART_LINES = MAX_ORDER_LINES;
+/** Longest SKU the server checkout accepts. */
+export const MAX_CART_SKU_LENGTH = 80;
+/** Longest product or option name the server checkout accepts in its price snapshot. */
+export const MAX_CART_NAME_LENGTH = 120;
+/** Highest unit price in minor units the catalogue and checkout accept. */
+export const MAX_CART_PRICE_MINOR = 100000000;
+/** Longest customer detail label and value the server checkout accepts. */
+export const MAX_CART_FIELD_KEY_LENGTH = 80;
+export const MAX_CART_FIELD_VALUE_LENGTH = 200;
 /** Browser storage key for the cart. */
 export const CART_STORAGE_KEY = "mtdgc.cart.v1";
 
@@ -61,6 +76,15 @@ export function parseStoredCart(raw: string | null): CartLine[] {
       return [];
     }
 
+    // Checkout trims the SKU before looking it up, and rejects SKUs over 80 characters, so restore the
+    // trimmed SKU and drop entries whose SKU could never be ordered.
+    const trimmedSku = sku.trim();
+    if (!trimmedSku || trimmedSku.length > MAX_CART_SKU_LENGTH) return [];
+    // Names longer than the checkout snapshot limit would make every order attempt fail validation.
+    if (productName.trim().length > MAX_CART_NAME_LENGTH || variantName.trim().length > MAX_CART_NAME_LENGTH) return [];
+    // Prices above the catalogue cap can never match a real option.
+    if ((priceMinor as number) > MAX_CART_PRICE_MINOR) return [];
+
     const rawQuantity = value["quantity"];
     const quantity = rawQuantity === undefined
       ? 1
@@ -83,12 +107,20 @@ export function parseStoredCart(raw: string | null): CartLine[] {
     const region = typeof value["region"] === "string" ? value["region"] : undefined;
     const categorySlug = typeof value["categorySlug"] === "string" ? value["categorySlug"] : undefined;
     const currency = value["currency"] === "AUD" ? "AUD" as const : undefined;
+    // Keep only details checkout can submit: string values, labels up to 80 characters, values up to 200
+    // characters and at most 20 details. "__proto__" is skipped so it can never become a prototype.
     const fields = isRecord(value["fields"])
-      ? Object.fromEntries(Object.entries(value["fields"]).filter((entry): entry is [string, string] => typeof entry[1] === "string"))
+      ? Object.fromEntries(Object.entries(value["fields"])
+          .filter((entry): entry is [string, string] =>
+            typeof entry[1] === "string" &&
+            entry[0] !== "__proto__" &&
+            entry[0].length <= MAX_CART_FIELD_KEY_LENGTH &&
+            entry[1].length <= MAX_CART_FIELD_VALUE_LENGTH)
+          .slice(0, MAX_ORDER_LINE_FIELDS))
       : undefined;
 
     return [{
-      sku,
+      sku: trimmedSku,
       productSlug,
       productName,
       variantName,

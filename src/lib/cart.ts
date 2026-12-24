@@ -1,5 +1,5 @@
 import { createContext, useContext } from "react";
-import { MAX_QTY, type CartLine } from "./cart-storage";
+import { MAX_CART_LINES, MAX_QTY, type CartLine } from "./cart-storage";
 import type { PaymentCurrency } from "@/lib/payments";
 
 export { MAX_QTY } from "./cart-storage";
@@ -49,6 +49,8 @@ export function addCartLine(
         : item,
     );
   }
+  // Never grow past the number of distinct items one order (and a restored cart) can hold.
+  if (current.length >= MAX_CART_LINES) return current;
   return [...current, { ...line, quantity: safeQty }];
 }
 

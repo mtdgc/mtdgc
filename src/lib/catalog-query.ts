@@ -58,7 +58,8 @@ function capCharacters(value: string, max: number): string {
 export function catalogQueryParam(value: unknown): string | undefined {
   const raw = scalarText(value);
   if (raw === undefined) return undefined;
-  const cleaned = sanitizeCustomerText(raw.slice(0, RAW_LIMIT));
+  // Collapse repeated inner spaces and tabs like the header search does, so ?q=free+++fire reads "free fire".
+  const cleaned = sanitizeCustomerText(raw.slice(0, RAW_LIMIT)).replace(/\s+/g, " ");
   const capped = capCharacters(cleaned, CATALOG_QUERY_MAX).trim();
   return capped || undefined;
 }
@@ -125,6 +126,17 @@ export function resolveCatalogCategory(category: string | undefined, knownSlugs:
   if (knownSlugs.some((slug) => slug.trim().toLowerCase() === key)) return category;
   if ((CATALOG_NAV_CATEGORY_SLUGS as readonly string[]).includes(key)) return category;
   return "all";
+}
+
+/**
+ * A platform or region from the URL that matches no loaded listing can never list a product, so it is
+ * treated as "all" instead of showing an empty "no products match" page. A known value is returned in the
+ * catalogue's own spelling so the matching filter chip shows as selected.
+ */
+export function resolveCatalogFacet(value: string | undefined, knownValues: readonly string[]): string {
+  if (!value || value.trim().toLowerCase() === "all") return "all";
+  const key = value.trim().toLowerCase();
+  return knownValues.find((known) => known.trim().toLowerCase() === key) ?? "all";
 }
 
 /**

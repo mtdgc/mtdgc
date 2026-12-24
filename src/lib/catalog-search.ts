@@ -102,13 +102,20 @@ const aliases: Record<string, string> = {
 };
 
 function normalize(value: string): string {
-  return value.toLowerCase().replace(/([0-9]),(?=[0-9]{3}\b)/g, "$1").replace(/[^a-z0-9]+/g, " ").trim();
+  // NFKC folds full-width letters and digits (for example Japanese IME input "ＦＲＥＥ") to plain ASCII,
+  // so they match the same listings as "free". Saved listing text is only compared, never rewritten.
+  return value.normalize("NFKC").toLowerCase().replace(/([0-9]),(?=[0-9]{3}\b)/g, "$1").replace(/[^a-z0-9]+/g, " ").trim();
 }
 
 /** Token aliases apply to the query, never to saved listing names or offers. */
 export function searchScore(product: SearchProduct, query: string): number {
   const tokens = normalize(query).split(/\s+/).filter(Boolean).flatMap((token) => (aliases[token] ?? token).split(" "));
-  if (!tokens.length) return 1;
+  if (!tokens.length) {
+    // A blank query matches everything. A non-blank query made only of punctuation or symbols (such as
+    // "[", "(", "*", "+", "?" or a backslash) has no searchable word, so it matches nothing and the
+    // catalog shows its "no products match" recovery instead of silently listing every product.
+    return query.trim() ? 0 : 1;
+  }
   const title = normalize(`${product.name} ${product.brand}`);
   const options = normalize(product.variants.filter((v) => v.status !== "archived").map((v) => `${v.name} ${v.sku}`).join(" "));
   const details = normalize([

@@ -15,7 +15,7 @@ import { listCatalog, type CatalogCategory, type CatalogProduct } from "@/lib/ca
 import { isCatalogUnavailable, loadedCatalogData, loadCatalogListSafely } from "@/lib/catalog-route-resilience";
 import { outageHeaders, outageRobotsMeta } from "@/lib/outage-seo";
 import { catalogFacetOptions, compareCatalogProducts, matchesCatalogFacets, matchesCatalogPriceBand, searchScore } from "@/lib/catalog-search";
-import { CATALOG_QUERY_MAX, resolveCatalogCategory, validateCatalogSearch, type CatalogSearch } from "@/lib/catalog-query";
+import { CATALOG_QUERY_MAX, resolveCatalogCategory, resolveCatalogFacet, validateCatalogSearch, type CatalogSearch } from "@/lib/catalog-query";
 import { SITE_URL } from "@/lib/format";
 import { isPayIdEnabled } from "@/lib/payments";
 import { listPriceMetaClause, listPriceSentence } from "@/lib/trust-copy";
@@ -93,19 +93,18 @@ function CatalogContent({ data }: { data: { products: CatalogProduct[]; categori
   const [availability, setAvailability] = useState(search.availability ?? DEFAULT_AVAILABILITY);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [price, setPrice] = useState(search.price ?? "all");
-  const [platform, setPlatform] = useState(search.platform ?? "all");
-  const [region, setRegion] = useState(search.region ?? "all");
+  const platformOptions = useMemo(() => catalogFacetOptions(products, "platform"), [products]);
+  const regionOptions = useMemo(() => catalogFacetOptions(products, "region"), [products]);
+  const [platform, setPlatform] = useState(() => resolveCatalogFacet(search.platform, platformOptions));
+  const [region, setRegion] = useState(() => resolveCatalogFacet(search.region, regionOptions));
   const [shown, setShown] = useState(PAGE_SIZE);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const filterButtonRef = useRef<HTMLButtonElement>(null);
   useEffect(() => { setQuery(search.q ?? ""); }, [search.q]);
   useEffect(() => { setCategory(resolveCatalogCategory(search.category, categories.map((item) => item.slug))); }, [search.category, categories]);
   useEffect(() => { setAvailability(search.availability ?? DEFAULT_AVAILABILITY); setPrice(search.price ?? "all"); }, [search.availability, search.price]);
-  useEffect(() => { setPlatform(search.platform ?? "all"); setRegion(search.region ?? "all"); }, [search.platform, search.region]);
+  useEffect(() => { setPlatform(resolveCatalogFacet(search.platform, platformOptions)); setRegion(resolveCatalogFacet(search.region, regionOptions)); }, [search.platform, search.region, platformOptions, regionOptions]);
   useEffect(() => { setShown(PAGE_SIZE); }, [query, category, sort, availability, price, platform, region]);
-
-  const platformOptions = useMemo(() => catalogFacetOptions(products, "platform"), [products]);
-  const regionOptions = useMemo(() => catalogFacetOptions(products, "region"), [products]);
 
   // Everything that matches the search and filters except availability.
   const matching = useMemo(() => products.filter((product) => {

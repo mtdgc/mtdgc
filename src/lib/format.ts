@@ -23,7 +23,9 @@ export const NPR_PER_AUD_GUIDE = 90;
  */
 export function roundUpAudHalfDollar(aud: number): number {
   if (!Number.isFinite(aud)) return aud;
-  return Math.ceil(aud * 2 - 1e-9) / 2;
+  const rounded = Math.ceil(aud * 2 - 1e-9) / 2;
+  // Math.ceil returns -0 for zero and tiny positive amounts; keep a plain +0.
+  return rounded === 0 ? 0 : rounded;
 }
 
 /**

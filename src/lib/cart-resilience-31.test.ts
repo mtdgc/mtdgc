@@ -111,7 +111,7 @@ test("MTD-31 cart: an oversized stored cart is limited to a bounded number of li
 });
 
 test("MTD-31 cart: restored lines keep totals finite and quantity updates stay bounded", () => {
-  const restored = parseStoredCart(JSON.stringify([line, { ...line, sku: "B", quantity: 999, priceMinor: 1e12 }]));
+  const restored = parseStoredCart(JSON.stringify([line, { ...line, sku: "B", quantity: 999, priceMinor: 100000000 }]));
   const totals = calculateCartTotals(restored);
   assert.ok(Number.isFinite(totals.count) && Number.isFinite(totals.subtotalMinor));
   for (const q of [NaN, Infinity, -Infinity, 0, -1]) {
