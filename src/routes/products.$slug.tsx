@@ -474,7 +474,7 @@ function ProductPage() {
               <TabsContent value="refund" className="px-1 pt-2">
                 <h2 className="sr-only">Refund eligibility</h2>
                 <p className="text-sm text-foreground/80">{product.refund_eligibility}</p>
-                <Link to="/policies/refunds" className="mt-2 inline-block text-xs text-primary underline underline-offset-2">Read the full refund policy</Link>
+                <Link to="/policies/refunds" className="mt-2 inline-flex min-h-11 items-center text-xs text-primary underline underline-offset-2">Read the full refund policy</Link>
               </TabsContent>
             </Tabs>
 

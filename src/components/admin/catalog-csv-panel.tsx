@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { applyCatalogImport, getCatalogExport, type ImportRowResult } from "@/lib/admin.functions";
 import { adminSafeErrorMessage } from "@/lib/admin-safe-errors";
 import {
-  CLEAR_WORD, MAX_IMPORT_BYTES, batchRowsByProduct, buildImportPlan, catalogToRows, parseCatalogCsv, rowProductKey, rowsToCsv,
+  CLEAR_WORD, CSV_FILE_EMPTY_MESSAGE, CSV_FILE_READ_FAILED_MESSAGE, batchRowsByProduct, csvFileValidationError, buildImportPlan, catalogToRows, parseCatalogCsv, rowProductKey, rowsToCsv,
   type ImportPlan, type ParsedCsv, type ProductPlan,
 } from "@/lib/catalog-csv";
 
@@ -86,17 +86,28 @@ export function CatalogCsvPanel({ onImported }: { onImported: () => void }) {
   const onFile = async (file: File | undefined) => {
     setError(null); setResults(null); setPlan(null); setParsed(null);
     if (!file) return;
-    if (file.size > MAX_IMPORT_BYTES) { setError("That file is larger than 2 MB. Split it into smaller files."); return; }
+    // The panel's own file checks keep their clean messages; only unexpected failures go through the safe mapper.
+    const fileProblem = csvFileValidationError(file);
+    if (fileProblem) { setError(fileProblem); return; }
     setFileName(file.name);
     setBusy("Checking the file…");
+    let text: string;
     try {
-      const p = parseCatalogCsv(await file.text());
+      text = await file.text();
+    } catch {
+      setError(CSV_FILE_READ_FAILED_MESSAGE);
+      setBusy(null);
+      return;
+    }
+    if (!text.trim()) { setError(CSV_FILE_EMPTY_MESSAGE); setBusy(null); return; }
+    try {
+      const p = parseCatalogCsv(text);
       setParsed(p);
       if (p.errors.length && !p.rows.length) return;
       const catalog = await loadCatalog();
       setPlan(buildImportPlan(p, catalog));
     } catch (err) {
-      setError(adminSafeErrorMessage(err, "Could not read that file. Save it as CSV (UTF-8) and try again."));
+      setError(adminSafeErrorMessage(err, CSV_FILE_READ_FAILED_MESSAGE));
     } finally { setBusy(null); }
   };
 

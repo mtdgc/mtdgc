@@ -46,6 +46,34 @@ export const columnLabel = (key: string) => LABELS[key] ?? key;
 export const MAX_IMPORT_ROWS = 2000;
 export const MAX_IMPORT_BYTES = 2_000_000;
 
+export const CSV_FILE_TOO_LARGE_MESSAGE = "That file is larger than 2 MB. Split it into smaller files.";
+export const CSV_FILE_EMPTY_MESSAGE = "That file is empty. Choose a products CSV file that has column names and rows.";
+export const CSV_FILE_UNSUPPORTED_TYPE_MESSAGE = "That file type is not supported. Choose a .csv file, for example one saved from the export above.";
+export const CSV_FILE_READ_FAILED_MESSAGE = "Could not read that file. Save it as CSV (UTF-8) and try again.";
+
+const CSV_FILE_TYPES: ReadonlySet<string> = new Set([
+  "text/csv",
+  "application/csv",
+  "text/comma-separated-values",
+  "application/vnd.ms-excel",
+  "text/plain",
+]);
+
+/**
+ * Client-side check of a file chosen for catalog import, before it is read.
+ * Returns the panel's own clean message when the file is too large, empty, or clearly not a CSV, otherwise null.
+ * Browsers often report an empty or generic type for CSV files, so the extension is checked as well.
+ */
+export function csvFileValidationError(file: { name: string; size: number; type?: string }): string | null {
+  if (file.size > MAX_IMPORT_BYTES) return CSV_FILE_TOO_LARGE_MESSAGE;
+  if (file.size === 0) return CSV_FILE_EMPTY_MESSAGE;
+  const name = file.name.trim().toLowerCase();
+  const type = (file.type ?? "").trim().toLowerCase();
+  if (name.endsWith(".csv")) return null;
+  if (!/\.[a-z0-9]{1,8}$/.test(name) && (type === "" || CSV_FILE_TYPES.has(type))) return null;
+  return CSV_FILE_UNSUPPORTED_TYPE_MESSAGE;
+}
+
 /** CSV column → form field, for product columns that map one to one. */
 const PRODUCT_TEXT_FIELD: Partial<Record<CsvColumn, keyof ProductFields>> = {
   product_name: "name", brand: "brand", summary: "summary", description: "description", region: "region", platform: "platform",

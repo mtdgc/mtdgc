@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { canonicalLinks } from "@/lib/seo";
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 
@@ -11,6 +11,7 @@ import { isMissingJourneyColumnError } from "@/lib/market-journeys";
 import type { ProductRow, OrderRow, TicketRow, ReviewRow } from "@/components/admin/panel-types";
 import { AdminLoadError } from "@/components/admin/admin-load-error";
 import { useAdminRetry, useFocusHeadingAfterRetry } from "@/components/admin/admin-retry";
+import { ADMIN_TABS, ADMIN_TAB_LABELS, adminTabId, adminTabPanelId, nextAdminTabIndex, type AdminTab } from "@/lib/admin-tabs";
 import { ADMIN_DASHBOARD_LOAD_FAILED_MESSAGE, ADMIN_DATA_LOAD_FAILED_MESSAGE, adminSafeErrorMessage } from "@/lib/admin-safe-errors";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
@@ -107,7 +108,19 @@ async function loadSupportIssueTypes(): Promise<{ issue_type: string | null }[]>
 
 function AdminPage() {
   const [allowed, setAllowed] = useState<boolean | null>(null);
-  const [tab, setTab] = useState<"overview" | "catalog" | "orders" | "disputes" | "support" | "reviews" | "verify" | "payments" | "suppliers" | "audit">("overview");
+  const [tab, setTab] = useState<AdminTab>("overview");
+  const tabRefs = useRef<Partial<Record<AdminTab, HTMLButtonElement | null>>>({});
+  // WAI-ARIA tabs with automatic activation: arrow keys, Home and End move focus and select the tab.
+  const onTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
+    const next = nextAdminTabIndex(index, event.key, ADMIN_TABS.length);
+    if (next === null) return;
+    event.preventDefault();
+    const nextTab = ADMIN_TABS[next]!;
+    setTab(nextTab);
+    const element = tabRefs.current[nextTab];
+    element?.focus();
+    element?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  };
   const [products, setProducts] = useState<ProductRow[]>([]);
   const [draftsOnly, setDraftsOnly] = useState(false);
   const [orderCount, setOrderCount] = useState(0);
@@ -315,20 +328,20 @@ function AdminPage() {
         {allowed && (
           <>
             <div role="tablist" aria-label="Admin sections" className="mt-6 flex max-w-full gap-2 overflow-x-auto pb-2">
-              {(["overview", "catalog", "orders", "disputes", "support", "reviews", "verify", "payments", "suppliers", "audit"] as const).map((t) => (
-                <Button key={t} role="tab" aria-selected={tab === t} variant={tab === t ? "primary" : "outline"} size="sm" className="min-h-11 shrink-0" aria-controls={`admin-${t}`} id={`admin-tab-${t}`} onClick={() => setTab(t)}>
-                  {t === "overview" ? "Overview" : t === "verify" ? "Payments to verify" : t === "payments" ? "Payment settings" : t === "catalog" ? "Catalog" : t === "orders" ? "Orders" : t === "disputes" ? "Disputes & refunds" : t === "support" ? "Support" : t === "reviews" ? "Reviews" : t === "suppliers" ? "Suppliers & economics" : "Audit log"}
+              {ADMIN_TABS.map((t, index) => (
+                <Button key={t} ref={(element: HTMLButtonElement | null) => { tabRefs.current[t] = element; }} type="button" role="tab" aria-selected={tab === t} tabIndex={tab === t ? 0 : -1} variant={tab === t ? "primary" : "outline"} size="sm" className="min-h-11 shrink-0" aria-controls={adminTabPanelId(t)} id={adminTabId(t)} onClick={() => setTab(t)} onKeyDown={(event) => onTabKeyDown(event, index)}>
+                  {ADMIN_TAB_LABELS[t]}
                 </Button>
               ))}
             </div>
             <Suspense fallback={<AdminPanelFallback />}>
-            {tab === "verify" && <div role="tabpanel" id="admin-verify" aria-labelledby="admin-tab-verify" className="mt-6"><VerifyPanel /></div>}
-            {tab === "payments" && <div role="tabpanel" id="admin-payments" aria-labelledby="admin-tab-payments" className="mt-6"><PaymentsPanel /></div>}
-            {tab === "disputes" && <div role="tabpanel" id="admin-disputes" aria-labelledby="admin-tab-disputes" className="mt-6"><DisputesPanel /></div>}
-            {tab === "suppliers" && <div role="tabpanel" id="admin-suppliers" aria-labelledby="admin-tab-suppliers" className="mt-6"><SuppliersEconomicsPanel /></div>}
-            {tab === "audit" && <div role="tabpanel" id="admin-audit" aria-labelledby="admin-tab-audit" className="mt-6"><AuditLogPanel /></div>}
+            {tab === "verify" && <div role="tabpanel" id="admin-verify" aria-labelledby="admin-tab-verify" tabIndex={0} className="mt-6"><VerifyPanel /></div>}
+            {tab === "payments" && <div role="tabpanel" id="admin-payments" aria-labelledby="admin-tab-payments" tabIndex={0} className="mt-6"><PaymentsPanel /></div>}
+            {tab === "disputes" && <div role="tabpanel" id="admin-disputes" aria-labelledby="admin-tab-disputes" tabIndex={0} className="mt-6"><DisputesPanel /></div>}
+            {tab === "suppliers" && <div role="tabpanel" id="admin-suppliers" aria-labelledby="admin-tab-suppliers" tabIndex={0} className="mt-6"><SuppliersEconomicsPanel /></div>}
+            {tab === "audit" && <div role="tabpanel" id="admin-audit" aria-labelledby="admin-tab-audit" tabIndex={0} className="mt-6"><AuditLogPanel /></div>}
             {tab === "overview" && (
-            <div role="tabpanel" id="admin-overview" aria-labelledby="admin-tab-overview">
+            <div role="tabpanel" id="admin-overview" aria-labelledby="admin-tab-overview" tabIndex={0}>
             <OrderDashboardPanel orders={dashboardOrders} error={dashboardError} days={dashboardDays} onPeriodChange={setDashboardDays} onSelectOrder={setSelectedOrderId} onRetry={() => void dashboardRetry.run(retryDashboard)} retrying={dashboardRetry.retrying} retryStatus={dashboardRetry.status} retryOutcome={dashboardRetry.outcome} />
             <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-4">
               {[
@@ -413,17 +426,17 @@ function AdminPage() {
             </div>
             )}
             {tab === "catalog" && (
-            <div role="tabpanel" id="admin-catalog" aria-labelledby="admin-tab-catalog">
+            <div role="tabpanel" id="admin-catalog" aria-labelledby="admin-tab-catalog" tabIndex={0}>
               <CatalogPanel products={products} draftsOnly={draftsOnly} setDraftsOnly={setDraftsOnly} editing={editing} setEditing={setEditing} onReload={() => setReloadKey((k) => k + 1)} onArchive={archiveProduct} />
             </div>
             )}
             {tab === "orders" && (
-            <div role="tabpanel" id="admin-orders" aria-labelledby="admin-tab-orders">
+            <div role="tabpanel" id="admin-orders" aria-labelledby="admin-tab-orders" tabIndex={0}>
               <OrdersPanel orders={orders} orderQuery={orderQuery} setOrderQuery={setOrderQuery} onSelectOrder={setSelectedOrderId} onStatusChange={updateOrderStatus} />
             </div>
             )}
-            {tab === "support" && <div role="tabpanel" id="admin-support" aria-labelledby="admin-tab-support"><SupportPanel tickets={tickets} /></div>}
-            {tab === "reviews" && <div role="tabpanel" id="admin-reviews" aria-labelledby="admin-tab-reviews"><ReviewsPanel pendingReviews={pendingReviews} approveReview={approveReview} /></div>}
+            {tab === "support" && <div role="tabpanel" id="admin-support" aria-labelledby="admin-tab-support" tabIndex={0}><SupportPanel tickets={tickets} /></div>}
+            {tab === "reviews" && <div role="tabpanel" id="admin-reviews" aria-labelledby="admin-tab-reviews" tabIndex={0}><ReviewsPanel pendingReviews={pendingReviews} approveReview={approveReview} /></div>}
             </Suspense>
             {loadError && (
               <AdminLoadError message={loadError} retrying={dataRetry.retrying} retryStatus={dataRetry.status} onRetry={retryAdminData} statusId="admin-data-retry-status" className="mt-6" />

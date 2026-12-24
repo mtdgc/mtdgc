@@ -255,7 +255,7 @@ function Index() {
                 <p className="pb-4 pr-6 text-sm text-muted-foreground">{answer}</p>
               </details>
             ))}
-            <Link to="/faq" className="mt-4 inline-block font-display text-xs text-primary hover:underline">
+            <Link to="/faq" className="mt-4 inline-flex min-h-11 items-center font-display text-xs text-primary hover:underline">
               Read the full FAQ
             </Link>
           </div>
