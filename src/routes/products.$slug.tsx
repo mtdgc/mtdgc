@@ -411,7 +411,7 @@ function ProductContent({ data }: { data: { product: CatalogProduct; related: Ca
                       return (
                         <label
                           key={item.sku}
-                          className={`relative flex has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-offset-2 has-[:focus-visible]:ring-offset-background ${itemOrderable ? "cursor-pointer" : "cursor-not-allowed opacity-60"} flex-col gap-1 rounded-xl border p-3 transition-colors ${selected ? "border-primary bg-primary/10" : "border-border bg-secondary/60 hover:border-primary/40"}`}
+                          className={`relative flex has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-offset-2 has-[:focus-visible]:ring-offset-background ${itemOrderable ? "cursor-pointer" : "cursor-not-allowed border-dashed"} flex-col gap-1 rounded-xl border p-3 transition-colors ${selected ? "border-primary bg-primary/10" : "border-border bg-secondary/60 hover:border-primary/40"}`}
                         >
                           <input type="radio" name="variant" value={item.sku} checked={selected} disabled={!itemOrderable} onChange={() => void navigate({ to: "/products/$slug", params: { slug: product.slug }, search: (previous) => ({ ...previous, plan: item.sku }), replace: true })} className="sr-only" />
                           {selected && <Check className="absolute right-2 top-2 size-4 text-primary" aria-hidden="true" />}
