@@ -70,8 +70,36 @@ export function isKnownOrderStatus(status: unknown): status is OrderStatus {
   return typeof status === "string" && (ORDER_STATUSES as readonly string[]).includes(status);
 }
 
+/**
+ * Distinct, human-readable admin label for each of the 13 order statuses. Unlike the customer label,
+ * admin labels keep legacy aliases apart (fulfilled and completed stay visible as their own states).
+ */
+export const ADMIN_ORDER_STATUS_LABELS: Readonly<Record<OrderStatus, string>> = Object.freeze({
+  pending: "Pending",
+  pending_payment: "Pending payment",
+  payment_submitted: "Payment submitted",
+  paid: "Paid",
+  verified: "Verified",
+  processing: "Processing",
+  delivered: "Delivered",
+  fulfilled: "Fulfilled (legacy)",
+  completed: "Completed (legacy)",
+  rejected: "Rejected",
+  failed: "Failed",
+  cancelled: "Cancelled",
+  refunded: "Refunded",
+});
+
+/** Admin-facing label for an order status. Never returns raw snake_case. */
+export function adminOrderStatusLabel(status: unknown): string {
+  if (isKnownOrderStatus(status)) return ADMIN_ORDER_STATUS_LABELS[status];
+  if (typeof status !== "string" || !status.trim()) return "Unknown";
+  const words = status.trim().replaceAll("_", " ").replace(/\s+/g, " ").toLowerCase();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
 function label(status: unknown): string {
-  return typeof status === "string" && status.trim() ? status.replaceAll("_", " ") : "unknown";
+  return adminOrderStatusLabel(status).toLowerCase();
 }
 
 /** True when the request does not change the status. */

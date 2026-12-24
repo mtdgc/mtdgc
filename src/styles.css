@@ -469,3 +469,53 @@ footer li a {
   main section, main li, main pre { break-inside: avoid; }
   .fixed, .sticky { position: static !important; }
 }
+
+/*
+ * Homepage hero carousel and promo tiles on paper. On screen the slide cards have a fixed height and clip
+ * overflow. When printing, the page is narrower than a desktop screen while desktop font sizes still apply,
+ * so the slide title wraps into more lines and the fixed-height card cuts off the eyebrow, part of the
+ * title, the body and the call to action. Print lets each card grow to fit its text, shows the full body,
+ * stacks the slides instead of leaving later ones off to the side, and drops the decorative art and
+ * code rain so nothing covers the text. Screen layout is unchanged because these rules only apply in print.
+ */
+@media print {
+  [data-hero-viewport] {
+    overflow: visible !important;
+  }
+  [data-hero-track] {
+    display: block !important;
+    transform: none !important;
+  }
+  [data-hero-slide] {
+    width: 100% !important;
+  }
+  [data-hero-slide] + [data-hero-slide] {
+    margin-top: 8px !important;
+  }
+  [data-hero-card] {
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    align-items: flex-start !important;
+    padding-top: 14px !important;
+    padding-bottom: 14px !important;
+    break-inside: avoid;
+  }
+  [data-hero-art], [data-hero-decor], [data-promo-tile] > [aria-hidden="true"]:last-child {
+    display: none !important;
+  }
+  [data-hero-body], [data-promo-body] {
+    display: block !important;
+    overflow: visible !important;
+    -webkit-line-clamp: unset !important;
+    line-clamp: unset !important;
+    max-width: none !important;
+  }
+  [data-hero-card] h2 {
+    max-width: none !important;
+  }
+  [data-promo-tile] {
+    overflow: visible !important;
+    break-inside: avoid;
+  }
+}

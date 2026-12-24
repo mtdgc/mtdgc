@@ -6,7 +6,7 @@ import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
-import { formatMoney, SITE_URL } from "@/lib/format";
+import { formatMoney, orderStatusLabel, SITE_URL } from "@/lib/format";
 import {
   ACCOUNT_LOAD_FAILED_MESSAGE,
   PROFILE_FIELD_IDS,
@@ -271,7 +271,7 @@ function AccountPage() {
                   <div>
                     <p className="font-display text-sm font-medium">{order.order_number}</p>
                     <p className="text-xs text-muted-foreground">
-                      {new Date(order.created_at).toLocaleDateString()} · {order.status}
+                      {new Date(order.created_at).toLocaleDateString()} · {orderStatusLabel(order.status)}
                     </p>
                   </div>
                   <span className="font-display text-sm">{formatMoney(order.total_minor, order.currency)}</span>

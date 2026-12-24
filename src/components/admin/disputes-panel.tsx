@@ -15,6 +15,7 @@ import {
 import { filterDisputesByStatus } from "@/lib/admin-list-filters";
 import { adminSafeErrorMessage } from "@/lib/admin-safe-errors";
 import { formatMoney } from "@/lib/format";
+import { adminOrderStatusLabel } from "@/lib/order-transitions";
 import {
   DISPUTE_CURRENCIES,
   DISPUTE_STATUS_LABELS,
@@ -321,7 +322,7 @@ export function DisputesPanel({ initialData }: { initialData?: DisputesPanelInit
               <option value="">Select an order</option>
               {orders.map((order) => (
                 <option key={order.id} value={order.id}>
-                  {order.order_number} ({order.status}, {formatMoney(order.total_minor, order.currency)})
+                  {order.order_number} ({adminOrderStatusLabel(order.status)}, {formatMoney(order.total_minor, order.currency)})
                 </option>
               ))}
             </select>

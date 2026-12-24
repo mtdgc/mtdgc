@@ -102,7 +102,25 @@ const PLAIN_NUMBER = /^[+-]?\d+(?:\.\d+)?$/;
  * the trigger, so they count too. A leading apostrophe keeps the cell as text. Plain numbers in
  * numeric columns are left alone so spreadsheets still read them as numbers.
  */
-const FORMULA_START = /^[\s\uFEFF]*[=+\-@\t\r\uFF1D\uFF0B\uFF0D\uFF20]/;
+const FORMULA_TRIGGER = /^[=+\-@\t\r\uFF1D\uFF0B\uFF0D\uFF20]/;
+/** Leading characters a spreadsheet may ignore before the formula trigger: whitespace, byte-order mark,
+ *  zero-width and bidi marks, and control characters such as NUL. */
+function isSkippableLead(code: number): boolean {
+  return code <= 0x20 || code === 0x7f || code === 0xfeff || (code >= 0x200b && code <= 0x200f) || code === 0x2060 ||
+    code === 0xa0 || code === 0x2028 || code === 0x2029 || code === 0x202f || code === 0x205f || code === 0x3000;
+}
+export function startsWithFormula(value: string): boolean {
+  let i = 0;
+  let sawTabOrReturn = false;
+  while (i < value.length && isSkippableLead(value.charCodeAt(i))) {
+    const code = value.charCodeAt(i);
+    if (code === 0x09 || code === 0x0d) sawTabOrReturn = true;
+    i += 1;
+  }
+  // A leading tab or carriage return is itself a formula trigger for spreadsheet apps.
+  return sawTabOrReturn || FORMULA_TRIGGER.test(value.slice(i));
+}
+const FORMULA_START = { test: startsWithFormula };
 export function protectCell(value: string, column?: CsvColumn): string {
   if (!FORMULA_START.test(value)) return value;
   if (column && NUMERIC_COLUMNS.has(column) && PLAIN_NUMBER.test(value.trim())) return value;

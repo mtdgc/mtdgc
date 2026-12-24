@@ -1,7 +1,7 @@
 import { Badge } from "@/components/ui/badge";
-import { getAllowedNextOrderStatuses, isKnownOrderStatus, isTerminalOrderStatus } from "@/lib/order-transitions";
+import { adminOrderStatusLabel, getAllowedNextOrderStatuses, isKnownOrderStatus, isTerminalOrderStatus } from "@/lib/order-transitions";
 
-const statusText = (status: string) => status.replaceAll("_", " ");
+const statusText = (status: string) => adminOrderStatusLabel(status);
 
 /**
  * Admin order status selector limited to the current status plus the statuses the
@@ -22,7 +22,7 @@ export function OrderStatusSelect({ id, status, disabled, ariaLabel, onChange, c
     const note = isTerminalOrderStatus(status) ? "Final status, no further changes" : isKnownOrderStatus(status) ? "No changes available" : "Unrecognised status, cannot be changed here";
     return (
       <span className="inline-flex min-h-11 max-w-full flex-wrap items-center gap-2">
-        <Badge variant="outline" className="capitalize">{statusText(status)}</Badge>
+        <Badge variant="outline">{statusText(status)}</Badge>
         <span className="text-xs text-muted-foreground">{note}</span>
       </span>
     );

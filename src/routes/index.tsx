@@ -105,12 +105,12 @@ function PromoTile({ title, body, products, category }: { title: string; body: s
     <Link
       to="/catalog"
       search={{ category }}
-      className="group relative flex flex-1 items-center justify-between gap-3 overflow-hidden rounded-2xl border border-border bg-card px-5 py-4 hover:border-primary/50"
+      data-promo-tile="" className="group relative flex flex-1 items-center justify-between gap-3 overflow-hidden rounded-2xl border border-border bg-card px-5 py-4 hover:border-primary/50"
     >
       <div className="matrix-grid absolute inset-0 opacity-50" aria-hidden="true" />
       <div className="relative min-w-0">
         <p className="font-display text-lg font-semibold">{title}</p>
-        <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{body}</p>
+        <p data-promo-body="" className="mt-1 line-clamp-2 text-xs text-muted-foreground">{body}</p>
         <span className="mt-3 inline-block font-mono text-[11px] uppercase tracking-[0.14em] text-primary">Browse</span>
       </div>
       <div aria-hidden="true" className="relative h-[92px] w-[110px] shrink-0">

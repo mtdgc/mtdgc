@@ -58,17 +58,17 @@ export function HeroCarousel({ slides }: { slides: Slide[] }) {
   }, [embla, paused, slides.length]);
 
   return (
-    <section aria-roledescription="carousel" aria-label="Featured" className="relative min-w-0" onPointerEnter={() => setPaused(true)} onPointerLeave={() => setPaused(false)} onFocusCapture={() => setPaused(true)} onBlurCapture={() => setPaused(false)}>
-      <div ref={emblaRef} className="overflow-hidden rounded-2xl border border-border">
-        <div className="flex">
+    <section aria-roledescription="carousel" aria-label="Featured" data-hero-carousel="" className="relative min-w-0" onPointerEnter={() => setPaused(true)} onPointerLeave={() => setPaused(false)} onFocusCapture={() => setPaused(true)} onBlurCapture={() => setPaused(false)}>
+      <div ref={emblaRef} data-hero-viewport="" className="overflow-hidden rounded-2xl border border-border">
+        <div data-hero-track="" className="flex">
           {slides.map((slide, i) => (
-            <div key={slide.id} className="min-w-0 flex-[0_0_100%]" role="group" aria-roledescription="slide" aria-label={`${i + 1} of ${slides.length}`}>
-              <div className={`relative isolate flex h-[184px] items-center gap-3 overflow-hidden bg-gradient-to-br ${slide.tint} to-card px-5 md:h-[300px] md:px-10`}>
+            <div key={slide.id} data-hero-slide="" className="min-w-0 flex-[0_0_100%]" role="group" aria-roledescription="slide" aria-label={`${i + 1} of ${slides.length}`}>
+              <div data-hero-card="" className={`relative isolate flex h-[184px] items-center gap-3 overflow-hidden bg-gradient-to-br ${slide.tint} to-card px-5 md:h-[300px] md:px-10`}>
                 <div className="matrix-grid absolute inset-0 -z-10 opacity-60" />
                 <div className="relative z-10 min-w-0 flex-1">
                   <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-primary md:text-xs">{slide.eyebrow}</p>
                   <h2 className="mt-1.5 max-w-[15ch] font-display text-[20px] font-bold leading-[1.15] md:max-w-[18ch] md:text-[38px]">{slide.title}</h2>
-                  <p className="mt-1.5 line-clamp-2 max-w-[34ch] text-[12px] text-foreground/70 md:mt-3 md:text-base">{slide.body}</p>
+                  <p data-hero-body="" className="mt-1.5 line-clamp-2 max-w-[34ch] text-[12px] text-foreground/70 md:mt-3 md:text-base">{slide.body}</p>
                   <Link
                     {...({ to: slide.to, search: slide.search ?? {}, params: slide.params ?? {} } as unknown as { to: "/" })}
                     tabIndex={i === index ? 0 : -1}
@@ -77,7 +77,7 @@ export function HeroCarousel({ slides }: { slides: Slide[] }) {
                     {slide.cta} <ArrowRight className="size-4" />
                   </Link>
                 </div>
-                <div className="relative z-10 shrink-0 pr-1 md:pr-6">
+                <div data-hero-art="" className="relative z-10 shrink-0 pr-1 md:pr-6">
                   <SlideArt art={slide.art} priority={i === 0} />
                 </div>
               </div>
@@ -85,7 +85,7 @@ export function HeroCarousel({ slides }: { slides: Slide[] }) {
           ))}
         </div>
       </div>
-      <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-[184px] overflow-hidden rounded-2xl mix-blend-screen [mask-image:linear-gradient(to_left,black,transparent_75%)] md:h-[300px]">
+      <div aria-hidden="true" data-hero-decor="" className="pointer-events-none absolute inset-x-0 top-0 h-[184px] overflow-hidden rounded-2xl mix-blend-screen [mask-image:linear-gradient(to_left,black,transparent_75%)] md:h-[300px]">
         <CodeRain opacity={0.22} />
       </div>
       {slides.length > 1 && (
