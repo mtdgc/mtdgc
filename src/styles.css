@@ -356,6 +356,19 @@ footer li a {
   }
 }
 
+/* Keep the footer copyright line and WhatsApp support link clear of the floating support button on every page that shows it. */
+@media (max-width: 767px) {
+  /* Product and checkout pages keep their larger pinned-bar clearance below. */
+  body:has(a[data-whatsapp-fab]):not(:has([data-buy-bar])):not(:has([data-checkout-bar])) footer {
+    padding-bottom: calc(40px + env(safe-area-inset-bottom));
+  }
+}
+@media (min-width: 768px) {
+  body:has(a[data-whatsapp-fab]) footer {
+    padding-bottom: 56px;
+  }
+}
+
 /* Keep the last footer links clear of pinned bars (product buy bar, checkout action bar) and the floating support button. */
 @media (max-width: 767px) {
   body:has([data-buy-bar]) footer {

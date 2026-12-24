@@ -19,6 +19,7 @@ export function WhatsAppFab() {
   const bottom = onProduct ? "bottom-[calc(88px+env(safe-area-inset-bottom))]" : "bottom-[calc(84px+env(safe-area-inset-bottom))]";
   return (
     <a
+      data-whatsapp-fab
       href={href}
       target="_blank"
       rel="noopener noreferrer"

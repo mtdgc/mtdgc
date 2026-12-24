@@ -10,6 +10,7 @@ import { GIFT_CARD_PRICE_DISCLOSURE, isGiftCardCategory } from "@/lib/gift-card-
 import { getGuestAccessToken, loadSupabaseClientIfSession } from "@/integrations/supabase/lazy-client";
 import { getPaymentSettings, placeOrder } from "@/lib/orders.functions";
 import { checkoutErrorMessage } from "@/lib/checkout-error";
+import { clearEditedCheckoutFieldError } from "@/lib/checkout-field-errors";
 import { reportOrderFlowError } from "@/lib/error-reporting";
 import { PaymentProofForm } from "@/components/payment-proof-form";
 import { TopupWarning } from "@/components/topup-warning";
@@ -336,6 +337,10 @@ function CheckoutPage() {
     }
   };
 
+  // Editing a field clears that field's inline error right away; Continue and Submit still validate every field.
+  const clearFieldError = (id: string, contact?: { phone: string; email: string }) =>
+    setErrors((prev) => clearEditedCheckoutFieldError(prev, id, contact));
+
   const err = (id: string) =>
     errors[id] ? <span id={`${id}-error`} className="mt-1 block text-xs text-destructive">{errors[id]}</span> : null;
   const aria = (id: string) => ({
@@ -529,7 +534,7 @@ function CheckoutPage() {
                     <div>
                       <label htmlFor="co-name" className="block">
                         <span className="font-display text-xs text-muted-foreground">Full name</span>
-                        <input {...aria("co-name")} value={name} maxLength={80} autoComplete="name" onChange={(e) => setName(e.target.value)} />
+                        <input {...aria("co-name")} value={name} maxLength={80} autoComplete="name" onChange={(e) => { setName(e.target.value); clearFieldError("co-name"); }} />
                       </label>
                       {err("co-name")}
                     </div>
@@ -537,14 +542,14 @@ function CheckoutPage() {
                       <div>
                         <label htmlFor="co-phone" className="block">
                           <span className="font-display text-xs text-muted-foreground">Mobile number</span>
-                          <input {...aria("co-phone")} value={phone} maxLength={24} autoComplete="tel" inputMode="tel" placeholder="98XXXXXXXX" onChange={(e) => setPhone(e.target.value)} />
+                          <input {...aria("co-phone")} value={phone} maxLength={24} autoComplete="tel" inputMode="tel" placeholder="98XXXXXXXX" onChange={(e) => { setPhone(e.target.value); clearFieldError("co-phone", { phone: e.target.value, email }); }} />
                         </label>
                         {err("co-phone")}
                       </div>
                       <div>
                         <label htmlFor="co-email" className="block">
                           <span className="font-display text-xs text-muted-foreground">Email</span>
-                          <input {...aria("co-email")} value={email} type="email" maxLength={120} autoComplete="email" placeholder="you@example.com" onChange={(e) => setEmail(e.target.value)} />
+                          <input {...aria("co-email")} value={email} type="email" maxLength={120} autoComplete="email" placeholder="you@example.com" onChange={(e) => { setEmail(e.target.value); clearFieldError("co-email", { phone, email: e.target.value }); }} />
                         </label>
                         {err("co-email")}
                       </div>
@@ -564,7 +569,7 @@ function CheckoutPage() {
                               value={recipientName}
                               maxLength={80}
                               placeholder="e.g. Sita Sharma"
-                              onChange={(e) => setRecipientName(e.target.value)}
+                              onChange={(e) => { setRecipientName(e.target.value); clearFieldError("co-recipient-name"); }}
                             />
                           </label>
                           {err("co-recipient-name")}
@@ -577,7 +582,7 @@ function CheckoutPage() {
                               value={recipientContact}
                               maxLength={120}
                               placeholder="+977 98XXXXXXXX or email"
-                              onChange={(e) => setRecipientContact(e.target.value)}
+                              onChange={(e) => { setRecipientContact(e.target.value); clearFieldError("co-recipient-contact"); }}
                             />
                           </label>
                           {err("co-recipient-contact")}
@@ -597,7 +602,7 @@ function CheckoutPage() {
                             maxLength={240}
                             rows={2}
                             placeholder="Add a short message for the recipient in Nepal"
-                            onChange={(e) => setGiftNote(e.target.value)}
+                            onChange={(e) => { setGiftNote(e.target.value); clearFieldError("co-gift-note"); }}
                             className={`mt-1 w-full rounded-lg border bg-background/60 p-3 font-display text-[15px] outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 ${errors["co-gift-note"] ? "border-destructive" : "border-border"}`}
                           />
                         </label>
@@ -621,7 +626,7 @@ function CheckoutPage() {
                                 <div key={key}>
                                   <label htmlFor={id} className="mt-1 block first:mt-0">
                                     <span className="font-display text-xs text-muted-foreground">{key}</span>
-                                    <input {...aria(id)} maxLength={120} value={value} onChange={(e) => updateFields(line.sku, { ...line.fields, [key]: e.target.value })} />
+                                    <input {...aria(id)} maxLength={120} value={value} onChange={(e) => { updateFields(line.sku, { ...line.fields, [key]: e.target.value }); clearFieldError(id); }} />
                                   </label>
                                   {err(id)}
                                 </div>

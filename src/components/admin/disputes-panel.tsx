@@ -10,6 +10,7 @@ import {
   type DisputeOrderOption,
   type OrderDisputeRow,
 } from "@/lib/admin.functions";
+import { filterDisputesByStatus } from "@/lib/admin-list-filters";
 import { formatMoney } from "@/lib/format";
 import {
   DISPUTE_CURRENCIES,
@@ -117,8 +118,7 @@ export function DisputesPanel({ initialData }: { initialData?: DisputesPanelInit
   }, [initialData, loadDisputes]);
 
   const filteredDisputes = useMemo(() => {
-    if (statusFilter === "all") return disputes;
-    return disputes.filter((row) => row.status === statusFilter);
+    return filterDisputesByStatus(disputes, statusFilter, DISPUTE_STATUSES);
   }, [disputes, statusFilter]);
 
   const openCount = useMemo(
@@ -438,7 +438,9 @@ export function DisputesPanel({ initialData }: { initialData?: DisputesPanelInit
           <p className="text-sm text-muted-foreground">Loading disputes...</p>
         ) : filteredDisputes.length === 0 ? (
           <p className="rounded-xl border border-border bg-card p-4 text-sm text-muted-foreground">
-            No disputes match the selected filter.
+            {disputes.length === 0 && statusFilter === "all"
+              ? "No disputes are recorded yet."
+              : "No disputes match the selected filter."}
           </p>
         ) : (
           <ul className="space-y-3">

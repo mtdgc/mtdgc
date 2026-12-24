@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { OrderStatusSelect } from "@/components/admin/order-status-select";
 import { formatMoney } from "@/lib/format";
 import { getMarketJourneyMeta, inferOrderMarketJourney, MARKET_JOURNEY_LIST, type MarketJourney } from "@/lib/market-journeys";
+import { matchesOrderReferenceSearch } from "@/lib/admin-list-filters";
 import type { OrderRow } from "./panel-types";
 
 type Props = {
@@ -16,7 +17,7 @@ type Props = {
 export function OrdersPanel({ orders, orderQuery, setOrderQuery, onSelectOrder, onStatusChange }: Props) {
   const [journeyFilter, setJourneyFilter] = useState<MarketJourney | "all">("all");
   const visibleOrders = orders.filter((o) => {
-    const matchesRef = o.order_number.toLowerCase().includes(orderQuery.trim().toLowerCase());
+    const matchesRef = matchesOrderReferenceSearch(o.order_number, orderQuery);
     if (!matchesRef) return false;
     if (journeyFilter === "all") return true;
     return inferOrderMarketJourney(o) === journeyFilter;
@@ -93,7 +94,7 @@ export function OrdersPanel({ orders, orderQuery, setOrderQuery, onSelectOrder, 
         </ul>
       ) : (
         <p className="mt-1 text-sm text-muted-foreground">
-          {orders.length ? "No orders match that filter." : "No orders are recorded yet."}
+          {!orders.length ? "No orders are recorded yet." : journeyFilter !== "all" ? "No orders match that search and journey filter." : "No orders match that search."}
         </p>
       )}
     </section>

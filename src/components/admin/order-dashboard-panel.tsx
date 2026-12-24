@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { orderStatusLabel } from "@/lib/format";
+import { matchesOrderReferenceSearch } from "@/lib/admin-list-filters";
 import { DASHBOARD_FILTERS, dashboardMetrics, matchesDashboardFilter, sortFulfilmentQueue, type DashboardFilter, type DashboardOrder } from "@/lib/order-dashboard";
 
 type Props = { orders: DashboardOrder[] | null; error: string; days: 0 | 7 | 30 | 90; onPeriodChange: (days: 0 | 7 | 30 | 90) => void; onSelectOrder: (id: string) => void };
@@ -13,7 +14,7 @@ export function OrderDashboardPanel({ orders, error, days, onPeriodChange, onSel
   const [queue, setQueue] = useState(false);
   const metrics = orders === null ? null : dashboardMetrics(orders);
   const candidates = orders === null ? [] : queue ? sortFulfilmentQueue(orders) : orders;
-  const visible = candidates.filter((order) => matchesDashboardFilter(order, filter) && order.order_number.toLowerCase().includes(query.trim().toLowerCase()));
+  const visible = candidates.filter((order) => matchesDashboardFilter(order, filter) && matchesOrderReferenceSearch(order.order_number, query));
   return <section className="mt-6 min-w-0" aria-labelledby="order-dashboard-title">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <h2 id="order-dashboard-title" className="font-display text-lg font-medium">Order dashboard</h2>

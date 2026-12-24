@@ -1,5 +1,5 @@
 import { useServerFn } from "@tanstack/react-start";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -7,6 +7,13 @@ import {
   type AdminAuditEntityType,
   type AdminAuditLogRow,
 } from "@/lib/admin-audit";
+import {
+  AUDIT_LOG_QUERY_MAX,
+  canLoadMoreAuditLogs,
+  clampAuditLogOffset,
+  mergeAuditLogPages,
+  prepareAuditLogQuery,
+} from "@/lib/admin-list-filters";
 import { listAdminAuditLogs } from "@/lib/admin.functions";
 
 const PAGE_SIZE = 25;
@@ -68,29 +75,39 @@ export function AuditLogPanel() {
   const [searchInput, setSearchInput] = useState("");
   const [appliedQuery, setAppliedQuery] = useState("");
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
+  // Ignore responses from requests that a newer filter, search, or refresh has replaced.
+  const requestSeq = useRef(0);
 
   const fetchLogs = useCallback(
     async (offset: number, append: boolean) => {
+      const seq = ++requestSeq.current;
       if (append) setLoadingMore(true);
-      else setLoading(true);
+      else {
+        setLoading(true);
+        setLoadingMore(false);
+      }
       setError("");
       try {
         const res = await listLogsFn({
           data: {
             limit: PAGE_SIZE,
-            offset,
+            offset: clampAuditLogOffset(offset),
             entityType: entityType || undefined,
             query: appliedQuery || undefined,
           },
         });
+        if (seq !== requestSeq.current) return;
         setTableReady(res.tableReady);
         setTotal(res.total);
-        setEntries((prev) => (append ? [...prev, ...res.entries] : res.entries));
+        setEntries((prev) => (append ? mergeAuditLogPages(prev, res.entries) : res.entries));
       } catch {
+        if (seq !== requestSeq.current) return;
         setError("Could not load admin audit logs. Refresh to try again.");
       } finally {
-        setLoading(false);
-        setLoadingMore(false);
+        if (seq === requestSeq.current) {
+          setLoading(false);
+          setLoadingMore(false);
+        }
       }
     },
     [listLogsFn, entityType, appliedQuery],
@@ -102,7 +119,7 @@ export function AuditLogPanel() {
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    setAppliedQuery(searchInput.trim());
+    setAppliedQuery(prepareAuditLogQuery(searchInput));
   };
 
   const handleResetFilters = () => {
@@ -116,7 +133,7 @@ export function AuditLogPanel() {
   };
 
   const hasFilters = Boolean(entityType || appliedQuery);
-  const canLoadMore = tableReady && entries.length < total;
+  const canLoadMore = tableReady && canLoadMoreAuditLogs(entries.length, total);
 
   return (
     <section aria-labelledby="audit-log-heading" className="min-w-0">
@@ -171,6 +188,7 @@ export function AuditLogPanel() {
           <input
             id="audit-search-input"
             type="search"
+            maxLength={AUDIT_LOG_QUERY_MAX}
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
             placeholder="Search summary, actor email, action, or entity ID"
