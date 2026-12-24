@@ -519,3 +519,32 @@ footer li a {
     break-inside: avoid;
   }
 }
+
+/*
+ * Printed product cards and phone-width horizontal rails. On screen, product card names and category
+ * lines use line clamps or truncation with an ellipsis, and category and product rails scroll sideways.
+ * On paper the ellipsis hides part of the product or category name, and a rail that bleeds past the page
+ * padding (-mx-4) makes a narrow printed page wider than the sheet. Print shows the full text, lets rail
+ * items wrap onto more rows, and keeps rails inside the page width. The homepage quick-link chips use
+ * overflow-x-auto without scrollbar-hidden, so both kinds of sideways scroller are covered.
+ */
+@media print {
+  main :is([class*="line-clamp-"], .truncate) {
+    display: block !important;
+    overflow: visible !important;
+    -webkit-line-clamp: unset !important;
+    line-clamp: unset !important;
+    -webkit-box-orient: horizontal !important;
+    text-overflow: clip !important;
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+  }
+  main :is(.scrollbar-hidden, .overflow-x-auto) {
+    flex-wrap: wrap !important;
+    overflow: visible !important;
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+  }
+}

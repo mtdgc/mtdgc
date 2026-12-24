@@ -1,3 +1,5 @@
+import { useId } from "react";
+
 import { brandArtFor, brandArtSvg, usesCodedArt } from "@/lib/brand-art";
 import type { CatalogProduct } from "@/lib/catalog.functions";
 import { productImageSources } from "@/lib/product-images";
@@ -16,6 +18,11 @@ export function ProductArt({
   sizes?: string;
   className?: string;
 }) {
+  // SVG paint servers are referenced by id, and ids are document-wide. The same product can appear twice on
+  // one page (homepage hero slides and product rails), so each rendering gets its own suffix. Otherwise the
+  // second copy paints with the first copy's gradient, and when that first copy is hidden (print hides the
+  // hero art) the tile loses its dark background and its light brand label becomes unreadable on paper.
+  const instanceId = useId().replace(/[^a-zA-Z0-9_-]/g, "");
   if (usesCodedArt(product.slug, product.image_url)) {
     const art = brandArtFor(product.slug, product.name, product.brand, product.category?.name);
     return (
@@ -23,7 +30,7 @@ export function ProductArt({
         role="img"
         aria-label={product.name}
         className={`aspect-square w-full overflow-hidden [&>svg]:block [&>svg]:h-full [&>svg]:w-full ${className}`}
-        dangerouslySetInnerHTML={{ __html: brandArtSvg(art, { id: product.slug }) }}
+        dangerouslySetInnerHTML={{ __html: brandArtSvg(art, { id: `${product.slug}-${instanceId}` }) }}
       />
     );
   }

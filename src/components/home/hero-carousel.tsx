@@ -77,7 +77,9 @@ export function HeroCarousel({ slides }: { slides: Slide[] }) {
                     {slide.cta} <ArrowRight className="size-4" />
                   </Link>
                 </div>
-                <div data-hero-art="" className="relative z-10 shrink-0 pr-1 md:pr-6">
+                {/* Tablets (md to lg): the carousel shares the row with the promo tiles, so the large art left the text
+            column too narrow and the fixed-height card clipped the eyebrow, title and call to action. */}
+        <div data-hero-art="" className="relative z-10 shrink-0 pr-1 md:pr-6 md:max-lg:hidden">
                   <SlideArt art={slide.art} priority={i === 0} />
                 </div>
               </div>
