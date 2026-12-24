@@ -274,7 +274,6 @@ describe("route-level JSON-LD blocks mirror the contract", () => {
       assertContract(`guide faq ${path}`, faqLd(landing.faqs).children);
       assertContract(`guide breadcrumb ${path}`, breadcrumbLd([
         { name: "Home", path: "/" },
-        { name: "Guides", path: landingPath(LANDINGS[0]!.slug) },
         { name: landing.h1, path },
       ]).children);
     }

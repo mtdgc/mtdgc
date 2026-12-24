@@ -92,7 +92,6 @@ export const Route = createFileRoute("/guides/$slug")({
         faqLd(landing.faqs),
         breadcrumbLd([
           { name: "Home", path: "/" },
-          { name: "Guides", path: landingPath(LANDINGS[0]?.slug ?? landing.slug) },
           { name: landing.h1, path },
         ]),
         ...(orderableOnly(products).length
