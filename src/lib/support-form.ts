@@ -4,6 +4,7 @@ import {
   MIN_SUPPORT_DESCRIPTION_LENGTH,
 } from "@/lib/server-input-validation";
 import { SUPPORT_ISSUE_TYPES, type SupportIssueType } from "@/lib/support-issues";
+import { sanitizeCustomerText } from "@/lib/customer-text";
 
 /** Fields on the /support request form that can show their own inline error. */
 export type SupportField = "issueType" | "orderNumber" | "description";
@@ -26,10 +27,10 @@ export function validateSupportForm(input: SupportFormInput): SupportFieldErrors
   if (!(SUPPORT_ISSUE_TYPES as readonly string[]).includes(input.issueType)) {
     errors.issueType = "Choose a valid issue type.";
   }
-  if (input.orderNumber.trim().length > MAX_SUPPORT_ORDER_NUMBER_LENGTH) {
+  if (sanitizeCustomerText(input.orderNumber).length > MAX_SUPPORT_ORDER_NUMBER_LENGTH) {
     errors.orderNumber = `Order number must be ${MAX_SUPPORT_ORDER_NUMBER_LENGTH} characters or fewer.`;
   }
-  const description = input.description.trim();
+  const description = sanitizeCustomerText(input.description, { multiline: true });
   if (description.length < MIN_SUPPORT_DESCRIPTION_LENGTH) {
     errors.description = "Please describe the problem in at least a few words.";
   } else if (description.length > MAX_SUPPORT_DESCRIPTION_LENGTH) {
@@ -49,4 +50,20 @@ export function clearSupportFieldError(errors: SupportFieldErrors, field: Suppor
   const next = { ...errors };
   delete next[field];
   return next;
+}
+
+/**
+ * The support ticket row to save: order number and description cleaned of control, zero-width and
+ * bidi-override characters (Nepali text, ZWNJ/ZWJ and description line breaks are kept).
+ */
+export function buildSupportTicketData(input: SupportFormInput): {
+  issue_type: string;
+  order_number: string | null;
+  description: string;
+} {
+  return {
+    issue_type: input.issueType,
+    order_number: sanitizeCustomerText(input.orderNumber).toUpperCase() || null,
+    description: sanitizeCustomerText(input.description, { multiline: true }),
+  };
 }

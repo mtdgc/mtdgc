@@ -9,12 +9,13 @@ import { withDbTimeout } from "@/lib/db-timeout";
 import { findUnsafeCustomerRequirement, UNSAFE_CUSTOMER_REQUIREMENT_MESSAGE } from "@/lib/supplier-safety";
 import {
   formatSafeImportError,
-  hasValidImageMagicBytes,
   isSafeHttpUrl,
   MAX_DISPUTE_REFUND_AMOUNT,
   validateQrImageFile,
 } from "@/lib/server-input-validation";
 import { isAdminRoleConfirmed } from "@/lib/admin-access";
+import { checkQrImageMagicBytes } from "@/lib/payment-proof-policy";
+import { customerText, nullableCustomerText } from "@/lib/customer-text";
 import { buildImportPlan, CSV_COLUMNS, MAX_IMPORT_BATCH_ROWS, type CsvColumn, type CurrentCatalog, type CurrentProduct, type ParsedRow } from "@/lib/catalog-csv";
 import { planDuplicate } from "@/lib/product-duplicate";
 import { DUPLICATE_REFERENCE_ERROR, PAYMENT_GATE_ERROR, hasDuplicatePaymentReference, hasVerifiedOrderPayment } from "@/lib/payment-verification";
@@ -66,7 +67,7 @@ const slug = z.string().trim().min(2).max(80).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/
 
 export const updateOrderStatus = createServerFn({ method: "POST" })
   .middleware([safeAdminServerErrors, requireSupabaseAuth])
-  .validator((d: unknown) => z.object({ id: z.string().uuid(), status: orderStatus, note: z.string().trim().max(500).optional() }).parse(d))
+  .validator((d: unknown) => z.object({ id: z.string().uuid(), status: orderStatus, note: customerText(500, { multiline: true }).optional() }).parse(d))
   .handler(async ({ data, context }) => {
     await assertAdmin(context as Ctx);
     // Read the current status once; the payment gate below reuses this row.
@@ -105,7 +106,7 @@ export const updateOrderStatus = createServerFn({ method: "POST" })
 
 export const addOrderNote = createServerFn({ method: "POST" })
   .middleware([safeAdminServerErrors, requireSupabaseAuth])
-  .validator((d: unknown) => z.object({ id: z.string().uuid(), status: orderStatus, note: z.string().trim().min(1).max(500) }).parse(d))
+  .validator((d: unknown) => z.object({ id: z.string().uuid(), status: orderStatus, note: customerText(500, { multiline: true }).pipe(z.string().min(1)) }).parse(d))
   .handler(async ({ data, context }) => {
     await assertAdmin(context as Ctx);
     const { error } = await context.supabase.from("order_status_events").insert({ order_id: data.id, status: data.status, note: data.note, created_by: context.userId });
@@ -340,7 +341,8 @@ export const saveCategory = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
-const optText = (max: number) => z.string().trim().max(max).transform((v) => (v ? v : null));
+// Payment settings text is shown to customers, so it is bounded and stripped of unsafe invisible characters.
+const optText = (max: number, options: { multiline?: boolean } = {}) => customerText(max, options).transform((v) => (v ? v : null));
 
 export const getAdminPaymentSettings = createServerFn({ method: "POST" })
   .middleware([safeAdminServerErrors, requireSupabaseAuth])
@@ -355,7 +357,7 @@ export const getAdminPaymentSettings = createServerFn({ method: "POST" })
 export const savePaymentSettings = createServerFn({ method: "POST" })
   .middleware([safeAdminServerErrors, requireSupabaseAuth])
   .validator((d: unknown) =>
-    z.object({ bank_name: optText(80), account_name: optText(80), account_number: optText(40), instructions: optText(500), fonepay_enabled: z.boolean() }).parse(d),
+    z.object({ bank_name: optText(80), account_name: optText(80), account_number: optText(40), instructions: optText(500, { multiline: true }), fonepay_enabled: z.boolean() }).parse(d),
   )
   .handler(async ({ data, context }) => {
     await assertAdmin(context as Ctx);
@@ -393,13 +395,15 @@ export const uploadPaymentQr = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     await assertAdmin(context as Ctx);
     const bytes = new Uint8Array(await data.file.arrayBuffer());
-    if (!hasValidImageMagicBytes(bytes, data.file.type)) {
+    // Verify the real file signature and store the verified type and extension, never the browser-declared ones.
+    const verified = checkQrImageMagicBytes(bytes, data.file.type);
+    if (!verified.ok) {
       throw new Error("The uploaded file does not look like a valid PNG, JPG, or WEBP image");
     }
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const ext = data.file.type === "image/png" ? "png" : data.file.type === "image/webp" ? "webp" : "jpg";
+    const ext = verified.extension;
     const path = `qr-${Date.now()}.${ext}`;
-    const { error } = await supabaseAdmin.storage.from("payment-qr").upload(path, bytes, { contentType: data.file.type });
+    const { error } = await supabaseAdmin.storage.from("payment-qr").upload(path, bytes, { contentType: verified.mime });
     if (error) throw new Error("Could not upload the QR image");
     const { error: e2 } = await supabaseAdmin.from("payment_settings").upsert({ id: true, qr_image_path: path, updated_at: new Date().toISOString(), updated_by: context.userId });
     if (e2) throw new Error("Could not save the QR image");
@@ -410,7 +414,7 @@ export const uploadPaymentQr = createServerFn({ method: "POST" })
       entityType: "payment_settings",
       entityId: "default",
       summary: `Uploaded new payment QR image (${ext.toUpperCase()})`,
-      metadata: { contentType: data.file.type, sizeBytes: data.file.size, extension: ext },
+      metadata: { contentType: verified.mime, sizeBytes: data.file.size, extension: ext },
     });
     return { ok: true };
   });
@@ -464,7 +468,7 @@ export const getPaymentProofUrl = createServerFn({ method: "POST" })
 const reviewSchema = z.object({
   proofId: z.string().uuid(),
   decision: z.enum(["verify", "reject"]),
-  note: z.string().trim().max(500).optional(),
+  note: customerText(500, { multiline: true }).optional(),
   askNewProof: z.boolean().optional(),
 });
 
@@ -734,8 +738,8 @@ const listAuditLogsSchema = z.object({
   limit: z.number().int().min(1).max(100).default(25),
   offset: z.number().int().min(0).max(10000).default(0),
   entityType: z.enum(ADMIN_AUDIT_ENTITY_TYPES).optional(),
-  action: z.string().trim().max(80).optional(),
-  query: z.string().trim().max(120).optional(),
+  action: customerText(80).optional(),
+  query: customerText(120).optional(),
 });
 
 export const listAdminAuditLogs = createServerFn({ method: "POST" })
@@ -882,14 +886,14 @@ export const listSuppliersAndEconomics = createServerFn({ method: "POST" })
 
 const saveSupplierSchema = z.object({
   id: z.string().uuid().optional().nullable(),
-  name: z.string().trim().min(2).max(120),
+  name: customerText(120).pipe(z.string().min(2)),
   status: z.enum(SUPPLIER_STATUSES).default("active"),
-  contactChannel: z.string().trim().max(200).optional().nullable(),
+  contactChannel: nullableCustomerText(200),
   regionFocus: z.enum(SUPPLIER_REGION_FOCUSES).default("both"),
   settlementCurrency: z.enum(ECONOMICS_CURRENCIES).default("NPR"),
-  leadTimeNote: z.string().trim().max(200).optional().nullable(),
+  leadTimeNote: nullableCustomerText(200, { multiline: true }),
   requiresCustomerCredentials: z.boolean().default(false),
-  notes: z.string().trim().max(1000).optional().nullable(),
+  notes: nullableCustomerText(1000, { multiline: true }),
 });
 
 export const saveSupplier = createServerFn({ method: "POST" })
@@ -992,14 +996,14 @@ export const archiveSupplier = createServerFn({ method: "POST" })
 const saveUnitEconomicsSchema = z.object({
   variantId: z.string().uuid(),
   supplierId: z.string().uuid().optional().nullable(),
-  supplierSku: z.string().trim().max(80).optional().nullable(),
+  supplierSku: nullableCustomerText(80),
   costAmount: z.number().finite().min(0).max(100_000_000),
   costCurrency: z.enum(ECONOMICS_CURRENCIES).default("NPR"),
   fxRateToNpr: z.number().finite().positive().max(100_000).default(1),
   fxBufferPct: z.number().finite().min(0).max(50).default(2),
   paymentFeePct: z.number().finite().min(0).max(50).default(0),
   fixedFeeNpr: z.number().finite().min(0).max(10_000_000).default(0),
-  notes: z.string().trim().max(500).optional().nullable(),
+  notes: nullableCustomerText(500, { multiline: true }),
 });
 
 export const saveVariantUnitEconomics = createServerFn({ method: "POST" })
@@ -1173,11 +1177,11 @@ export const createOrderDispute = createServerFn({ method: "POST" })
       .object({
         order_id: z.string().uuid(),
         dispute_type: z.enum(DISPUTE_TYPES),
-        reason: z.string().trim().min(5).max(1000),
+        reason: customerText(1000, { multiline: true }).pipe(z.string().min(5)),
         refund_amount: z.number().finite().min(0).max(MAX_DISPUTE_REFUND_AMOUNT).nullable().optional(),
         refund_currency: z.enum(DISPUTE_CURRENCIES).nullable().optional(),
-        refund_reference: z.string().trim().max(120).nullable().optional(),
-        resolution_note: z.string().trim().max(1000).nullable().optional(),
+        refund_reference: nullableCustomerText(120),
+        resolution_note: nullableCustomerText(1000, { multiline: true }),
       })
       .parse(input),
   )
@@ -1268,8 +1272,8 @@ export const updateOrderDispute = createServerFn({ method: "POST" })
       .object({
         id: z.string().uuid(),
         status: z.enum(DISPUTE_STATUSES),
-        resolution_note: z.string().trim().max(1000).nullable().optional(),
-        refund_reference: z.string().trim().max(120).nullable().optional(),
+        resolution_note: nullableCustomerText(1000, { multiline: true }),
+        refund_reference: nullableCustomerText(120),
         refund_amount: z.number().finite().min(0).max(MAX_DISPUTE_REFUND_AMOUNT).nullable().optional(),
         refund_currency: z.enum(DISPUTE_CURRENCIES).nullable().optional(),
       })

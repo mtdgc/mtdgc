@@ -635,8 +635,13 @@ async function savePaymentProof(
     const fileCheck = checkPaymentProofFile(file);
     if (!fileCheck.ok) return { ok: false as const, error: fileCheck.error };
     const buffer = new Uint8Array(await file.arrayBuffer());
+    // Check the real file signature before decoding: declared MIME types and extensions can be spoofed.
+    const { checkPaymentProofMagicBytes } = await import("@/lib/payment-proof-policy");
+    const magic = checkPaymentProofMagicBytes(buffer, file.type);
+    if (!magic.ok) return { ok: false as const, error: magic.error };
     const { normalizePaymentProofImage } = await import("@/lib/payment-proof-image");
-    const normalized = await normalizePaymentProofImage(buffer, file.type);
+    // Use the verified type, so browsers that omit the file type still decode against the real container.
+    const normalized = await normalizePaymentProofImage(buffer, magic.mime);
     if (!normalized.ok) return { ok: false as const, error: normalized.error };
 
     const rand = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");

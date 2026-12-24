@@ -260,7 +260,7 @@ describe("MT-0165 secret and payment configuration safeguards", () => {
 
     assert.match(
       paymentEndpoints,
-      /bank_name: optText\(80\), account_name: optText\(80\), account_number: optText\(40\), instructions: optText\(500\), fonepay_enabled: z\.boolean\(\)/,
+      /bank_name: optText\(80\), account_name: optText\(80\), account_number: optText\(40\), instructions: optText\(500, \{ multiline: true \}\), fonepay_enabled: z\.boolean\(\)/,
     );
   });
 

@@ -1,4 +1,6 @@
 import { SUPPORT_ISSUE_TYPES, type SupportIssueType } from "@/lib/support-issues";
+import { sanitizeCustomerText } from "@/lib/customer-text";
+import { detectImageMagicType, IMAGE_MAGIC_MIME } from "@/lib/payment-proof-policy";
 
 export const MAX_CATALOG_SLUG_LENGTH = 160;
 export const MAX_QR_IMAGE_BYTES = 2 * 1024 * 1024;
@@ -49,36 +51,8 @@ export function validateQrImageFile(file: { type: string; size: number }): { ok:
 
 /** Verifies file magic bytes match PNG, JPEG, or WEBP so renamed non-image files cannot be uploaded. */
 export function hasValidImageMagicBytes(bytes: Uint8Array, mimeType: string): boolean {
-  if (mimeType === "image/png") {
-    return (
-      bytes.length >= 8 &&
-      bytes[0] === 0x89 &&
-      bytes[1] === 0x50 &&
-      bytes[2] === 0x4e &&
-      bytes[3] === 0x47 &&
-      bytes[4] === 0x0d &&
-      bytes[5] === 0x0a &&
-      bytes[6] === 0x1a &&
-      bytes[7] === 0x0a
-    );
-  }
-  if (mimeType === "image/jpeg") {
-    return bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
-  }
-  if (mimeType === "image/webp") {
-    return (
-      bytes.length >= 12 &&
-      bytes[0] === 0x52 &&
-      bytes[1] === 0x49 &&
-      bytes[2] === 0x46 &&
-      bytes[3] === 0x46 &&
-      bytes[8] === 0x57 &&
-      bytes[9] === 0x45 &&
-      bytes[10] === 0x42 &&
-      bytes[11] === 0x50
-    );
-  }
-  return false;
+  const detected = detectImageMagicType(bytes);
+  return detected !== null && IMAGE_MAGIC_MIME[detected] === mimeType;
 }
 
 const SAFE_IMPORT_ERROR_PATTERNS = [
@@ -165,9 +139,10 @@ export type ValidatedProfile = {
 export function validateProfileInput(
   input: ProfileInput,
 ): { ok: true; data: ValidatedProfile } | { ok: false; error: string } {
-  const displayName = input.displayName.trim();
-  const phone = input.phone.trim();
-  const deliveryEmail = input.deliveryEmail.trim();
+  // Strip control, zero-width and bidi-override characters (keeping Nepali text and ZWNJ/ZWJ) before bounding.
+  const displayName = sanitizeCustomerText(input.displayName);
+  const phone = sanitizeCustomerText(input.phone);
+  const deliveryEmail = sanitizeCustomerText(input.deliveryEmail);
 
   if (displayName.length > MAX_PROFILE_DISPLAY_NAME_LENGTH) {
     return { ok: false, error: `Display name must be ${MAX_PROFILE_DISPLAY_NAME_LENGTH} characters or fewer.` };

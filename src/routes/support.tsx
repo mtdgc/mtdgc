@@ -11,7 +11,7 @@ import { loadSupabaseClientIfSession } from "@/integrations/supabase/lazy-client
 import { SITE_URL, WHATSAPP_DISPLAY, whatsappLink } from "@/lib/format";
 import { CUSTOMER_CREDENTIAL_WARNING } from "@/lib/supplier-safety";
 import { MAX_SUPPORT_DESCRIPTION_LENGTH, MAX_SUPPORT_ORDER_NUMBER_LENGTH } from "@/lib/server-input-validation";
-import { clearSupportFieldError, firstInvalidSupportField, validateSupportForm, type SupportField, type SupportFieldErrors } from "@/lib/support-form";
+import { clearSupportFieldError, firstInvalidSupportField, validateSupportForm, buildSupportTicketData, type SupportField, type SupportFieldErrors } from "@/lib/support-form";
 import { restoreSupportIssueType, SUPPORT_ISSUE_TYPES, type SupportIssueType } from "@/lib/support-issues";
 import { safeStorageGet, safeStorageRemove, safeStorageSet } from "@/lib/safe-storage";
 import { breadcrumbLd, pageLd, canonicalLinks } from "@/lib/seo";
@@ -102,13 +102,7 @@ function SupportPage() {
       window.setTimeout(() => target.current?.focus(), 0);
       return;
     }
-    const validated = {
-      data: {
-        issue_type: issueType,
-        order_number: orderNumber.trim().toUpperCase() || null,
-        description: description.trim(),
-      },
-    };
+    const validated = { data: buildSupportTicketData({ issueType, orderNumber, description }) };
     setErrorMessage(null);
     setStatus("sending");
     // Signed-out visitors have no stored session, so they get the sign-in prompt without downloading Supabase JS.

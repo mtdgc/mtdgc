@@ -95,3 +95,11 @@ export function parsePublicInput<T>(parse: () => T, message: string = ORDER_INPU
     throw new Error(message);
   }
 }
+
+/**
+ * Optional admin text that may be null or missing (notes, supplier fields, dispute notes).
+ * Null and missing values pass through unchanged; strings are bounded and cleaned like customer text.
+ */
+export function nullableCustomerText(max: number, options: CustomerTextOptions = {}) {
+  return customerText(max, options).nullable().optional();
+}
