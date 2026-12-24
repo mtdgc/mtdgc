@@ -157,9 +157,9 @@ function OrderPage() {
                 </>
               );
             })()}
-            <p className="mt-4 text-xs text-muted-foreground">Questions? <Link to="/support" className="inline-flex min-h-11 items-center text-primary underline">Contact support</Link>.</p>
+            <p className="mt-4 text-xs text-muted-foreground print:hidden">Questions? <Link to="/support" className="inline-flex min-h-11 items-center text-primary underline">Contact support</Link>.</p>
             {whatsappLink() && (
-              <p className="text-sm text-muted-foreground">
+              <p className="text-sm text-muted-foreground print:hidden">
                 Need help with this order?{" "}
                 <a
                   href={whatsappLink(`Hi MTDGC, I need help with order ${order.orderNumber}`)!}

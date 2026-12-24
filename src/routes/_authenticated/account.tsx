@@ -7,6 +7,7 @@ import { SiteHeader } from "@/components/site-header";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { formatMoney, SITE_URL } from "@/lib/format";
+import { MAX_PROFILE_DISPLAY_NAME_LENGTH, MAX_PROFILE_EMAIL_LENGTH, MAX_PROFILE_PHONE_LENGTH, validateProfileInput } from "@/lib/server-input-validation";
 
 export const Route = createFileRoute("/_authenticated/account")({
   head: () => ({
@@ -79,6 +80,12 @@ function AccountPage() {
   const saveProfile = async (event: React.FormEvent) => {
     event.preventDefault();
     if (saving) return;
+    const validated = validateProfileInput({ displayName, phone, deliveryEmail });
+    if (!validated.ok) {
+      setSaved(false);
+      setSaveError(validated.error);
+      return;
+    }
     setSaving(true);
     setSaved(false);
     setSaveError(null);
@@ -88,7 +95,7 @@ function AccountPage() {
       if (!user) throw new Error("Sign in again to save your profile.");
       const { error } = await supabase
         .from("profiles")
-        .upsert({ id: user.id, display_name: displayName.trim(), phone: phone.trim(), delivery_email: deliveryEmail.trim() });
+        .upsert({ id: user.id, ...validated.data });
       if (error) throw error;
       setSaved(true);
     } catch {
@@ -109,7 +116,7 @@ function AccountPage() {
       <main id="main-content" tabIndex={-1} className="focus:outline-none mx-auto max-w-4xl px-4 pb-16 pt-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="font-display text-[26px] font-medium md:text-4xl">Your account</h1>
-          <Button variant="outline" className="min-h-11" onClick={signOut}>Sign out</Button>
+          <Button type="button" variant="outline" className="min-h-11" onClick={signOut}>Sign out</Button>
         </div>
         <p className="mt-2 text-sm text-muted-foreground">{email}</p>
         <nav aria-label="Account pages" className="mt-4 flex flex-wrap gap-4">
@@ -123,15 +130,15 @@ function AccountPage() {
           <form onSubmit={saveProfile} className="mt-3 grid gap-3 md:grid-cols-2">
             <label className="block">
               <span className="font-display text-xs text-muted-foreground">Display name</span>
-              <input value={displayName} autoComplete="name" onChange={(event) => { setDisplayName(event.target.value); setSaved(false); }} className="mt-1 min-h-11 w-full rounded-md border border-input bg-card px-3 font-display text-base focus:border-primary" />
+              <input value={displayName} maxLength={MAX_PROFILE_DISPLAY_NAME_LENGTH} autoComplete="name" onChange={(event) => { setDisplayName(event.target.value); setSaved(false); }} className="mt-1 min-h-11 w-full rounded-md border border-input bg-card px-3 font-display text-base focus:border-primary" />
             </label>
             <label className="block">
               <span className="font-display text-xs text-muted-foreground">Mobile number</span>
-              <input value={phone} onChange={(event) => { setPhone(event.target.value); setSaved(false); }} type="tel" autoComplete="tel" inputMode="tel" className="mt-1 min-h-11 w-full rounded-md border border-input bg-card px-3 font-display text-base focus:border-primary" />
+              <input value={phone} maxLength={MAX_PROFILE_PHONE_LENGTH} onChange={(event) => { setPhone(event.target.value); setSaved(false); }} type="tel" autoComplete="tel" inputMode="tel" className="mt-1 min-h-11 w-full rounded-md border border-input bg-card px-3 font-display text-base focus:border-primary" />
             </label>
             <label className="block md:col-span-2">
               <span className="font-display text-xs text-muted-foreground">Contact email for orders</span>
-              <input value={deliveryEmail} onChange={(event) => { setDeliveryEmail(event.target.value); setSaved(false); }} type="email" autoComplete="email" inputMode="email" className="mt-1 min-h-11 w-full rounded-md border border-input bg-card px-3 font-display text-base focus:border-primary" />
+              <input value={deliveryEmail} maxLength={MAX_PROFILE_EMAIL_LENGTH} onChange={(event) => { setDeliveryEmail(event.target.value); setSaved(false); }} type="email" autoComplete="email" inputMode="email" className="mt-1 min-h-11 w-full rounded-md border border-input bg-card px-3 font-display text-base focus:border-primary" />
             </label>
             <div className="md:col-span-2">
               <Button type="submit" className="min-h-11" disabled={saving}>{saving ? "Saving" : "Save profile"}</Button>

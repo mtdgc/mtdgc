@@ -43,7 +43,7 @@ function Notices() {
   }, [reduced, paused, held]);
   return (
     <div
-      className="bg-[oklch(0.1_0.01_160)] text-foreground/80"
+      className="bg-[oklch(0.1_0.01_160)] text-foreground/80 print:hidden"
       onMouseEnter={() => setHeld(true)}
       onMouseLeave={() => setHeld(false)}
       onFocus={() => setHeld(true)}
@@ -106,7 +106,7 @@ export function SiteHeader() {
   return (
     <>
       <Notices />
-      <header className="sticky top-0 z-30 border-b border-border bg-background/90 backdrop-blur-xl">
+      <header className="sticky top-0 z-30 border-b border-border bg-background/90 backdrop-blur-xl print:hidden">
         <div className="mx-auto flex h-14 max-w-6xl items-center gap-1 px-2 md:h-16 md:gap-4 md:px-4">
           <Button variant="ghost" size="icon" className="md:hidden" aria-label="Open menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}>
             <Menu className="size-5" />

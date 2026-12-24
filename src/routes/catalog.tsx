@@ -283,7 +283,7 @@ function CatalogPage() {
               </Button>
               {sortSelect}
               {query && (
-                <Button variant="outline" aria-label="Clear search" onClick={() => { setQuery(""); syncUrl({ q: "", category, sort, availability, price }); }} className="h-11 max-w-full gap-1 rounded-full border-primary/40 bg-primary/10 px-3 text-[13px] text-primary">
+                <Button type="button" variant="outline" aria-label="Clear search" onClick={() => { setQuery(""); syncUrl({ q: "", category, sort, availability, price }); }} className="h-11 max-w-full gap-1 rounded-full border-primary/40 bg-primary/10 px-3 text-[13px] text-primary">
                   <span className="truncate">{query}</span><X className="size-3.5 shrink-0" aria-hidden="true" />
                 </Button>
               )}
@@ -316,11 +316,11 @@ function CatalogPage() {
             ) : notOpenCount > 0 ? (
               <EmptyState icon={PackageOpen} title="Nothing here is open for orders yet" text={`${notOpenCount} ${notOpenCount === 1 ? "listing matches but is" : "listings match but are"} not open for orders yet. ${notOpenCount === 1 ? "It is" : "They are"} labelled coming soon or unavailable and cannot be ordered.`} action={<>
                 <Button variant="outline" size="sm" onClick={showNotOpen}>Show {notOpenCount === 1 ? "that listing" : `those ${notOpenCount} listings`}</Button>
-                <div className="mt-3 flex flex-wrap justify-center gap-3 text-sm"><Button variant="ghost" size="sm" onClick={clearAll}>See what you can order now</Button><Link to="/support" className="inline-flex min-h-11 items-center underline">Ask support</Link></div>
+                <div className="mt-3 flex flex-wrap justify-center gap-3 text-sm"><Button type="button" variant="ghost" size="sm" onClick={clearAll}>See what you can order now</Button><Link to="/track-order" className="inline-flex min-h-11 items-center underline">Track an order</Link><Link to="/support" className="inline-flex min-h-11 items-center underline">Contact support</Link></div>
               </>} />
             ) : (
               <EmptyState icon={SearchX} title="No products match that search" text="Try a different word, or clear the filters." action={<>
-                <Button variant="ghost" size="sm" onClick={clearAll}>Clear filters</Button>
+                <div className="flex flex-wrap justify-center gap-2"><Button type="button" variant="ghost" size="sm" onClick={clearAll}>Clear filters</Button><Link to="/track-order" className="inline-flex min-h-11 items-center px-2 text-sm underline">Track an order</Link><Link to="/support" className="inline-flex min-h-11 items-center px-2 text-sm underline">Contact support</Link></div>
                 <nav aria-label="Browse product categories" className="mt-3 flex flex-wrap justify-center gap-3 text-sm">
                   {categories.map((item) => <Link key={item.id} to="/categories/$slug" params={{ slug: item.slug }} className="inline-flex min-h-11 items-center text-primary underline">{item.name}</Link>)}
                 </nav>
@@ -352,7 +352,7 @@ function CatalogPage() {
           </fieldset>
           <div className="mt-4">{filterGroups}</div>
           <div className="mt-6 flex gap-2">
-            <Button variant="outline" className="flex-1" onClick={() => { setCategory("all"); setPlatform("all"); setRegion("all"); setAvailability(DEFAULT_AVAILABILITY); setPrice("all"); syncUrl({ q: query, category: "all", sort, platform: "all", region: "all", availability: DEFAULT_AVAILABILITY, price: "all" }); }}>Reset</Button>
+            <Button type="button" variant="outline" className="flex-1" onClick={() => { setCategory("all"); setPlatform("all"); setRegion("all"); setAvailability(DEFAULT_AVAILABILITY); setPrice("all"); syncUrl({ q: query, category: "all", sort, platform: "all", region: "all", availability: DEFAULT_AVAILABILITY, price: "all" }); }}>Reset</Button>
             <Button className="flex-1" onClick={() => setFiltersOpen(false)}>Show {visible.length} {visible.length === 1 ? "product" : "products"}</Button>
           </div>
         </SheetContent>

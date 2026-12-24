@@ -5,6 +5,13 @@ import type { Database } from "@/integrations/supabase/types";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { findUnsafeCustomerRequirement, UNSAFE_CUSTOMER_REQUIREMENT_MESSAGE } from "@/lib/supplier-safety";
+import {
+  formatSafeImportError,
+  hasValidImageMagicBytes,
+  isSafeHttpUrl,
+  MAX_DISPUTE_REFUND_AMOUNT,
+  validateQrImageFile,
+} from "@/lib/server-input-validation";
 import { isAdminRoleConfirmed } from "@/lib/admin-access";
 import { buildImportPlan, CSV_COLUMNS, MAX_IMPORT_BATCH_ROWS, type CsvColumn, type CurrentCatalog, type CurrentProduct, type ParsedRow } from "@/lib/catalog-csv";
 import { planDuplicate } from "@/lib/product-duplicate";
@@ -96,7 +103,7 @@ export const updateOrderStatus = createServerFn({ method: "POST" })
 
 export const addOrderNote = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .validator((d: unknown) => z.object({ id: z.string().uuid(), status: z.string().max(40), note: z.string().trim().min(1).max(500) }).parse(d))
+  .validator((d: unknown) => z.object({ id: z.string().uuid(), status: orderStatus, note: z.string().trim().min(1).max(500) }).parse(d))
   .handler(async ({ data, context }) => {
     await assertAdmin(context as Ctx);
     const { error } = await context.supabase.from("order_status_events").insert({ order_id: data.id, status: data.status, note: data.note, created_by: context.userId });
@@ -171,7 +178,7 @@ const productSchema = z.object({
     (requirements) => !findUnsafeCustomerRequirement(requirements),
     { message: UNSAFE_CUSTOMER_REQUIREMENT_MESSAGE },
   ),
-  image_url: z.string().trim().url().max(500).nullable(),
+  image_url: z.string().trim().url().max(500).refine(isSafeHttpUrl, { message: "Image URL must start with https:// or http://" }).nullable(),
   seo_title: z.string().trim().min(1).max(70),
   seo_description: z.string().trim().min(1).max(170),
   status: productStatus,
@@ -373,16 +380,20 @@ export const uploadPaymentQr = createServerFn({ method: "POST" })
     if (!(d instanceof FormData)) throw new Error("Invalid upload");
     const file = d.get("file");
     if (!(file instanceof File)) throw new Error("Choose an image");
-    if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) throw new Error("Use a PNG, JPG or WEBP image");
-    if (file.size > 2 * 1024 * 1024) throw new Error("The image must be 2 MB or smaller");
+    const check = validateQrImageFile(file);
+    if (!check.ok) throw new Error(check.error);
     return { file };
   })
   .handler(async ({ data, context }) => {
     await assertAdmin(context as Ctx);
+    const bytes = new Uint8Array(await data.file.arrayBuffer());
+    if (!hasValidImageMagicBytes(bytes, data.file.type)) {
+      throw new Error("The uploaded file does not look like a valid PNG, JPG, or WEBP image");
+    }
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const ext = data.file.type === "image/png" ? "png" : data.file.type === "image/webp" ? "webp" : "jpg";
     const path = `qr-${Date.now()}.${ext}`;
-    const { error } = await supabaseAdmin.storage.from("payment-qr").upload(path, await data.file.arrayBuffer(), { contentType: data.file.type });
+    const { error } = await supabaseAdmin.storage.from("payment-qr").upload(path, bytes, { contentType: data.file.type });
     if (error) throw new Error("Could not upload the QR image");
     const { error: e2 } = await supabaseAdmin.from("payment_settings").upsert({ id: true, qr_image_path: path, updated_at: new Date().toISOString(), updated_by: context.userId });
     if (e2) throw new Error("Could not save the QR image");
@@ -621,7 +632,7 @@ const importRowsSchema = z.object({
   headers: z.array(z.enum(CSV_COLUMNS as [CsvColumn, ...CsvColumn[]])).max(CSV_COLUMNS.length),
   rows: z.array(z.object({
     rowNumber: z.number().int().min(1).max(100000),
-    values: z.record(z.string(), z.string().max(5000)),
+    values: z.record(z.string().max(80), z.string().max(5000)),
   })).min(1).max(MAX_IMPORT_BATCH_ROWS),
 });
 
@@ -667,7 +678,7 @@ export const applyCatalogImport = createServerFn({ method: "POST" })
           if (error) throw new Error(error.code === "23505" ? "That web address is already used" : "Could not update the product");
         }
       } catch (err) {
-        const message = err instanceof Error ? err.message : "Could not save the product";
+        const message = formatSafeImportError(err, "Could not save the product");
         for (const rowNumber of p.rowNumbers) results.push({ rowNumber, product: p.key, outcome: "failed", message });
         continue;
       }
@@ -685,7 +696,7 @@ export const applyCatalogImport = createServerFn({ method: "POST" })
           if (error) throw new Error(error.code === "23505" ? `Option code ${o.payload.sku} is already used` : "Could not save the option");
           results.push({ rowNumber: o.rowNumber, product: p.key, outcome: o.action === "create" ? "created" : "updated" });
         } catch (err) {
-          results.push({ rowNumber: o.rowNumber, product: p.key, outcome: "failed", message: err instanceof Error ? err.message : "Could not save the option" });
+          results.push({ rowNumber: o.rowNumber, product: p.key, outcome: "failed", message: formatSafeImportError(err, "Could not save the option") });
         }
       }
     }
@@ -1142,7 +1153,7 @@ export const createOrderDispute = createServerFn({ method: "POST" })
         order_id: z.string().uuid(),
         dispute_type: z.enum(DISPUTE_TYPES),
         reason: z.string().trim().min(5).max(1000),
-        refund_amount: z.number().min(0).nullable().optional(),
+        refund_amount: z.number().finite().min(0).max(MAX_DISPUTE_REFUND_AMOUNT).nullable().optional(),
         refund_currency: z.enum(DISPUTE_CURRENCIES).nullable().optional(),
         refund_reference: z.string().trim().max(120).nullable().optional(),
         resolution_note: z.string().trim().max(1000).nullable().optional(),
@@ -1238,7 +1249,7 @@ export const updateOrderDispute = createServerFn({ method: "POST" })
         status: z.enum(DISPUTE_STATUSES),
         resolution_note: z.string().trim().max(1000).nullable().optional(),
         refund_reference: z.string().trim().max(120).nullable().optional(),
-        refund_amount: z.number().min(0).nullable().optional(),
+        refund_amount: z.number().finite().min(0).max(MAX_DISPUTE_REFUND_AMOUNT).nullable().optional(),
         refund_currency: z.enum(DISPUTE_CURRENCIES).nullable().optional(),
       })
       .parse(input),

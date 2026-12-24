@@ -138,7 +138,7 @@ function TrackOrderPage() {
           order. If you were signed in, it is also in your account.
         </p>
 
-        <form onSubmit={submit} className="mt-6 grid gap-3 md:max-w-xl" noValidate>
+        <form onSubmit={submit} className="mt-6 grid gap-3 md:max-w-xl print:hidden" noValidate>
           <label htmlFor="tracking-order-number" className="block">
             <span className="font-display text-xs text-muted-foreground">Order number</span>
             <input
@@ -230,13 +230,13 @@ function TrackOrderPage() {
           </p>
         </section>
 
-        <section className="mt-10" aria-labelledby="timeline-receipt-help">
+        <section className="mt-10 print:hidden" aria-labelledby="timeline-receipt-help">
           <h2 id="timeline-receipt-help" className="font-display text-lg font-medium">Timeline and receipt</h2>
           <p className="mt-2 text-sm text-foreground/80">{ORDER_TRACKING_TIMELINE}</p>
           <p className="mt-2 text-sm text-foreground/80">{ORDER_RECEIPT_SUMMARY}</p>
         </section>
 
-        <section className="mt-10" aria-labelledby="refund-help">
+        <section className="mt-10 print:hidden" aria-labelledby="refund-help">
           <h2 id="refund-help" className="font-display text-lg font-medium">Refunds and order problems</h2>
           <p className="mt-2 text-sm text-foreground/80">
             To ask for a refund or report a problem, <Link to="/support" className="text-primary underline">contact support</Link> or

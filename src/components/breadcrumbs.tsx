@@ -4,7 +4,7 @@ export type Crumb = { label: string; to?: string; params?: Record<string, string
 
 export function Breadcrumbs({ items }: { items: Crumb[] }) {
   return (
-    <nav aria-label="Breadcrumb" className="mb-4">
+    <nav aria-label="Breadcrumb" className="mb-4 print:hidden">
       <ol className="flex flex-wrap items-center gap-1 font-display text-sm text-muted-foreground">
         {items.map((item, index) => (
           <li key={`${item.label}-${index}`} className="flex items-center gap-1">

@@ -42,7 +42,9 @@ export function StorefrontError({ reset }: { reset: () => void }) {
         <div role="alert">
           <EmptyState icon={AlertCircle} title="Please try again" text="The product information could not be loaded. Retry or contact support if the problem continues." action={
             <div className="flex flex-wrap justify-center gap-2">
-              <Button onClick={() => { void router.invalidate(); reset(); }}>Try again</Button>
+              <Button type="button" onClick={() => { void router.invalidate(); reset(); }}>Try again</Button>
+              <Button asChild variant="outline"><Link to="/catalog">Browse catalog</Link></Button>
+              <Button asChild variant="outline"><Link to="/track-order">Track an order</Link></Button>
               <Button asChild variant="outline"><Link to="/support">Contact support</Link></Button>
             </div>
           } />

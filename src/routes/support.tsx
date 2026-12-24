@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { loadSupabaseClientIfSession } from "@/integrations/supabase/lazy-client";
 import { SITE_URL, WHATSAPP_DISPLAY, whatsappLink } from "@/lib/format";
 import { CUSTOMER_CREDENTIAL_WARNING } from "@/lib/supplier-safety";
+import { MAX_SUPPORT_DESCRIPTION_LENGTH, MAX_SUPPORT_ORDER_NUMBER_LENGTH, validateSupportTicketInput } from "@/lib/server-input-validation";
 import { restoreSupportIssueType, SUPPORT_ISSUE_TYPES, type SupportIssueType } from "@/lib/support-issues";
 import { breadcrumbLd, pageLd, canonicalLinks } from "@/lib/seo";
 
@@ -60,6 +61,7 @@ function SupportPage() {
   const [description, setDescription] = useState("");
   const [website, setWebsite] = useState("");
   const [status, setStatus] = useState<"idle" | "sending" | "sent" | "signin" | "error">("idle");
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   useEffect(() => {
     try {
@@ -77,10 +79,13 @@ function SupportPage() {
     event.preventDefault();
     if (status === "sending") return;
     if (website) return;
-    if (!description.trim()) {
+    const validated = validateSupportTicketInput({ issueType, orderNumber, description });
+    if (!validated.ok) {
+      setErrorMessage(validated.error);
       setStatus("error");
       return;
     }
+    setErrorMessage(null);
     setStatus("sending");
     // Signed-out visitors have no stored session, so they get the sign-in prompt without downloading Supabase JS.
     const supabase = await loadSupabaseClientIfSession();
@@ -92,11 +97,14 @@ function SupportPage() {
     }
     const { error } = await supabase.from("support_tickets").insert({
       user_id: user.id,
-      issue_type: issueType,
-      description,
-      order_number: orderNumber || null,
+      ...validated.data,
     });
-    setStatus(error ? "error" : "sent");
+    if (error) {
+      setErrorMessage("We could not send your request right now. Please try again or message us on WhatsApp.");
+      setStatus("error");
+      return;
+    }
+    setStatus("sent");
   };
 
   return (
@@ -173,6 +181,7 @@ function SupportPage() {
               <span className="font-display text-xs text-muted-foreground">Order number, if you have one</span>
               <input
                 id="support-order"
+                maxLength={MAX_SUPPORT_ORDER_NUMBER_LENGTH}
                 value={orderNumber}
                 onChange={(event) => setOrderNumber(event.target.value)}
                 className="mt-1 min-h-11 w-full rounded-md border border-border bg-card px-3 font-display text-sm focus:border-primary"
@@ -188,6 +197,7 @@ function SupportPage() {
                 value={description}
                 onChange={(event) => setDescription(event.target.value)}
                 rows={4}
+                maxLength={MAX_SUPPORT_DESCRIPTION_LENGTH}
                 required
                 className="mt-1 w-full rounded-md border border-border bg-card p-3 font-display text-sm focus:border-primary"
               />
@@ -204,7 +214,7 @@ function SupportPage() {
                 WhatsApp instead.
               </p>
             )}
-            {status === "error" && <p id="support-description-error" role="alert" className="text-sm text-destructive">Please describe the problem and try again.</p>}
+            {status === "error" && <p id="support-description-error" role="alert" className="text-sm text-destructive">{errorMessage ?? "Please describe the problem and try again."}</p>}
           </form>
         </section>
 

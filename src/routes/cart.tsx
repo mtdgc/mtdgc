@@ -43,10 +43,14 @@ function CartPage() {
         {!hydrated ? (
           <p className="mt-6 text-sm text-muted-foreground">Loading your cart.</p>
         ) : lines.length === 0 ? (
-          <div className="mt-8 rounded-lg border border-border py-14 text-center">
+          <div className="mt-8 rounded-lg border border-border px-4 py-14 text-center">
             <p className="font-display font-medium">Your MTDGC cart is empty</p>
-            <p className="mt-1 text-sm text-muted-foreground">Browse the catalog to start an order.</p>
-            <Button asChild className="mt-4"><Link to="/catalog">Browse the catalog</Link></Button>
+            <p className="mt-1 text-sm text-muted-foreground">Browse the catalog to start an order, or check an existing order below.</p>
+            <div className="mt-4 flex flex-wrap justify-center gap-2">
+              <Button asChild><Link to="/catalog">Browse catalog</Link></Button>
+              <Button asChild variant="outline"><Link to="/track-order">Track an order</Link></Button>
+              <Button asChild variant="outline"><Link to="/support">Contact support</Link></Button>
+            </div>
           </div>
         ) : (
           <>
@@ -84,10 +88,10 @@ function CartPage() {
                     )}
                   </div>
                   <div className="flex items-center gap-1">
-                    <Button variant="outline" size="icon" disabled={line.quantity <= 1} aria-label={`Reduce quantity of ${line.productName}`} onClick={() => setQuantity(line.sku, line.quantity - 1)}>−</Button>
+                    <Button type="button" variant="outline" size="icon" disabled={line.quantity <= 1} aria-label={`Reduce quantity of ${line.productName}`} onClick={() => setQuantity(line.sku, line.quantity - 1)}>−</Button>
                     <span className="w-6 text-center font-display text-sm">{line.quantity}</span>
-                    <Button variant="outline" size="icon" disabled={line.quantity >= MAX_QTY} aria-label={`Increase quantity of ${line.productName}`} onClick={() => setQuantity(line.sku, line.quantity + 1)}>+</Button>
-                    <Button variant="ghost" size="sm" onClick={() => remove(line.sku)}>Remove</Button>
+                    <Button type="button" variant="outline" size="icon" disabled={line.quantity >= MAX_QTY} aria-label={`Increase quantity of ${line.productName}`} onClick={() => setQuantity(line.sku, line.quantity + 1)}>+</Button>
+                    <Button type="button" variant="ghost" size="sm" onClick={() => remove(line.sku)}>Remove</Button>
                   </div>
                 </li>
               ))}
@@ -107,7 +111,7 @@ function CartPage() {
               <div className="mt-4 flex flex-wrap gap-2">
                 <Button asChild size="lg"><Link to="/checkout">Continue to checkout</Link></Button>
                 <Button asChild variant="outline"><Link to="/catalog">Continue shopping</Link></Button>
-                <Button variant="outline" onClick={clear}>Clear cart</Button>
+                <Button type="button" variant="outline" onClick={clear}>Clear cart</Button>
               </div>
             </div>
           </>

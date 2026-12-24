@@ -53,7 +53,7 @@ function useFooterGroups() {
 export function SiteFooter() {
   const groups = useFooterGroups();
   return (
-    <footer className="border-t border-border bg-panel">
+    <footer className="border-t border-border bg-panel print:hidden">
       <div className="mx-auto max-w-6xl px-4 py-10">
         <div className="grid gap-8 md:grid-cols-[1.2fr_repeat(4,0.6fr)]">
           <div>

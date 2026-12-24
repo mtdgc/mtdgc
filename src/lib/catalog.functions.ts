@@ -7,6 +7,7 @@ import { publicDeliveryMethod } from "@/lib/format";
 import { pricesHidden } from "@/lib/price-visibility";
 import { LANDINGS } from "@/lib/landings";
 import { guidesWithOrderable, orderableOnly } from "@/lib/storefront-lists";
+import { isValidCatalogSlug } from "@/lib/server-input-validation";
 
 export type Variant = {
   id: string;
@@ -156,7 +157,7 @@ function cached<T>(key: string, load: () => Promise<T>): Promise<T> {
 
 export function parseSlugInput(data: { slug: string }): { slug: string } {
   const slug = typeof data?.slug === "string" ? data.slug.trim() : "";
-  if (!slug || slug.length > 160) {
+  if (!isValidCatalogSlug(slug)) {
     throw new Error("Invalid catalog address.");
   }
   return { slug };

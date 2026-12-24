@@ -63,6 +63,11 @@ function PoliciesPage() {
             </li>
           ))}
         </ul>
+        <div className="mt-8 flex flex-wrap gap-2">
+          <Link to="/catalog" className="inline-flex min-h-11 items-center justify-center rounded-md bg-primary px-4 py-2 font-display text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90">Browse catalog</Link>
+          <Link to="/track-order" className="inline-flex min-h-11 items-center justify-center rounded-md border border-border bg-card px-4 py-2 font-display text-sm font-medium transition-colors hover:border-primary/50">Track an order</Link>
+          <Link to="/support" className="inline-flex min-h-11 items-center justify-center rounded-md border border-border bg-card px-4 py-2 font-display text-sm font-medium transition-colors hover:border-primary/50">Contact support</Link>
+        </div>
       </main>
       <SiteFooter />
     </div>
