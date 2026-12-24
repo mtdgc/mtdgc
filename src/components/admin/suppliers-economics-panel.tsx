@@ -76,19 +76,19 @@ const REGION_LABELS: Record<SupplierRegionFocus, string> = {
 };
 
 const STATUS_BADGE: Record<SupplierStatus, string> = {
-  active: "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
-  paused: "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300",
+  active: "border-emerald-500/30 bg-emerald-500/10 text-emerald-300",
+  paused: "border-amber-500/30 bg-amber-500/10 text-amber-300",
   archived: "border-border bg-muted text-muted-foreground",
 };
 
 const MARGIN_BADGE: Record<MarginHealthStatus, { label: string; className: string }> = {
   healthy: {
     label: "Healthy",
-    className: "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
+    className: "border-emerald-500/30 bg-emerald-500/10 text-emerald-300",
   },
   thin: {
     label: "Thin",
-    className: "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300",
+    className: "border-amber-500/30 bg-amber-500/10 text-amber-300",
   },
   negative: {
     label: "Negative",
@@ -498,7 +498,7 @@ export function SuppliersEconomicsPanel({
           </div>
         </div>
 
-        <div className="mt-4 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-200">
+        <div className="mt-4 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-200">
           Compliance rule: No password, OTP, or account-credential suppliers are allowed. Only register official or code-based digital suppliers.
         </div>
 
@@ -755,13 +755,13 @@ export function SuppliersEconomicsPanel({
           <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
             <div className="rounded-lg border border-border bg-background/60 p-3">
               <p className="text-xs text-muted-foreground">Healthy (&gt;=10%)</p>
-              <p className="mt-1 font-display text-xl font-semibold text-emerald-700 dark:text-emerald-300">
+              <p className="mt-1 font-display text-xl font-semibold text-emerald-300">
                 {counts.healthy}
               </p>
             </div>
             <div className="rounded-lg border border-border bg-background/60 p-3">
               <p className="text-xs text-muted-foreground">Thin (0% to &lt;10%)</p>
-              <p className="mt-1 font-display text-xl font-semibold text-amber-700 dark:text-amber-300">
+              <p className="mt-1 font-display text-xl font-semibold text-amber-300">
                 {counts.thin}
               </p>
             </div>
@@ -897,9 +897,9 @@ export function SuppliersEconomicsPanel({
                             (calc.status === "negative"
                               ? "text-destructive"
                               : calc.status === "healthy"
-                                ? "text-emerald-700 dark:text-emerald-300"
+                                ? "text-emerald-300"
                                 : calc.status === "thin"
-                                  ? "text-amber-700 dark:text-amber-300"
+                                  ? "text-amber-300"
                                   : "text-muted-foreground")
                           }
                         >

@@ -61,10 +61,10 @@ const EMPTY_NEW_FORM: NewDisputeFormState = {
 };
 
 function statusBadgeClass(status: DisputeStatus): string {
-  if (status === "open") return "border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300";
-  if (status === "investigating") return "border-sky-500/30 bg-sky-500/10 text-sky-800 dark:text-sky-300";
+  if (status === "open") return "border-amber-500/30 bg-amber-500/10 text-amber-300";
+  if (status === "investigating") return "border-sky-500/30 bg-sky-500/10 text-sky-300";
   if (status === "resolved_refunded" || status === "resolved_fulfilled") {
-    return "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300";
+    return "border-emerald-500/30 bg-emerald-500/10 text-emerald-300";
   }
   if (status === "rejected") return "border-destructive/30 bg-destructive/10 text-destructive";
   return "border-border bg-muted text-muted-foreground";

@@ -28,13 +28,13 @@ export interface OrderTimelineReceiptOrder {
 
 function stepBadgeClass(state: TimelineStepState): string {
   if (state === "completed") {
-    return "border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300";
+    return "border-emerald-500/40 bg-emerald-500/15 text-emerald-300";
   }
   if (state === "current") {
     return "border-primary bg-primary text-primary-foreground";
   }
   if (state === "attention") {
-    return "border-amber-500/40 bg-amber-500/15 text-amber-800 dark:text-amber-300";
+    return "border-amber-500/40 bg-amber-500/15 text-amber-300";
   }
   return "border-border bg-secondary text-muted-foreground";
 }
@@ -178,7 +178,7 @@ export function OrderTimelineReceipt({ order }: { order: OrderTimelineReceiptOrd
         <p
           role="status"
           aria-live="polite"
-          className={copyError ? "mt-2 text-xs text-amber-700 dark:text-amber-300 print:hidden" : "sr-only"}
+          className={copyError ? "mt-2 text-xs text-amber-300 print:hidden" : "sr-only"}
         >
           {copyError || copyStatus}
         </p>

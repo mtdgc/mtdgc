@@ -40,7 +40,7 @@ export function CopyButton({ label, value }: { label: string; value: string }) {
         {state === "copied" ? <Check className="size-3.5 text-primary" aria-hidden="true" /> : <Copy className="size-3.5" aria-hidden="true" />}
         <span>{state === "copied" ? COPY_SUCCESS_MESSAGE : "Copy"}</span>
       </button>
-      <span role="status" aria-live="polite" className={state === "failed" ? "max-w-40 text-right text-xs text-amber-700 dark:text-amber-300" : "sr-only"}>
+      <span role="status" aria-live="polite" className={state === "failed" ? "max-w-40 text-right text-xs text-amber-300" : "sr-only"}>
         {state === "copied" ? `${label} copied` : state === "failed" ? COPY_FAILURE_MESSAGE : ""}
       </span>
     </div>

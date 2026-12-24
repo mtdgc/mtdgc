@@ -52,7 +52,7 @@ function actionBadgeClass(action: string): string {
     return "border-destructive/30 bg-destructive/10 text-destructive";
   }
   if (action.endsWith(".create") || action.endsWith(".approve") || action.endsWith(".verify")) {
-    return "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300";
+    return "border-emerald-500/30 bg-emerald-500/10 text-emerald-300";
   }
   return "border-border bg-muted/50 text-foreground";
 }
