@@ -18,6 +18,7 @@ export function renderErrorPage(): string {
     <meta charset="utf-8" />
     <title>This page didn't load | MTDGC</title>
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
     <meta name="theme-color" content="#070b09" />
     <style>
       body { font: 15px/1.5 system-ui, -apple-system, sans-serif; background: #070b09; color: #f4fff8; display: grid; place-items: center; min-height: 100vh; margin: 0; padding: 1.5rem; }
