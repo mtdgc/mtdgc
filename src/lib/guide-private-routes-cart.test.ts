@@ -63,7 +63,7 @@ describe("guide robots and sitemap agreement", () => {
     const route = read("routes/guides.$slug.tsx");
     const sitemap = read("routes/sitemap[.]xml.ts");
     assert.match(route, /guideListedInSitemap\(landing, availability\)/);
-    assert.match(route, /\.\.\.guideRobotsMeta\(loaderData\?\.guideListed \?\? true\)/);
+    assert.match(route, /guideRobotsMeta\(loaderData\?\.guideListed \?\? true\)/);
     assert.match(sitemap, /guidesListedInSitemap\(LANDINGS, availability\)/);
     assert.doesNotMatch(sitemap, /guidesWithOrderable/);
   });

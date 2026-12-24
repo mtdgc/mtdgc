@@ -135,9 +135,10 @@ describe("home and deals SSR resilience", () => {
 });
 
 describe("sticky header scroll clearance", () => {
-  test("html reserves 8rem of scroll padding and anchored elements reserve 8rem of scroll margin", () => {
+  test("html reserves 8rem of scroll padding once, without a second 8rem scroll margin on anchored elements", () => {
     const css = src("styles.css");
     assert.match(css, /\nhtml \{\n {2}scroll-padding-top: 8rem;\n\}/);
-    assert.match(css, /\n\[id\] \{\n {2}scroll-margin-top: 8rem;\n\}/);
+    // Scroll padding and scroll margin add together, so a global [id] scroll-margin-top would double the offset.
+    assert.doesNotMatch(css, /\n\[id\] \{\n {2}scroll-margin-top:/);
   });
 });

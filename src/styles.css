@@ -168,13 +168,10 @@
 }
 
 /* Anchor jumps, the skip link and keyboard focus scrolling stop below the sticky header (about 110px tall
-   when scrolled). The scroll container padding and the target margin both reserve 8rem (128px). */
+   when scrolled). The scroll container padding reserves 8rem (128px). Scroll padding and a target's scroll
+   margin add together, so anchored elements do not repeat this offset with their own scroll-margin-top. */
 html {
   scroll-padding-top: 8rem;
-}
-
-[id] {
-  scroll-margin-top: 8rem;
 }
 
 @layer base {

@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
  * Inline safe notice for a page whose static sections still render while its catalog section could not load
  * (for example the home page during a database outage). Fixed copy only, never the underlying error.
  */
-export function CatalogUnavailableSection({ onRecovered }: { onRecovered?: () => Promise<unknown> | unknown }) {
+export function CatalogUnavailableSection({ onRecovered, className }: { onRecovered?: () => Promise<unknown> | unknown; className?: string }) {
   const router = useRouter();
   const [retrying, setRetrying] = useState(false);
   const [status, setStatus] = useState("");
@@ -39,7 +39,7 @@ export function CatalogUnavailableSection({ onRecovered }: { onRecovered?: () =>
   };
 
   return (
-    <section aria-labelledby="catalog-unavailable-heading" className="mx-auto max-w-6xl px-4 pt-5 md:pt-8">
+    <section aria-labelledby="catalog-unavailable-heading" className={className ?? "mx-auto max-w-6xl px-4 pt-5 md:pt-8"}>
       <div role="alert" className="rounded-xl border border-border bg-card p-4 text-sm" data-storefront-unavailable>
         <h2 id="catalog-unavailable-heading" ref={headingRef} tabIndex={-1} className="font-display font-medium focus:outline-none">
           Products could not load right now

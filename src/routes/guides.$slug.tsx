@@ -2,6 +2,7 @@ import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { BuyerProtection } from "@/components/buyer-protection";
+import { CatalogUnavailableSection } from "@/components/catalog-unavailable-section";
 import { ProductCard } from "@/components/product-card";
 import { ResellerNotice } from "@/components/reseller-notice";
 import { SiteFooter } from "@/components/site-footer";
@@ -13,6 +14,7 @@ import { SITE_URL } from "@/lib/format";
 import { guideListedInSitemap, guideRobotsMeta } from "@/lib/guide-seo";
 import { getLanding, landingForPayId, LANDINGS, landingPath, type Landing } from "@/lib/landings";
 import { isPayIdEnabled } from "@/lib/payments";
+import { outageHeaders, outageRobotsMeta } from "@/lib/outage-seo";
 import { breadcrumbLd, faqLd, pageLd, canonicalLinks, serializeJsonLd } from "@/lib/seo";
 import { orderableFirst, orderableOnly } from "@/lib/storefront-lists";
 
@@ -46,8 +48,12 @@ export const Route = createFileRoute("/guides/$slug")({
     } catch {
       products = [];
     }
-    return { landing, products, guideListed: guideListedInSitemap(landing, availability) };
+    // When the catalog could not be read, the guide keeps its editorial content but the response becomes
+    // HTTP 503 with no-store and noindex, nofollow (see headers() and head() below).
+    const catalogUnavailable = availability === null;
+    return { landing, products, guideListed: guideListedInSitemap(landing, availability), catalogUnavailable };
   },
+  headers: ({ loaderData }) => outageHeaders(loaderData?.catalogUnavailable === true),
   head: ({ params, loaderData }) => {
     const savedLanding = getLanding(params.slug);
     const landing = loaderData?.landing ?? (savedLanding ? landingForPayId(savedLanding, isPayIdEnabled()) : undefined);
@@ -71,7 +77,9 @@ export const Route = createFileRoute("/guides/$slug")({
         { name: "twitter:image", content: `${SITE_URL}/og/mtdgc.png` },
         { name: "twitter:image:alt", content: `${BRAND_NAME}, ${BRAND_FULL_NAME}` },
         // Same rule as /sitemap.xml: a guide kept out of the sitemap is noindex, follow until it is listed again.
-        ...guideRobotsMeta(loaderData?.guideListed ?? true),
+        ...(loaderData?.catalogUnavailable
+          ? outageRobotsMeta(true)
+          : guideRobotsMeta(loaderData?.guideListed ?? true)),
       ],
       links: canonicalLinks(url ),
       scripts: [
@@ -107,7 +115,7 @@ export const Route = createFileRoute("/guides/$slug")({
 });
 
 function GuidePage() {
-  const { landing, products } = Route.useLoaderData();
+  const { landing, products, catalogUnavailable } = Route.useLoaderData();
   const others = LANDINGS.filter((item) => item.slug !== landing.slug);
   return (
     <div className="min-h-screen bg-background font-body text-foreground antialiased">
@@ -136,7 +144,9 @@ function GuidePage() {
 
         <section className="mt-8" aria-labelledby="guide-products">
           <h2 id="guide-products" className="font-display text-lg font-medium">On the MTDGC catalog</h2>
-          {products.length ? (
+          {catalogUnavailable ? (
+            <CatalogUnavailableSection className="mt-3" />
+          ) : products.length ? (
             <div className="mt-3 grid grid-cols-2 gap-2.5">
               {products.map((product, index) => <ProductCard key={product.id} product={product} priority={index < 2} />)}
             </div>
@@ -149,7 +159,7 @@ function GuidePage() {
               ))}
             </ul>
           )}
-          <p className="mt-3 text-sm text-muted-foreground">Current packs, regions and whether a listing is open for orders are on each product page.</p>
+          {!catalogUnavailable && <p className="mt-3 text-sm text-muted-foreground">Current packs, regions and whether a listing is open for orders are on each product page.</p>}
         </section>
 
         <section className="mt-8" aria-labelledby="guide-faq">
