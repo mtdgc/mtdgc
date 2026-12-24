@@ -51,7 +51,8 @@ const lineSchema = z.object({
   // Snapshot names are compared verbatim with catalogue names, so they are only trimmed and bounded, never cleaned.
   expectedProductName: z.string().trim().min(1).max(120).optional(),
   expectedVariantName: z.string().trim().min(1).max(120).optional(),
-  expectedPriceMinor: z.number().int().positive().optional(),
+  // Compared with catalogue prices (admin cap 100000000 minor units); larger values can never match.
+  expectedPriceMinor: z.number().int().positive().max(100000000).optional(),
 }).refine(
   (line) => !findUnsafeCustomerRequirement(Object.keys(line.fields)),
   { message: UNSAFE_CUSTOMER_REQUIREMENT_MESSAGE },
@@ -123,11 +124,13 @@ async function saveOrder(data: z.infer<typeof orderSchema>) {
       // Best-effort per-IP throttle against order spam; fails open so checkout never blocks on it.
       const { getRequestHeader } = await import("@tanstack/react-start/server");
       const placeHash = await sha256(`place:${resolveClientIp((name) => getRequestHeader(name))}`);
-      const { count, error: countError } = await supabaseAdmin
+      // Best-effort read: if it times out, the throttle fails open like any other read error.
+      const { count, error: countError } = await withDbTimeout((signal) => supabaseAdmin
         .from("order_lookup_attempts")
         .select("id", { count: "exact", head: true })
         .eq("ip_hash", placeHash)
-        .gte("created_at", new Date(Date.now() - 10 * 60 * 1000).toISOString());
+        .gte("created_at", new Date(Date.now() - 10 * 60 * 1000).toISOString())
+        .abortSignal(signal)).catch(() => ({ count: null, error: { message: "timeout" } }));
       if (isOrderPlacementLimited(count, countError)) {
         throw new Error("Too many orders from this connection. Please wait 10 minutes and try again.");
       }
@@ -135,14 +138,17 @@ async function saveOrder(data: z.infer<typeof orderSchema>) {
     }
     let resolvedUserId: string | null = null;
     if (data.bearer) {
-      const { data: u } = await supabaseAdmin.auth.getUser(data.bearer);
-      resolvedUserId = u.user?.id ?? null;
+      // auth.getUser does not accept an abort signal; the race still bounds the wait.
+      // A failed or slow check leaves the order as a guest order, as before.
+      const resolved = await withDbTimeout(() => supabaseAdmin.auth.getUser(data.bearer)).catch(() => null);
+      resolvedUserId = resolved?.data.user?.id ?? null;
     }
     const skus = data.lines.map((l) => l.sku);
-    const { data: variants, error } = await supabaseAdmin
+    const { data: variants, error } = await withDbTimeout((signal) => supabaseAdmin
       .from("product_variants")
       .select("id, sku, name, price_minor, currency, status, product_id, products(id, name, image_url, currency, is_published, status, region, requirements, categories(slug))")
-      .in("sku", skus);
+      .in("sku", skus)
+      .abortSignal(signal));
     if (error) throw new Error("Could not load products");
 
     const resolvedLines = data.lines.map((line) => {
@@ -628,26 +634,28 @@ async function savePaymentProof(
   orderNumber: string,
 ) {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data: order, error: orderError } = await supabaseAdmin
+    const { data: order, error: orderError } = await withDbTimeout((signal) => supabaseAdmin
       .from("orders")
       .select("id, user_id, status, total_minor, updated_at, verification_hash, access_token_hash, guest_email")
       .eq("order_number", orderNumber)
-      .maybeSingle();
+      .abortSignal(signal)
+      .maybeSingle());
     if (orderError) throw new Error("payment proof order query failed");
     let allowed = order ? await hasOrderAccessToken(order, data.accessToken) : false;
     if (order && !allowed && data.bearer && order.user_id) {
-      const { data: u } = await supabaseAdmin.auth.getUser(data.bearer);
+      const { data: u } = await withDbTimeout(() => supabaseAdmin.auth.getUser(data.bearer));
       allowed = isAuthenticatedOrderOwner(order, u.user?.id);
     }
     if (order && !allowed && data.contact) {
       const { getRequestHeader } = await import("@tanstack/react-start/server");
       const ip = resolveClientIp((name) => getRequestHeader(name));
       const ipHash = await sha256(`lookup:${ip.trim()}`);
-      const { count, error: countError } = await supabaseAdmin
+      const { count, error: countError } = await withDbTimeout((signal) => supabaseAdmin
         .from("order_lookup_attempts")
         .select("id", { count: "exact", head: true })
         .eq("ip_hash", ipHash)
-        .gte("created_at", new Date(Date.now() - 600000).toISOString());
+        .gte("created_at", new Date(Date.now() - 600000).toISOString())
+        .abortSignal(signal));
       const rateLimit = evaluateOrderLookupRateLimit(count, countError);
       if (rateLimit === "limited") {
         return { ok: false as const, error: "Too many attempts. Please wait 10 minutes and try again." };
@@ -667,7 +675,7 @@ async function savePaymentProof(
       return { ok: false as const, error: `This order expired because it was not paid within ${UNPAID_ORDER_EXPIRY_HOURS} hours. Please place a new order.` };
     }
 
-    const { data: latest, error: latestError } = await supabaseAdmin.from("payment_proofs").select("resubmit_requested").eq("order_id", order.id).order("created_at", { ascending: false }).limit(1).maybeSingle();
+    const { data: latest, error: latestError } = await withDbTimeout((signal) => supabaseAdmin.from("payment_proofs").select("resubmit_requested").eq("order_id", order.id).order("created_at", { ascending: false }).limit(1).abortSignal(signal).maybeSingle());
     // A failed read is not "no proof yet": never accept a second proof because the check itself failed.
     if (latestError) throw new Error("payment proof lookup failed");
     if (latest && !latest.resubmit_requested) return { ok: false as const, error: "We already have a payment proof for this order." };

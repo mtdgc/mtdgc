@@ -58,7 +58,10 @@ async function loadAuditAdminClient() {
 }
 
 async function assertAdmin(context: Ctx) {
-  const { data, error } = await context.supabase.rpc("has_role", { _user_id: context.userId, _role: "admin" });
+  // Bounded read: a hung role check fails fast with the safe admin envelope instead of holding the function open.
+  const { data, error } = await withDbTimeout((signal) =>
+    context.supabase.rpc("has_role", { _user_id: context.userId, _role: "admin" }).abortSignal(signal),
+  );
   if (!isAdminRoleConfirmed(data, error)) throw new Error("Admin access required");
 }
 
@@ -66,13 +69,23 @@ const productStatus = z.enum(["available", "low_stock", "coming_soon", "out_of_s
 const orderStatus = z.enum(["paid", "verified", "rejected", "processing", "delivered", "cancelled", "refunded"]);
 const slug = z.string().trim().min(2).max(80).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "Use lowercase letters, numbers and dashes");
 
+// Catalog text is stored and shown to customers, so it is bounded and stripped of unsafe invisible characters
+// (controls, zero-width space, bidi overrides) like other admin text. Minimum lengths apply to the cleaned text.
+const adminText = (max: number, min = 0, options: { multiline?: boolean } = {}) => {
+  const cleaned = customerText(max, options);
+  return min > 0 ? cleaned.pipe(z.string().min(min)) : cleaned;
+};
+const adminNullableText = (max: number, options: { multiline?: boolean } = {}) => customerText(max, options).nullable();
+/** Largest value a Postgres integer column accepts. */
+const MAX_PG_INTEGER = 2_147_483_647;
+
 export const updateOrderStatus = createServerFn({ method: "POST" })
   .middleware([safeAdminServerErrors, requireSupabaseAuth])
   .validator((d: unknown) => z.object({ id: z.string().uuid(), status: orderStatus, note: customerText(500, { multiline: true }).optional() }).parse(d))
   .handler(async ({ data, context }) => {
     await assertAdmin(context as Ctx);
     // Read the current status once; the payment gate below reuses this row.
-    const { data: order, error: orderError } = await context.supabase.from("orders").select("id, total_minor, status").eq("id", data.id).maybeSingle();
+    const { data: order, error: orderError } = await withDbTimeout((signal) => context.supabase.from("orders").select("id, total_minor, status").eq("id", data.id).abortSignal(signal).maybeSingle());
     if (orderError) throw new Error("Could not update the order");
     if (!order) throw new Error("Order not found or access denied");
     // Same-status request: nothing changes, so no order write and no duplicate history event.
@@ -80,7 +93,7 @@ export const updateOrderStatus = createServerFn({ method: "POST" })
     // Enforce the order-state transition graph before any write.
     assertValidOrderTransition(order.status, data.status);
     if (["verified", "processing", "delivered"].includes(data.status)) {
-      const { data: proofs, error: proofError } = await context.supabase.from("payment_proofs").select("order_id, status, amount_minor, reviewed_at, reviewed_by").eq("order_id", data.id);
+      const { data: proofs, error: proofError } = await withDbTimeout((signal) => context.supabase.from("payment_proofs").select("order_id, status, amount_minor, reviewed_at, reviewed_by").eq("order_id", data.id).abortSignal(signal));
       if (proofError || !hasVerifiedOrderPayment(order.id, order.total_minor, proofs ?? []) || !["verified", "processing", "delivered"].includes(order.status)) throw new Error(PAYMENT_GATE_ERROR);
     }
     // Conditional on the status we validated, so a concurrent change is not overwritten.
@@ -175,29 +188,29 @@ const listingCurrency = z.enum(LISTING_CURRENCIES, { message: LISTING_CURRENCY_E
 
 const productSchema = z.object({
   id: z.string().uuid().optional(),
-  name: z.string().trim().min(2).max(120),
+  name: adminText(120, 2),
   slug,
-  brand: z.string().trim().min(1).max(80),
-  summary: z.string().trim().min(1).max(300),
-  description: z.string().trim().min(1).max(4000),
+  brand: adminText(80, 1),
+  summary: adminText(300, 1),
+  description: adminText(4000, 1, { multiline: true }),
   category_id: z.string().uuid().nullable(),
-  region: z.string().trim().min(1).max(40),
-  platform: z.string().trim().max(60).nullable(),
-  delivery_method: z.string().trim().min(1).max(120),
-  delivery_time: z.string().trim().min(1).max(120),
-  requirements: z.array(z.string().trim().min(1).max(60)).max(8).refine(
+  region: adminText(40, 1),
+  platform: adminNullableText(60),
+  delivery_method: adminText(120, 1),
+  delivery_time: adminText(120, 1),
+  requirements: z.array(adminText(60, 1)).max(8).refine(
     (requirements) => !findUnsafeCustomerRequirement(requirements),
     { message: UNSAFE_CUSTOMER_REQUIREMENT_MESSAGE },
   ),
   image_url: z.string().trim().url().max(500).refine(isSafeHttpUrl, { message: "Image URL must start with https:// or http://" }).nullable(),
-  seo_title: z.string().trim().min(1).max(70),
-  seo_description: z.string().trim().min(1).max(170),
+  seo_title: adminText(70, 1),
+  seo_description: adminText(170, 1),
   status: productStatus,
   is_published: z.boolean(),
   // Optional so older clients that omit them leave saved values untouched.
-  redemption_instructions: z.string().trim().max(2000).nullable().optional(),
-  refund_eligibility: z.string().trim().min(1).max(300).optional(),
-  tags: z.array(z.string().trim().min(1).max(40)).max(12).optional(),
+  redemption_instructions: adminNullableText(2000, { multiline: true }).optional(),
+  refund_eligibility: adminText(300, 1).optional(),
+  tags: z.array(adminText(40, 1)).max(12).optional(),
   // Listing currency: NPR (default) or AUD. Omitted keeps the saved value on update and means NPR on create.
   currency: listingCurrency.optional(),
 });
@@ -221,7 +234,7 @@ export const saveProduct = createServerFn({ method: "POST" })
     // Read the saved currency before writing so the audit log can record a currency change (from and to).
     let previousCurrency: string | null = null;
     if (id) {
-      const { data: existing } = await context.supabase.from("products").select("currency").eq("id", id).maybeSingle();
+      const { data: existing } = await withDbTimeout((signal) => context.supabase.from("products").select("currency").eq("id", id).abortSignal(signal).maybeSingle());
       previousCurrency = existing ? (normalizeListingCurrency(existing.currency) ?? String(existing.currency ?? "")) || null : null;
     }
     const q = id
@@ -283,10 +296,10 @@ export const archiveProduct = createServerFn({ method: "POST" })
 const variantSchema = z.object({
   id: z.string().uuid().optional(),
   product_id: z.string().uuid(),
-  sku: z.string().trim().min(2).max(80),
-  name: z.string().trim().min(1).max(80),
+  sku: adminText(80, 2),
+  name: adminText(80, 1),
   price_minor: z.number().int().min(0).max(100000000),
-  stock_quantity: z.number().int().min(0).nullable(),
+  stock_quantity: z.number().int().min(0).max(MAX_PG_INTEGER).nullable(),
   status: productStatus,
   is_default: z.boolean(),
   sort_order: z.number().int().min(0).max(1000),
@@ -300,7 +313,7 @@ export const saveVariant = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     await assertAdmin(context as Ctx);
     const { id, currency: requestedCurrency, ...row } = data;
-    const { data: parent, error: parentError } = await context.supabase.from("products").select("currency").eq("id", data.product_id).maybeSingle();
+    const { data: parent, error: parentError } = await withDbTimeout((signal) => context.supabase.from("products").select("currency").eq("id", data.product_id).abortSignal(signal).maybeSingle());
     if (parentError || !parent) throw new Error("Could not save the option");
     const productCurrency = normalizeListingCurrency(parent.currency);
     if (!productCurrency) throw new Error("This product uses a currency other than NPR or AUD. Choose NPR or AUD on the product first.");
@@ -351,10 +364,12 @@ export const archiveVariant = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
+const categorySchema = z.object({ id: z.string().uuid().optional(), name: adminText(80, 2), slug, description: adminText(600, 0, { multiline: true }), sort_order: z.number().int().min(0).max(1000), is_published: z.boolean() });
+
 export const saveCategory = createServerFn({ method: "POST" })
   .middleware([safeAdminServerErrors, requireSupabaseAuth])
   .validator((d: unknown) =>
-    z.object({ id: z.string().uuid().optional(), name: z.string().trim().min(2).max(80), slug, description: z.string().trim().max(600), sort_order: z.number().int().min(0).max(1000), is_published: z.boolean() }).parse(d),
+    categorySchema.parse(d),
   )
   .handler(async ({ data, context }) => {
     await assertAdmin(context as Ctx);
@@ -458,6 +473,8 @@ export const uploadPaymentQr = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
+type SubmittedProofRow = Pick<Database["public"]["Tables"]["payment_proofs"]["Row"], "id" | "order_id" | "transaction_ref" | "amount_minor" | "created_at" | "status">;
+
 export const listPaymentsToVerify = createServerFn({ method: "POST" })
   .middleware([safeAdminServerErrors, requireSupabaseAuth])
   .handler(async ({ context }) => {
@@ -471,9 +488,13 @@ export const listPaymentsToVerify = createServerFn({ method: "POST" })
       .abortSignal(signal));
     if (error) throw new Error("Could not load payments to verify");
     const ids = (orders ?? []).map((o) => o.id);
-    const proofs = ids.length
-      ? (await withDbTimeout((signal) => supabaseAdmin.from("payment_proofs").select("id, order_id, transaction_ref, amount_minor, created_at, status").in("order_id", ids).eq("status", "submitted").abortSignal(signal))).data ?? []
-      : [];
+    let proofs: SubmittedProofRow[] = [];
+    if (ids.length) {
+      const { data: proofRows, error: proofsError } = await withDbTimeout((signal) => supabaseAdmin.from("payment_proofs").select("id, order_id, transaction_ref, amount_minor, created_at, status").in("order_id", ids).eq("status", "submitted").abortSignal(signal));
+      // A failed read is not "no proof submitted": never list waiting orders as if their screenshots were missing.
+      if (proofsError || !proofRows) throw new Error("Could not load payments to verify");
+      proofs = proofRows;
+    }
     const references: { order_id: string; transaction_ref: string }[] = [];
     for (let offset = 0; ids.length; offset += 500) {
       const { data: page, error: referenceError } = await withDbTimeout((signal) => supabaseAdmin.from("payment_proofs").select("order_id, transaction_ref").order("id").range(offset, offset + 499).abortSignal(signal));
@@ -518,14 +539,16 @@ export const reviewPayment = createServerFn({ method: "POST" })
     await assertAdmin(context as Ctx);
     if (data.decision === "reject" && !data.note) throw new Error("Add a note explaining the rejection");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data: proof } = await supabaseAdmin.from("payment_proofs").select("id, order_id, status, transaction_ref").eq("id", data.proofId).maybeSingle();
+    const { data: proof, error: proofReadError } = await withDbTimeout((signal) => supabaseAdmin.from("payment_proofs").select("id, order_id, status, transaction_ref").eq("id", data.proofId).abortSignal(signal).maybeSingle());
+    // A failed read is not a reviewed proof.
+    if (proofReadError) throw new Error("Could not load payments to verify");
     if (!proof || proof.status !== "submitted") throw new Error("This proof has already been reviewed");
     const verified = data.decision === "verify";
     if (verified) {
       // Check all pages, including rejected proofs. Do not treat a rejected reference as reusable.
       // This blocks existing duplicates; concurrent insert protection still requires the held database constraint.
       for (let offset = 0; ; offset += 500) {
-        const { data: references, error: referenceError } = await supabaseAdmin.from("payment_proofs").select("order_id, transaction_ref").order("id").range(offset, offset + 499);
+        const { data: references, error: referenceError } = await withDbTimeout((signal) => supabaseAdmin.from("payment_proofs").select("order_id, transaction_ref").order("id").range(offset, offset + 499).abortSignal(signal));
         if (referenceError || !references) throw new Error("Could not check transaction references. Payment was not verified.");
         if (hasDuplicatePaymentReference(proof.order_id, proof.transaction_ref, references)) throw new Error(DUPLICATE_REFERENCE_ERROR);
         if (references.length < 500) break;
@@ -650,7 +673,7 @@ export const bulkSetProductStatus = createServerFn({ method: "POST" })
 async function allValues(supabase: SupabaseClient<Database>, table: "products" | "product_variants", column: "slug" | "sku"): Promise<Set<string>> {
   const out = new Set<string>();
   for (let offset = 0; ; offset += 1000) {
-    const { data, error } = await supabase.from(table).select(column).range(offset, offset + 999);
+    const { data, error } = await withDbTimeout((signal) => supabase.from(table).select(column).range(offset, offset + 999).abortSignal(signal));
     if (error || !data) throw new Error("Could not check existing names");
     for (const row of data as unknown as Record<string, string>[]) out.add(row[column]!);
     if (data.length < 1000) return out;
@@ -666,9 +689,11 @@ export const duplicateProducts = createServerFn({ method: "POST" })
     const takenSkus = await allValues(context.supabase, "product_variants", "sku");
     const results: { id: string; name: string; ok: boolean; slug?: string; options?: number; message?: string }[] = [];
     for (const id of data.ids) {
-      const { data: product } = await context.supabase.from("products").select("*").eq("id", id).maybeSingle();
+      const { data: product, error: productError } = await withDbTimeout((signal) => context.supabase.from("products").select("*").eq("id", id).abortSignal(signal).maybeSingle());
+      // A failed read is not a missing product.
+      if (productError) { results.push({ id, name: id, ok: false, message: "Could not read the product" }); continue; }
       if (!product) { results.push({ id, name: id, ok: false, message: "Product not found" }); continue; }
-      const { data: variants, error: variantError } = await context.supabase.from("product_variants").select("*").eq("product_id", id);
+      const { data: variants, error: variantError } = await withDbTimeout((signal) => context.supabase.from("product_variants").select("*").eq("product_id", id).abortSignal(signal));
       if (variantError) { results.push({ id, name: product.name, ok: false, message: "Could not read its options" }); continue; }
       const plan = planDuplicate(product, variants ?? [], takenSlugs, takenSkus);
       const { data: created, error } = await context.supabase.from("products").insert(plan.productInsert).select("id").single();
@@ -1269,11 +1294,12 @@ export const createOrderDispute = createServerFn({ method: "POST" })
     }
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data: order, error: orderError } = await supabaseAdmin
+    const { data: order, error: orderError } = await withDbTimeout((signal) => supabaseAdmin
       .from("orders")
       .select("id, order_number, status, currency, total_minor")
       .eq("id", data.order_id)
-      .maybeSingle();
+      .abortSignal(signal)
+      .maybeSingle());
     if (orderError) throw new Error("Could not verify linked order");
     if (!order) throw new Error("Order not found");
 
@@ -1351,11 +1377,12 @@ export const updateOrderDispute = createServerFn({ method: "POST" })
     await assertAdmin(context as Ctx);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
-    const { data: existing, error: fetchError } = await supabaseAdmin
+    const { data: existing, error: fetchError } = await withDbTimeout((signal) => supabaseAdmin
       .from("order_disputes")
       .select("id, order_id, dispute_type, status, reason, resolution_note, refund_reference, refund_amount, refund_currency, resolved_by_user_id, resolved_at")
       .eq("id", data.id)
-      .maybeSingle();
+      .abortSignal(signal)
+      .maybeSingle());
 
     if (fetchError) {
       if (isMissingDisputesTableError(fetchError)) {

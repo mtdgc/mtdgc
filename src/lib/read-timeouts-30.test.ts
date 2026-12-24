@@ -66,14 +66,31 @@ describe("customer order reads are bounded by withDbTimeout", () => {
 });
 
 describe("write mutations are never aborted by withDbTimeout", () => {
-  test("placeOrder and its saveOrder helper contain no timeout wrapper", () => {
-    assert.doesNotMatch(block(ordersSource, "export const placeOrder"), /withDbTimeout/);
-    assert.doesNotMatch(block(ordersSource, "async function saveOrder"), /withDbTimeout/);
+  // Sprint 60: reads that run inside mutation flows are now bounded too, but a write statement itself
+  // (insert, update, upsert, delete, storage upload/remove) is never wrapped or given the timeout signal,
+  // so a timeout can never cancel a mutation halfway.
+  const writeStatement = /\.(insert|update|upsert|delete|upload|remove)\(/;
+
+  function statements(source: string): string[] {
+    // Split on semicolons at statement ends; good enough for these server files.
+    return source.split(/;\s*\n/);
+  }
+
+  function assertWritesUnbounded(source: string, label: string) {
+    for (const statement of statements(source)) {
+      if (!writeStatement.test(statement)) continue;
+      if (/support_tickets/.test(statement)) continue; // support insert is bounded on purpose (sprint 55)
+      assert.doesNotMatch(statement, /withDbTimeout/, label + " wraps a write: " + statement.trim().slice(0, 120));
+      assert.doesNotMatch(statement, /\.abortSignal\(/, label + " aborts a write: " + statement.trim().slice(0, 120));
+    }
+  }
+
+  test("placeOrder writes (order, lines, events, cleanup) are never wrapped or aborted", () => {
+    assertWritesUnbounded(block(ordersSource, "async function saveOrder"), "saveOrder");
   });
 
-  test("payment proof submission and its helper contain no timeout wrapper", () => {
-    assert.doesNotMatch(block(ordersSource, "export const submitPaymentProof"), /withDbTimeout/);
-    assert.doesNotMatch(block(ordersSource, "async function savePaymentProof"), /withDbTimeout/);
+  test("payment proof writes (upload, status move, proof record, cleanup) are never wrapped or aborted", () => {
+    assertWritesUnbounded(block(ordersSource, "async function savePaymentProof"), "savePaymentProof");
   });
 
   test("rate-limit bookkeeping writes stay unbounded", () => {
@@ -104,12 +121,11 @@ describe("write mutations are never aborted by withDbTimeout", () => {
     "export const updateOrderDispute",
   ];
 
-  test("admin mutation handlers contain no timeout wrapper", () => {
-    for (const start of adminWrites) assert.doesNotMatch(block(adminSource, start), /withDbTimeout/, start);
+  test("admin write statements are never wrapped or aborted", () => {
+    for (const start of adminWrites) assertWritesUnbounded(block(adminSource, start), start);
   });
 
-  test("the shared admin role check and audit writer stay unbounded", () => {
-    assert.doesNotMatch(block(adminSource, "async function assertAdmin"), /withDbTimeout/);
+  test("the audit writer stays unbounded", () => {
     assert.doesNotMatch(read("./admin-audit.ts"), /withDbTimeout/);
   });
 

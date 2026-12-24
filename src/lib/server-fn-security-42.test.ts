@@ -211,7 +211,7 @@ describe("server function security manifest", () => {
 
   test("the shared admin guard fails closed unless the role check returns exactly true", () => {
     const admin = read("./admin.functions.ts");
-    assert.match(admin, /async function assertAdmin\(context: Ctx\) \{\s*const \{ data, error \} = await context\.supabase\.rpc\("has_role", \{ _user_id: context\.userId, _role: "admin" \}\);\s*if \(!isAdminRoleConfirmed\(data, error\)\) throw new Error\("Admin access required"\);/);
+    assert.match(admin, /async function assertAdmin\(context: Ctx\) \{\s*(?:\/\/[^\n]*\n\s*)?const \{ data, error \} = await withDbTimeout\(\(signal\) =>\s*context\.supabase\.rpc\("has_role", \{ _user_id: context\.userId, _role: "admin" \}\)\.abortSignal\(signal\),\s*\);\s*if \(!isAdminRoleConfirmed\(data, error\)\) throw new Error\("Admin access required"\);/);
   });
 });
 
@@ -280,7 +280,7 @@ describe("payment proof failure recovery", () => {
   const proof = orders.slice(orders.indexOf("async function savePaymentProof("));
 
   test("a failed latest-proof read is treated as unavailable, not as no proof", () => {
-    assert.match(proof, /const \{ data: latest, error: latestError \} = await supabaseAdmin/);
+    assert.match(proof, /const \{ data: latest, error: latestError \} = await withDbTimeout\(\(signal\) => supabaseAdmin/);
     assert.match(proof, /if \(latestError\) throw new Error\("payment proof lookup failed"\);/);
   });
 

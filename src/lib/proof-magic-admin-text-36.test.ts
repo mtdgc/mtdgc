@@ -168,7 +168,7 @@ describe("admin text sanitization", () => {
   test("catalog CSV import rows and product schemas are not altered", () => {
     const admin = readFileSync("src/lib/admin.functions.ts", "utf8");
     assert.match(admin, /values: z\.record\(z\.string\(\)\.max\(80\), z\.string\(\)\.max\(5000\)\)/);
-    assert.match(admin, /sku: z\.string\(\)\.trim\(\)\.min\(2\)\.max\(80\)/);
+    assert.match(admin, /sku: adminText\(80, 2\)/);
   });
 
   test("nullable admin text strips bidi overrides and controls, keeps null and missing", () => {
