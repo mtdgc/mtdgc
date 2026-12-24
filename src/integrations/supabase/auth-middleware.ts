@@ -2,6 +2,7 @@ import { createMiddleware } from '@tanstack/react-start'
 import { getRequest } from '@tanstack/react-start/server'
 import { createClient } from '@supabase/supabase-js'
 import type { Database } from './types'
+import { withDbTimeout } from '@/lib/db-timeout'
 
 
 
@@ -90,7 +91,16 @@ export const requireSupabaseAuth = createMiddleware({ type: 'function' }).server
       }
     );
 
-    const { data, error } = await supabase.auth.getClaims(token);
+    // Bounded so a hung auth service fails fast with a generic message instead of a platform gateway timeout.
+    // getClaims does not accept an abort signal; the race still bounds the wait, and a late result is ignored.
+    let claimsResult: Awaited<ReturnType<typeof supabase.auth.getClaims>>;
+    try {
+      claimsResult = await withDbTimeout(() => supabase.auth.getClaims(token));
+    } catch {
+      console.error("[Supabase] Server authentication check did not complete in time.");
+      throw new Error(SERVER_AUTH_CONFIG_UNAVAILABLE_MESSAGE);
+    }
+    const { data, error } = claimsResult;
     if (error || !data?.claims) {
       throw new Error('Unauthorized: Invalid token');
     }

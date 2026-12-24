@@ -2,6 +2,7 @@ import { createMiddleware, createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { withDbTimeout } from "@/lib/db-timeout";
 import { hasCheckoutPriceSnapshotChanges } from "@/lib/checkout-price-snapshot";
 import { findUnsafeCustomerRequirement, isSafeCustomerRequirements, UNSAFE_CUSTOMER_REQUIREMENT_MESSAGE } from "@/lib/supplier-safety";
 import { generateOrderReference, normalizeOrderReference } from "@/lib/order-reference";
@@ -322,11 +323,13 @@ async function findOrderForLookup(data: { orderNumber: string; contact: string; 
     const ipHash = await sha256(`lookup:${ip.trim()}`);
     const now = Date.now();
     await supabaseAdmin.from("order_lookup_attempts").delete().lt("created_at", new Date(now - 86400000).toISOString());
-    const { count, error: countError } = await supabaseAdmin
+    // Read-only queries are bounded so a hung database returns the safe "unavailable" status quickly.
+    const { count, error: countError } = await withDbTimeout((signal) => supabaseAdmin
       .from("order_lookup_attempts")
       .select("id", { count: "exact", head: true })
       .eq("ip_hash", ipHash)
-      .gte("created_at", new Date(now - 10 * 60 * 1000).toISOString());
+      .gte("created_at", new Date(now - 10 * 60 * 1000).toISOString())
+      .abortSignal(signal));
     const rateLimit = evaluateOrderLookupRateLimit(count, countError);
     if (rateLimit === "limited") {
       return { status: "rate_limited" as const, message: "Too many attempts. Please wait a few minutes and try again." };
@@ -341,18 +344,20 @@ async function findOrderForLookup(data: { orderNumber: string; contact: string; 
 
     const orderNumber = normalizeOrderReference(data.orderNumber);
     if (!isPlausibleOrderNumber(orderNumber)) return { status: "not_found" as const };
-    const { data: order, error: orderError } = await supabaseAdmin
+    const { data: order, error: orderError } = await withDbTimeout((signal) => supabaseAdmin
       .from("orders")
       .select("id, user_id, status, currency, created_at, total_minor, verification_hash, guest_email, order_items(product_name, variant_name, quantity, unit_price_minor, line_total_minor, products(categories(slug))), order_status_events(status, created_at)")
       .eq("order_number", orderNumber)
-      .maybeSingle();
+      .abortSignal(signal)
+      .maybeSingle());
     // A failed query is not "not found": tell the customer tracking is unavailable instead of denying the order.
     if (orderError) throw new Error("order lookup query failed");
     if (!order) return { status: "not_found" as const };
 
     let allowed = false;
     if (order.user_id && data.bearer) {
-      const { data: user } = await supabaseAdmin.auth.getUser(data.bearer);
+      // auth.getUser does not accept an abort signal; the race still bounds the wait.
+      const { data: user } = await withDbTimeout(() => supabaseAdmin.auth.getUser(data.bearer));
       allowed = isAuthenticatedOrderOwner(order, user.user?.id);
     } else if (!order.user_id) {
       allowed = await hasOrderContactAccess(order, orderNumber, data.contact);
@@ -385,11 +390,12 @@ const safeOrderListErrors = createMiddleware({ type: "function" }).server(async 
 export const listMyOrders = createServerFn({ method: "GET" })
   .middleware([safeOrderListErrors, requireSupabaseAuth])
   .handler(async ({ context }) => {
-    const { data, error } = await context.supabase
+    const { data, error } = await withDbTimeout((signal) => context.supabase
       .from("orders")
       .select("id, order_number, status, currency, total_minor, created_at, order_items(product_name, variant_name, quantity, unit_price_minor, line_total_minor, products(categories(slug))), order_status_events(status, created_at)")
       .eq("user_id", context.userId)
-      .order("created_at", { ascending: false });
+      .order("created_at", { ascending: false })
+      .abortSignal(signal));
     if (error) throw new Error("We could not load your orders.");
     return (data ?? []).map((o) => ({
       id: o.id,
@@ -433,11 +439,12 @@ async function loadOrderForViewer(
 ) {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const baseViewerSelect = "id, user_id, status, currency, created_at, total_minor, verification_hash, access_token_hash, guest_email, order_items(product_name, variant_name, quantity, unit_price_minor, line_total_minor, products(categories(slug)))";
-    const viewerResult = await supabaseAdmin
+    const viewerResult = await withDbTimeout((signal) => supabaseAdmin
       .from("orders")
       .select(`market_journey, recipient_name, recipient_contact, gift_note, ${baseViewerSelect}`)
       .eq("order_number", orderNumber)
-      .maybeSingle();
+      .abortSignal(signal)
+      .maybeSingle());
     let order: {
       id: string;
       user_id: string | null;
@@ -455,11 +462,12 @@ async function loadOrderForViewer(
       order_items?: OrderItemSummarySource[] | null;
     } | null = viewerResult.data;
     if (viewerResult.error && isMissingJourneyColumnError(viewerResult.error)) {
-      const fallback = await supabaseAdmin
+      const fallback = await withDbTimeout((signal) => supabaseAdmin
         .from("orders")
         .select(baseViewerSelect)
         .eq("order_number", orderNumber)
-        .maybeSingle();
+        .abortSignal(signal)
+        .maybeSingle());
       order = fallback.data;
       if (fallback.error) throw new Error("order view query failed");
     } else if (viewerResult.error) {
@@ -468,18 +476,19 @@ async function loadOrderForViewer(
     }
     let allowed = order ? await hasOrderAccessToken(order, data.accessToken) : false;
     if (order && !allowed && data.bearer && order.user_id) {
-      const { data: u } = await supabaseAdmin.auth.getUser(data.bearer);
+      const { data: u } = await withDbTimeout(() => supabaseAdmin.auth.getUser(data.bearer));
       allowed = isAuthenticatedOrderOwner(order, u.user?.id);
     }
     if (!allowed && data.contact) {
       const { getRequestHeader } = await import("@tanstack/react-start/server");
       const ip = resolveClientIp((name) => getRequestHeader(name));
       const ipHash = await sha256(`lookup:${ip.trim()}`);
-      const { count, error: countError } = await supabaseAdmin
+      const { count, error: countError } = await withDbTimeout((signal) => supabaseAdmin
         .from("order_lookup_attempts")
         .select("id", { count: "exact", head: true })
         .eq("ip_hash", ipHash)
-        .gte("created_at", new Date(Date.now() - 10 * 60 * 1000).toISOString());
+        .gte("created_at", new Date(Date.now() - 10 * 60 * 1000).toISOString())
+        .abortSignal(signal));
       if (evaluateOrderLookupRateLimit(count, countError) !== "allowed") {
         return { status: "rate_limited" as const };
       }
@@ -521,12 +530,14 @@ export const getPaymentSettings = createServerFn({ method: "GET" }).handler(asyn
 
 async function loadPaymentSettings() {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-  const { data, error } = await supabaseAdmin.from("payment_settings").select("qr_image_path, bank_name, account_name, account_number, instructions, fonepay_enabled").maybeSingle();
+  const { data, error } = await withDbTimeout((signal) => supabaseAdmin.from("payment_settings").select("qr_image_path, bank_name, account_name, account_number, instructions, fonepay_enabled").abortSignal(signal).maybeSingle());
   if (error) throw new Error("payment settings query failed");
   if (!data) return { configured: false as const };
   let qrUrl: string | null = null;
-  if (data.qr_image_path) {
-    const { data: signed } = await supabaseAdmin.storage.from("payment-qr").createSignedUrl(data.qr_image_path, 3600);
+  const qrImagePath = data?.qr_image_path;
+  if (qrImagePath) {
+    // Storage signing does not accept an abort signal; the race still bounds the wait.
+    const { data: signed } = await withDbTimeout(() => supabaseAdmin.storage.from("payment-qr").createSignedUrl(qrImagePath, 3600));
     qrUrl = signed?.signedUrl ?? null;
   }
   const out = { qrUrl, bankName: data.bank_name, accountName: data.account_name, accountNumber: data.account_number, instructions: data.instructions, fonepay: data.fonepay_enabled };

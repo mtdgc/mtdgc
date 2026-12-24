@@ -34,6 +34,24 @@ export const OUTAGE_PATHS = [
 ];
 export const UNKNOWN_GUIDE_PATH = "/guides/nope-not-a-guide";
 export const SITEMAP_PATH = "/sitemap.xml";
+/** Malformed slugs can never match a listing, so they stay 404 even while the database is unavailable. */
+export const MALFORMED_SLUG_PATHS = ["/categories/Bad_Slug!", "/products/Bad_Slug!"];
+/** Well-formed but unverifiable slugs cannot be confirmed during an outage, so they use the outage contract. */
+export const UNVERIFIABLE_SLUG_PATHS = ["/categories/nope-unknown-category", "/products/nope-unknown-product"];
+/** Static public pages and private order pages that must keep working (never 5xx) during a database outage. */
+export const STATIC_PATHS = [
+  "/deals",
+  "/faq",
+  "/policies",
+  "/policies/privacy",
+  "/policies/terms",
+  "/policies/refunds",
+  "/policies/delivery",
+  "/cart",
+  "/checkout",
+  "/track-order",
+];
+export const MISSING_PATH = "/nope-not-a-page";
 
 const ENV_NAME_PATTERN = /SUPABASE|VITE_SUPABASE/;
 
@@ -131,6 +149,32 @@ export function checkUnknownGuide(res) {
   return failures;
 }
 
+export function checkMalformedSlug(pathname, res) {
+  const failures = [];
+  if (res.status !== 404) failures.push(pathname + ": expected HTTP 404 for a malformed slug, got " + res.status);
+  if (ENV_NAME_PATTERN.test(res.body))
+    failures.push(pathname + ": HTML mentions a database environment variable name");
+  return failures;
+}
+
+export function checkStaticPage(pathname, res) {
+  const failures = [];
+  if (res.status !== 200) failures.push(pathname + ": expected HTTP 200 during an outage, got " + res.status);
+  if (res.headers.has("x-mtdgc-outage"))
+    failures.push(pathname + ": internal outage marker header leaked");
+  if (ENV_NAME_PATTERN.test(res.body))
+    failures.push(pathname + ": HTML mentions a database environment variable name");
+  return failures;
+}
+
+export function checkMissingPage(res) {
+  const failures = [];
+  if (res.status !== 404) failures.push(MISSING_PATH + ": expected HTTP 404, got " + res.status);
+  if (ENV_NAME_PATTERN.test(res.body))
+    failures.push(MISSING_PATH + ": HTML mentions a database environment variable name");
+  return failures;
+}
+
 export function checkSitemap(res) {
   const failures = [];
   if (res.status !== 200) failures.push(SITEMAP_PATH + ": expected HTTP 200, got " + res.status);
@@ -202,6 +246,29 @@ export async function runOutageCheck(options = {}) {
       (unknownFailures.length ? "FAIL " : "ok   ") + UNKNOWN_GUIDE_PATH + " -> " + unknown.status,
     );
 
+    for (const pathname of UNVERIFIABLE_SLUG_PATHS) {
+      const res = await get(base, pathname);
+      const pageFailures = checkOutagePage(pathname, res);
+      failures.push(...pageFailures);
+      log((pageFailures.length ? "FAIL " : "ok   ") + pathname + " -> " + res.status);
+    }
+    for (const pathname of MALFORMED_SLUG_PATHS) {
+      const res = await get(base, pathname);
+      const pageFailures = checkMalformedSlug(pathname, res);
+      failures.push(...pageFailures);
+      log((pageFailures.length ? "FAIL " : "ok   ") + pathname + " -> " + res.status);
+    }
+    for (const pathname of STATIC_PATHS) {
+      const res = await get(base, pathname);
+      const pageFailures = checkStaticPage(pathname, res);
+      failures.push(...pageFailures);
+      log((pageFailures.length ? "FAIL " : "ok   ") + pathname + " -> " + res.status);
+    }
+    const missing = await get(base, MISSING_PATH);
+    const missingFailures = checkMissingPage(missing);
+    failures.push(...missingFailures);
+    log((missingFailures.length ? "FAIL " : "ok   ") + MISSING_PATH + " -> " + missing.status);
+
     const sitemap = await get(base, SITEMAP_PATH);
     const sitemapFailures = checkSitemap(sitemap);
     failures.push(...sitemapFailures);
@@ -230,7 +297,13 @@ async function main() {
   console.log(
     "check-outage-http: PASSED (" +
       OUTAGE_PATHS.length +
-      " outage pages, unknown guide 404, sitemap fallback)",
+      " outage pages, unknown guide 404, " +
+        UNVERIFIABLE_SLUG_PATHS.length +
+        " unverifiable slugs, " +
+        MALFORMED_SLUG_PATHS.length +
+        " malformed slugs 404, " +
+        STATIC_PATHS.length +
+        " static pages, missing page 404, sitemap fallback)",
   );
 }
 

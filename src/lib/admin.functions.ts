@@ -4,7 +4,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { safeAdminServerErrors } from "@/lib/safe-server-errors";
+import { ADMIN_REQUEST_UNAVAILABLE_MESSAGE, safeAdminServerErrors } from "@/lib/safe-server-errors";
+import { withDbTimeout } from "@/lib/db-timeout";
 import { findUnsafeCustomerRequirement, UNSAFE_CUSTOMER_REQUIREMENT_MESSAGE } from "@/lib/supplier-safety";
 import {
   formatSafeImportError,
@@ -129,9 +130,11 @@ export const getAdminOrderDashboard = createServerFn({ method: "POST" })
     const rows: import("@/lib/order-dashboard").DashboardOrder[] = [];
     const since = data.days ? new Date(Date.now() - data.days * 86400000).toISOString() : null;
     for (let offset = 0; ; offset += 500) {
-      let query = context.supabase.from("orders").select("id, order_number, status, total_minor, created_at, order_status_events(status, created_at), payment_proofs(status, reviewed_at), order_items(fields)").order("created_at", { ascending: false }).order("id").range(offset, offset + 499);
-      if (since) query = query.gte("created_at", since);
-      const { data: page, error } = await query;
+      const { data: page, error } = await withDbTimeout((signal) => {
+        let query = context.supabase.from("orders").select("id, order_number, status, total_minor, created_at, order_status_events(status, created_at), payment_proofs(status, reviewed_at), order_items(fields)").order("created_at", { ascending: false }).order("id").range(offset, offset + 499).abortSignal(signal);
+        if (since) query = query.gte("created_at", since);
+        return query;
+      });
       if (error || !page) throw new Error("Could not load the order dashboard. Counts and metrics are unavailable.");
       rows.push(...page.map((order) => ({
         id: order.id, order_number: order.order_number, status: order.status, total_minor: order.total_minor, created_at: order.created_at,
@@ -343,7 +346,9 @@ export const getAdminPaymentSettings = createServerFn({ method: "POST" })
   .middleware([safeAdminServerErrors, requireSupabaseAuth])
   .handler(async ({ context }) => {
     await assertAdmin(context as Ctx);
-    const { data } = await context.supabase.from("payment_settings").select("*").maybeSingle();
+    const { data, error } = await withDbTimeout((signal) => context.supabase.from("payment_settings").select("*").abortSignal(signal).maybeSingle());
+    // A failed read must not look like payment settings that were never saved.
+    if (error) throw new Error(ADMIN_REQUEST_UNAVAILABLE_MESSAGE);
     return data as null | { qr_image_path: string | null; bank_name: string | null; account_name: string | null; account_number: string | null; instructions: string | null; fonepay_enabled: boolean };
   });
 
@@ -415,19 +420,20 @@ export const listPaymentsToVerify = createServerFn({ method: "POST" })
   .handler(async ({ context }) => {
     await assertAdmin(context as Ctx);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data: orders, error } = await supabaseAdmin
+    const { data: orders, error } = await withDbTimeout((signal) => supabaseAdmin
       .from("orders")
       .select("id, order_number, currency, total_minor, updated_at")
       .eq("status", "payment_submitted")
-      .order("updated_at", { ascending: true });
+      .order("updated_at", { ascending: true })
+      .abortSignal(signal));
     if (error) throw new Error("Could not load payments to verify");
     const ids = (orders ?? []).map((o) => o.id);
     const proofs = ids.length
-      ? (await supabaseAdmin.from("payment_proofs").select("id, order_id, transaction_ref, amount_minor, created_at, status").in("order_id", ids).eq("status", "submitted")).data ?? []
+      ? (await withDbTimeout((signal) => supabaseAdmin.from("payment_proofs").select("id, order_id, transaction_ref, amount_minor, created_at, status").in("order_id", ids).eq("status", "submitted").abortSignal(signal))).data ?? []
       : [];
     const references: { order_id: string; transaction_ref: string }[] = [];
     for (let offset = 0; ids.length; offset += 500) {
-      const { data: page, error: referenceError } = await supabaseAdmin.from("payment_proofs").select("order_id, transaction_ref").order("id").range(offset, offset + 499);
+      const { data: page, error: referenceError } = await withDbTimeout((signal) => supabaseAdmin.from("payment_proofs").select("order_id, transaction_ref").order("id").range(offset, offset + 499).abortSignal(signal));
       if (referenceError || !page) throw new Error("Could not check transaction references. Verification is unavailable.");
       references.push(...page);
       if (page.length < 500) break;
@@ -444,9 +450,13 @@ export const getPaymentProofUrl = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     await assertAdmin(context as Ctx);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data: proof } = await supabaseAdmin.from("payment_proofs").select("storage_path").eq("id", data.proofId).maybeSingle();
+    const { data: proof, error: proofError } = await withDbTimeout((signal) => supabaseAdmin.from("payment_proofs").select("storage_path").eq("id", data.proofId).abortSignal(signal).maybeSingle());
+    // A failed read is not a missing proof.
+    if (proofError) throw new Error("Could not open the screenshot");
     if (!proof) throw new Error("Proof not found");
-    const { data: signed, error } = await supabaseAdmin.storage.from("payment-proofs").createSignedUrl(proof.storage_path, 300);
+    const proofStoragePath = proof.storage_path;
+    // Storage signing does not accept an abort signal; the race still bounds the wait.
+    const { data: signed, error } = await withDbTimeout(() => supabaseAdmin.storage.from("payment-proofs").createSignedUrl(proofStoragePath, 300));
     if (error || !signed) throw new Error("Could not open the screenshot");
     return { url: signed.signedUrl };
   });
@@ -528,14 +538,14 @@ const CATALOG_SELECT =
 async function loadAdminCatalog(supabase: SupabaseClient<Database>): Promise<CurrentCatalog> {
   const products: CurrentProduct[] = [];
   for (let offset = 0; ; offset += 500) {
-    const { data, error } = await supabase.from("products").select(CATALOG_SELECT).order("slug").range(offset, offset + 499);
+    const { data, error } = await withDbTimeout((signal) => supabase.from("products").select(CATALOG_SELECT).order("slug").range(offset, offset + 499).abortSignal(signal));
     if (error || !data) throw new Error("Could not load the catalog");
     products.push(...(data as unknown as (Omit<CurrentProduct, "requirements"> & { requirements: unknown })[]).map((p) => ({
       ...p, requirements: Array.isArray(p.requirements) ? p.requirements.filter((r): r is string => typeof r === "string") : [],
     })));
     if (data.length < 500) break;
   }
-  const { data: categories, error } = await supabase.from("categories").select("id, slug, name").order("sort_order");
+  const { data: categories, error } = await withDbTimeout((signal) => supabase.from("categories").select("id, slug, name").order("sort_order").abortSignal(signal));
   if (error) throw new Error("Could not load the categories");
   return { products, categories: categories ?? [] };
 }
@@ -755,7 +765,8 @@ export const listAdminAuditLogs = createServerFn({ method: "POST" })
       }
     }
 
-    const { data: rows, count, error } = await query;
+    const auditQuery = query;
+    const { data: rows, count, error } = await withDbTimeout((signal) => auditQuery.abortSignal(signal));
     if (error) {
       if (isMissingAuditTableError(error)) {
         return { entries: [] as AdminAuditLogRow[], total: 0, tableReady: false };
@@ -794,21 +805,24 @@ export const listSuppliersAndEconomics = createServerFn({ method: "POST" })
     await assertAdmin(context as Ctx);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
-    const [suppliersRes, economicsRes, variantsRes] = await Promise.all([
+    const [suppliersRes, economicsRes, variantsRes] = await withDbTimeout((signal) => Promise.all([
       supabaseAdmin
         .from("suppliers")
         .select("id, name, status, contact_channel, region_focus, settlement_currency, lead_time_note, requires_customer_credentials, notes, created_at, updated_at")
         .order("status", { ascending: true })
-        .order("name", { ascending: true }),
+        .order("name", { ascending: true })
+        .abortSignal(signal),
       supabaseAdmin
         .from("variant_unit_economics")
         .select("id, variant_id, supplier_id, supplier_sku, cost_amount, cost_currency, fx_rate_to_npr, fx_buffer_pct, payment_fee_pct, fixed_fee_npr, notes, created_at, updated_at")
-        .order("updated_at", { ascending: false }),
+        .order("updated_at", { ascending: false })
+        .abortSignal(signal),
       supabaseAdmin
         .from("product_variants")
         .select("id, sku, name, price_minor, currency, status, stock_quantity, product_id, products(name, slug, status, is_published)")
-        .order("sku", { ascending: true }),
-    ]);
+        .order("sku", { ascending: true })
+        .abortSignal(signal),
+    ]));
 
     const rawVariants = (variantsRes.data ?? []) as Array<{
       id: string;
@@ -1080,11 +1094,12 @@ export const listOrderDisputes = createServerFn({ method: "POST" })
     await assertAdmin(context as Ctx);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
-    const { data: orderRows, error: ordersError } = await supabaseAdmin
+    const { data: orderRows, error: ordersError } = await withDbTimeout((signal) => supabaseAdmin
       .from("orders")
       .select("id, order_number, status, currency, total_minor, created_at")
       .order("created_at", { ascending: false })
-      .limit(200);
+      .limit(200)
+      .abortSignal(signal));
     if (ordersError) {
       throw new Error("Could not load orders for disputes");
     }
@@ -1107,7 +1122,8 @@ export const listOrderDisputes = createServerFn({ method: "POST" })
       query = query.eq("status", data.status);
     }
 
-    const { data: disputeRows, error: disputeError } = await query;
+    const disputeQuery = query;
+    const { data: disputeRows, error: disputeError } = await withDbTimeout((signal) => disputeQuery.abortSignal(signal));
     if (disputeError) {
       if (isMissingDisputesTableError(disputeError)) {
         return {

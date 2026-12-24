@@ -18,6 +18,7 @@ import {
   type ProfileFieldErrors,
 } from "@/lib/account-form";
 import { FocusSafeRetryButton, RetryStatus } from "@/components/focus-safe-retry";
+import { withDbTimeout } from "@/lib/db-timeout";
 import { ACCOUNT_RETRY_FAILED_STATUS, RETRYING_STATUS } from "@/lib/customer-safe-errors";
 import { MAX_PROFILE_DISPLAY_NAME_LENGTH, MAX_PROFILE_EMAIL_LENGTH, MAX_PROFILE_PHONE_LENGTH } from "@/lib/server-input-validation";
 
@@ -94,7 +95,9 @@ function AccountPage() {
     };
     (async () => {
      try {
-      const { data: userData } = await supabase.auth.getUser();
+      // Read-only account loads are bounded so a hung database shows the Retry notice instead of loading forever.
+      // auth.getUser does not accept an abort signal; the race still bounds the wait.
+      const { data: userData } = await withDbTimeout(() => supabase.auth.getUser());
       const user = userData.user;
       if (!user) {
         finish(false);
@@ -102,12 +105,13 @@ function AccountPage() {
       }
       if (active) setEmail(user.email ?? "");
 
-      const [profile, orderRows, wishRows, ticketRows] = await Promise.all([
-        supabase.from("profiles").select("display_name, phone, delivery_email").eq("id", user.id).maybeSingle(),
-        supabase.from("orders").select("id, order_number, status, currency, total_minor, created_at").order("created_at", { ascending: false }),
-        supabase.from("wishlist_items").select("product_id, products(slug, name)"),
-        supabase.from("support_tickets").select("id, issue_type, status, created_at").order("created_at", { ascending: false }),
-      ]);
+      const userId = user.id;
+      const [profile, orderRows, wishRows, ticketRows] = await withDbTimeout((signal) => Promise.all([
+        supabase.from("profiles").select("display_name, phone, delivery_email").eq("id", userId).abortSignal(signal).maybeSingle(),
+        supabase.from("orders").select("id, order_number, status, currency, total_minor, created_at").order("created_at", { ascending: false }).abortSignal(signal),
+        supabase.from("wishlist_items").select("product_id, products(slug, name)").abortSignal(signal),
+        supabase.from("support_tickets").select("id, issue_type, status, created_at").order("created_at", { ascending: false }).abortSignal(signal),
+      ]));
       if (!active) return;
       if (!profile.error && !profile.data) {
         await supabase.from("profiles").upsert({ id: user.id }, { onConflict: "id", ignoreDuplicates: true });

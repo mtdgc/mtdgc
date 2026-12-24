@@ -106,3 +106,50 @@ describe("guide outage handling", () => {
     assert.ok(loader.includes("throw notFound();"));
   });
 });
+
+type OutageScript = {
+  MALFORMED_SLUG_PATHS: string[];
+  UNVERIFIABLE_SLUG_PATHS: string[];
+  STATIC_PATHS: string[];
+  checkMalformedSlug: (pathname: string, res: { status: number; headers: Headers; body: string }) => string[];
+  checkStaticPage: (pathname: string, res: { status: number; headers: Headers; body: string }) => string[];
+  checkMissingPage: (res: { status: number; headers: Headers; body: string }) => string[];
+};
+
+async function loadOutageScript(): Promise<OutageScript> {
+  const url = new URL("../../scripts/check-outage-http.mjs", import.meta.url).href;
+  return (await import(/* @vite-ignore */ url)) as OutageScript;
+}
+
+describe("post-build outage check covers slug and static page contracts", () => {
+  const script = readFileSync(join(root, "scripts", "check-outage-http.mjs"), "utf8");
+
+  test("/deals is static and never reads the database", () => {
+    const deals = src("routes/deals.tsx");
+    assert.doesNotMatch(deals, /loader:|supabase|catalog\.functions|listCatalog/);
+  });
+
+  test("the check asserts malformed slugs stay 404 and unverifiable slugs use the outage contract", async () => {
+    const mod = await loadOutageScript();
+    assert.deepEqual(mod.MALFORMED_SLUG_PATHS, ["/categories/Bad_Slug!", "/products/Bad_Slug!"]);
+    assert.deepEqual(mod.UNVERIFIABLE_SLUG_PATHS, ["/categories/nope-unknown-category", "/products/nope-unknown-product"]);
+    const notFound = { status: 404, headers: new Headers(), body: "<html></html>" };
+    assert.deepEqual(mod.checkMalformedSlug("/products/Bad_Slug!", notFound), []);
+    assert.equal(mod.checkMalformedSlug("/products/Bad_Slug!", { ...notFound, status: 503 }).length, 1);
+    assert.equal(mod.checkMalformedSlug("/products/Bad_Slug!", { ...notFound, body: "SUPABASE_URL" }).length, 1);
+  });
+
+  test("the check asserts static and private pages stay 200 and missing pages stay 404 during an outage", async () => {
+    const mod = await loadOutageScript();
+    for (const path of ["/deals", "/faq", "/policies", "/policies/privacy", "/policies/terms", "/policies/refunds", "/cart", "/checkout", "/track-order"]) {
+      assert.ok(mod.STATIC_PATHS.includes(path), path);
+    }
+    const ok = { status: 200, headers: new Headers(), body: "<html></html>" };
+    assert.deepEqual(mod.checkStaticPage("/faq", ok), []);
+    assert.equal(mod.checkStaticPage("/faq", { ...ok, status: 500 }).length, 1);
+    assert.equal(mod.checkStaticPage("/faq", { ...ok, headers: new Headers({ "x-mtdgc-outage": "1" }) }).length, 1);
+    assert.deepEqual(mod.checkMissingPage({ status: 404, headers: new Headers(), body: "" }), []);
+    assert.equal(mod.checkMissingPage({ status: 200, headers: new Headers(), body: "" }).length, 1);
+    assert.match(script, /for \(const pathname of STATIC_PATHS\)/);
+  });
+});

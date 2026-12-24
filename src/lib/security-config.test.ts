@@ -218,7 +218,9 @@ describe("MT-0165 secret and payment configuration safeguards", () => {
       /\.select\("qr_image_path, bank_name, account_name, account_number, instructions, fonepay_enabled"\)/,
     );
     assert.doesNotMatch(publicSettings, /\.select\(["']\*["']\)/);
-    assert.match(publicSettings, /createSignedUrl\(data\.qr_image_path, 3600\)/);
+    // The QR path is copied to a local constant so the bounded signing call keeps its narrowed type.
+    assert.match(publicSettings, /const qrImagePath = data\?\.qr_image_path;/);
+    assert.match(publicSettings, /createSignedUrl\(qrImagePath, 3600\)/);
     assert.doesNotMatch(publicSettings, /SERVICE_ROLE_KEY|SECRET_KEY|merchant[_-]?key|api[_-]?key/i);
   });
 

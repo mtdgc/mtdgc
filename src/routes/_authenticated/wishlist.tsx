@@ -16,6 +16,7 @@ import {
   WISHLIST_RETRY_FAILED_STATUS,
   customerSafeErrorMessage,
 } from "@/lib/customer-safe-errors";
+import { withDbTimeout } from "@/lib/db-timeout";
 import { wishlistFocusAfterRemove, wishlistRemovedMessage, type WishlistFocusTarget } from "@/lib/wishlist-focus";
 import { Heart } from "lucide-react";
 
@@ -53,10 +54,12 @@ function WishlistPage() {
   const pendingRemoveFocus = useRef<WishlistFocusTarget | null>(null);
 
   const fetchRows = async () => {
-    const { data, error: loadError } = await supabase
+    // Bounded so a hung database shows the Retry notice instead of loading forever.
+    const { data, error: loadError } = await withDbTimeout((signal) => supabase
       .from("wishlist_items")
       .select("product_id, products(slug, name, summary, image_url, status, tags, currency, product_variants(sku, name, status, price_minor, currency))")
-      .order("created_at", { ascending: false });
+      .order("created_at", { ascending: false })
+      .abortSignal(signal));
     if (loadError) throw loadError;
     return (data ?? []) as unknown as Row[];
   };

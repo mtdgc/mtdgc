@@ -70,6 +70,8 @@ describe("MT-0085 payment-proof access policy contract", () => {
       assert.match(source, /\.middleware\(\[[^\]]*\brequireSupabaseAuth\b[^\]]*\]\)/, `${name} must require an authenticated session`);
       assert.equal(firstHandlerStatement(source), "await assertAdmin(context as Ctx);", `${name} must check admin before accessing proof data`);
     }
-    assert.ok(exportedFunction("getPaymentProofUrl").includes("createSignedUrl(proof.storage_path, 300)"));
+    const proofUrlSource = exportedFunction("getPaymentProofUrl");
+    assert.ok(proofUrlSource.includes("const proofStoragePath = proof.storage_path;"));
+    assert.ok(proofUrlSource.includes("createSignedUrl(proofStoragePath, 300)"));
   });
 });
