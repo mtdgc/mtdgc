@@ -377,6 +377,20 @@ export const getOrderForViewer = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const orderNumber = normalizeOrderReference(data.orderNumber);
     if (!isPlausibleOrderNumber(orderNumber)) return { status: "locked" as const };
+    try {
+      return await loadOrderForViewer(data, orderNumber);
+    } catch {
+      // Missing server configuration or a database/network failure must never surface raw error text
+      // (such as environment variable names) to the browser; the order page shows its support fallback.
+      console.error("[orders] order view unavailable");
+      return { status: "unavailable" as const };
+    }
+  });
+
+async function loadOrderForViewer(
+  data: { accessToken?: string | undefined; contact?: string | undefined; bearer?: string | undefined },
+  orderNumber: string,
+) {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const baseViewerSelect = "id, user_id, status, currency, created_at, total_minor, verification_hash, access_token_hash, guest_email, order_items(product_name, variant_name, quantity, unit_price_minor, line_total_minor, products(categories(slug)))";
     const viewerResult = await supabaseAdmin
@@ -448,7 +462,7 @@ export const getOrderForViewer = createServerFn({ method: "POST" })
         items: (order.order_items ?? []).map((i) => summariseOrderItem(i)),
       },
     };
-  });
+}
 
 export const getPaymentSettings = createServerFn({ method: "GET" }).handler(async () => {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");

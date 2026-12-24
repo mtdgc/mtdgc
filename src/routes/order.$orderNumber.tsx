@@ -17,6 +17,7 @@ import { OrderTimelineReceipt } from "@/components/order-timeline-receipt";
 import { PayIdInstructions } from "@/components/payid-instructions";
 import { payIdConfig } from "@/lib/payments";
 import { getMarketJourneyMeta, inferOrderMarketJourney, type MarketJourney } from "@/lib/market-journeys";
+import { normalizeOrderReference } from "@/lib/order-reference";
 
 export const Route = createFileRoute("/order/$orderNumber")({
   head: ({ params }) => ({
@@ -31,7 +32,7 @@ export const Route = createFileRoute("/order/$orderNumber")({
       { name: "twitter:card", content: "summary" },
       { name: "robots", content: "noindex, nofollow" },
     ],
-    links: canonicalLinks(`${SITE_URL}/order/${params.orderNumber}`),
+    links: canonicalLinks(`${SITE_URL}/order/${encodeURIComponent(normalizeOrderReference(params.orderNumber))}`),
   }),
   component: OrderPage,
 });
@@ -51,21 +52,31 @@ type Found = {
 };
 
 function OrderPage() {
-  const { orderNumber } = Route.useParams();
+  const params = Route.useParams();
+  // Accept pasted or lower-case references such as /order/mt123456 or /order/%23mt123456 and work with MT123456.
+  const orderNumber = normalizeOrderReference(params.orderNumber);
   const fetchOrder = useServerFn(getOrderForViewer);
   const [order, setOrder] = useState<Found | null>(null);
-  const [state, setState] = useState<"loading" | "locked" | "found" | "limited">("loading");
+  const [state, setState] = useState<"loading" | "locked" | "found" | "limited" | "unavailable">("loading");
   const [contact, setContact] = useState("");
   const [busy, setBusy] = useState(false);
 
   async function load(withContact?: string) {
-    let accessToken: string | undefined;
-    const key = `mtdgc-order-${orderNumber.toUpperCase()}`;
-    try { accessToken = localStorage.getItem(key) ?? sessionStorage.getItem(key) ?? undefined; } catch { /* ignore */ }
-    const bearer = await getGuestAccessToken();
-    const res = await fetchOrder({ data: { orderNumber, accessToken, contact: withContact, bearer } });
-    if (res.status === "found") { setOrder(res.order); setState("found"); }
-    else setState(res.status === "rate_limited" ? "limited" : "locked");
+    try {
+      let accessToken: string | undefined;
+      const key = `mtdgc-order-${orderNumber}`;
+      try { accessToken = localStorage.getItem(key) ?? sessionStorage.getItem(key) ?? undefined; } catch { /* ignore */ }
+      const bearer = await getGuestAccessToken();
+      const res = await fetchOrder({ data: { orderNumber, accessToken, contact: withContact, bearer } });
+      if (res.status === "found") { setOrder(res.order); setState("found"); }
+      else if (res.status === "rate_limited") setState("limited");
+      else if (res.status === "unavailable") setState("unavailable");
+      else setState("locked");
+    } catch {
+      // Network failures, rejected input or unexpected server errors fall back to the support state
+      // instead of leaving the page stuck on "Loading your order" or raising an uncaught error.
+      setState("unavailable");
+    }
   }
 
   useEffect(() => {
@@ -86,7 +97,7 @@ function OrderPage() {
     <div className="min-h-screen bg-background font-body text-foreground antialiased">
       <SiteHeader />
       <main id="main-content" tabIndex={-1} className="mx-auto max-w-2xl px-4 pb-28 pt-8 focus:outline-none">
-        <h1 className="font-display text-2xl font-medium">Order {orderNumber.toUpperCase()}</h1>
+        <h1 className="font-display text-2xl font-medium break-words">{orderNumber ? `Order ${orderNumber}` : "Your order"}</h1>
         {state === "loading" && <OrderLoading />}
         {(state === "locked" || state === "limited") && (
           <form
@@ -99,6 +110,30 @@ function OrderPage() {
             <input id="order-contact" value={contact} onChange={(e) => setContact(e.target.value)} className="min-h-11 w-full rounded-md border border-input bg-background px-3 text-sm" />
             <Button type="submit" disabled={busy}>{busy ? "Checking" : "View order"}</Button>
           </form>
+        )}
+        {state === "unavailable" && (
+          <section role="alert" className="mt-5 space-y-3 rounded-lg border border-input bg-card p-5 text-sm">
+            <p>We could not load this order right now. Please try again in a few minutes, or contact support with your order number.</p>
+            <div className="flex flex-wrap gap-2 print:hidden">
+              <Button type="button" className="min-h-11" disabled={busy} onClick={async () => { if (busy) return; setBusy(true); setState("loading"); await load(contact || undefined); setBusy(false); }}>
+                {busy ? "Checking" : "Try again"}
+              </Button>
+              <Button asChild variant="outline" className="min-h-11"><Link to="/track-order" search={orderNumber ? { order: orderNumber } : {}}>{orderNumber ? "Track this order" : "Track an order"}</Link></Button>
+              <Button asChild variant="outline" className="min-h-11"><Link to="/support">Contact support</Link></Button>
+            </div>
+            {whatsappLink() && (
+              <p className="text-sm text-muted-foreground print:hidden">
+                <a
+                  href={whatsappLink(orderNumber ? `Hi MTDGC, I need help with order ${orderNumber}` : "Hi MTDGC, I need help with my order")!}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-11 items-center text-primary underline"
+                >
+                  Message our support team on WhatsApp.
+                </a>
+              </p>
+            )}
+          </section>
         )}
         {state === "found" && order && (
           <section className="mt-5 rounded-lg border border-input bg-card p-5 text-sm">

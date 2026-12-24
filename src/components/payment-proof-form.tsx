@@ -1,20 +1,28 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 
 import { Button } from "@/components/ui/button";
 import { getGuestAccessToken } from "@/integrations/supabase/lazy-client";
 import { reportOrderFlowError } from "@/lib/error-reporting";
 import { submitPaymentProof } from "@/lib/orders.functions";
-
-const TYPES = ["image/jpeg", "image/png", "image/webp"];
+import {
+  clearPaymentProofFieldError,
+  firstInvalidPaymentProofField,
+  hasPaymentProofFieldErrors,
+  NO_PAYMENT_PROOF_ERRORS,
+  validatePaymentProofForm,
+  type PaymentProofFieldErrors,
+} from "@/lib/payment-proof-form";
 
 export function PaymentProofForm({ orderNumber, onDone }: { orderNumber: string; onDone?: () => void }) {
   const submit = useServerFn(submitPaymentProof);
   const [ref, setRef] = useState("");
   const [file, setFile] = useState<File | null>(null);
-  const [error, setError] = useState("");
+  const [errors, setErrors] = useState<PaymentProofFieldErrors>(NO_PAYMENT_PROOF_ERRORS);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
+  const refInput = useRef<HTMLInputElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
 
   if (done) return <p role="status" className="mt-3 rounded-md bg-panel p-3 text-sm">Thanks, we have your payment proof. We will verify it and update your order.</p>;
 
@@ -22,11 +30,15 @@ export function PaymentProofForm({ orderNumber, onDone }: { orderNumber: string;
     e.preventDefault();
     if (busy) return;
     const r = ref.trim();
-    if (r.length < 4 || r.length > 64) return setError("Enter the transaction reference (4 to 64 characters).");
-    if (!file) return setError("Please attach your payment screenshot.");
-    if (!TYPES.includes(file.type)) return setError("Please upload a JPG, PNG or WebP image.");
-    if (file.size > 5242880) return setError("The screenshot must be 5 MB or smaller.");
-    setError("");
+    const next = validatePaymentProofForm(ref, file);
+    if (hasPaymentProofFieldErrors(next) || !file) {
+      setErrors(next);
+      const first = firstInvalidPaymentProofField(next);
+      if (first === "reference") refInput.current?.focus();
+      else if (first === "file") fileInput.current?.focus();
+      return;
+    }
+    setErrors(NO_PAYMENT_PROOF_ERRORS);
     setBusy(true);
     try {
       const key = `mtdgc-order-${orderNumber.toUpperCase()}`;
@@ -39,10 +51,10 @@ export function PaymentProofForm({ orderNumber, onDone }: { orderNumber: string;
       if (token) fd.set("accessToken", token);
       if (bearer) fd.set("bearer", bearer);
       const res = await submit({ data: fd });
-      if (res.ok) { setDone(true); onDone?.(); } else setError(res.error);
+      if (res.ok) { setDone(true); onDone?.(); } else setErrors({ ...NO_PAYMENT_PROOF_ERRORS, form: res.error });
     } catch (caught) {
       reportOrderFlowError("payment_proof", caught);
-      setError("Something went wrong. Please try again.");
+      setErrors({ ...NO_PAYMENT_PROOF_ERRORS, form: "Something went wrong. Please try again." });
     } finally {
       setBusy(false);
     }
@@ -51,16 +63,39 @@ export function PaymentProofForm({ orderNumber, onDone }: { orderNumber: string;
   return (
     <form onSubmit={onSubmit} className="mt-4 grid gap-3 rounded-lg border border-border p-4" noValidate>
       <h3 className="font-display text-sm font-medium">I've paid</h3>
-      <label htmlFor="proof-ref" className="block font-display text-xs">
-        Transaction reference
-        <input id="proof-ref" value={ref} onChange={(e) => setRef(e.target.value)} maxLength={64} aria-invalid={!!error} aria-describedby="proof-error" className="mt-1 min-h-11 w-full rounded-md border border-border bg-card px-3 text-sm" />
-      </label>
-      <label htmlFor="proof-file" className="block font-display text-xs">
-        Payment screenshot (JPG, PNG or WebP, up to 5 MB)
-        <input id="proof-file" type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="mt-1 block min-h-11 w-full text-sm file:mr-3 file:min-h-11 file:rounded-md file:border file:border-border file:bg-secondary file:px-3 file:text-sm file:text-foreground" />
-      </label>
-      <p id="proof-error" role="alert" className="text-xs text-destructive">{error}</p>
-      <Button type="submit" disabled={busy}>{busy ? "Sending" : "Send payment proof"}</Button>
+      <div>
+        <label htmlFor="proof-ref" className="block font-display text-xs">Transaction reference</label>
+        <input
+          ref={refInput}
+          id="proof-ref"
+          name="transactionRef"
+          value={ref}
+          onChange={(e) => { setRef(e.target.value); setErrors((current) => clearPaymentProofFieldError(current, "reference")); }}
+          maxLength={64}
+          autoComplete="off"
+          aria-invalid={errors.reference ? true : undefined}
+          aria-describedby={errors.reference ? "proof-ref-error" : undefined}
+          className="mt-1 min-h-11 w-full rounded-md border border-border bg-card px-3 text-sm aria-[invalid=true]:border-destructive"
+        />
+        {errors.reference && <p id="proof-ref-error" className="mt-1 text-xs text-destructive">{errors.reference}</p>}
+      </div>
+      <div>
+        <label htmlFor="proof-file" className="block font-display text-xs">Payment screenshot (JPG, PNG or WebP, up to 5 MB)</label>
+        <input
+          ref={fileInput}
+          id="proof-file"
+          name="file"
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+          onChange={(e) => { setFile(e.target.files?.[0] ?? null); setErrors((current) => clearPaymentProofFieldError(current, "file")); }}
+          aria-invalid={errors.file ? true : undefined}
+          aria-describedby={errors.file ? "proof-file-error" : undefined}
+          className="mt-1 block min-h-11 w-full text-sm file:mr-3 file:min-h-11 file:rounded-md file:border file:border-border file:bg-secondary file:px-3 file:text-sm file:text-foreground"
+        />
+        {errors.file && <p id="proof-file-error" className="mt-1 text-xs text-destructive">{errors.file}</p>}
+      </div>
+      {errors.form && <p id="proof-error" role="alert" className="text-xs text-destructive">{errors.form}</p>}
+      <Button type="submit" disabled={busy} className="min-h-11">{busy ? "Sending" : "Send payment proof"}</Button>
     </form>
   );
 }
