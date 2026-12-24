@@ -36,14 +36,22 @@ function entry(path: string, priority: string, lastmod?: string | null) {
   return `  <url>\n    <loc>${esc(`${SITE_URL}${path}`)}</loc>${mod}\n    <priority>${priority}</priority>\n  </url>`;
 }
 
+function staticSitemap() {
+  const urls = STATIC_PAGES.map(([path, priority]) => entry(path, priority));
+  urls.push(...LANDING_PATHS.map((path) => entry(path, "0.8")));
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join("\n")}\n</urlset>\n`;
+}
+
 async function buildSitemap() {
   const urls = STATIC_PAGES.map(([path, priority]) => entry(path, priority));
+  const staticCount = urls.length;
   // Guides: without live availability, keep the full list (previous behaviour); with it, only general guides
   // and guides whose product can be ordered now.
   let guidePaths: string[] = LANDING_PATHS;
   const url = process.env["SUPABASE_URL"];
   const key = process.env["SUPABASE_PUBLISHABLE_KEY"];
   if (url && key) {
+    try {
     const db = createClient<Database>(url, key, {
       auth: { persistSession: false, autoRefreshToken: false },
       global: {
@@ -68,6 +76,12 @@ async function buildSitemap() {
     for (const p of (products.data ?? []).filter((row) =>
       productListedInSitemap({ slug: row.slug, status: row.status, currency: row.currency, tags: row.tags, variants: row.product_variants ?? [] }),
     )) urls.push(entry(`/products/${p.slug}`, "0.8", p.updated_at));
+    } catch {
+    // Database unreachable or misconfigured: fall back to the static pages and the full guide list below.
+    // Never include configuration names or database error text in the XML response.
+    urls.splice(staticCount);
+    guidePaths = LANDING_PATHS;
+    }
   }
   urls.push(...guidePaths.map((path) => entry(path, "0.8")));
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join("\n")}\n</urlset>\n`;
@@ -76,13 +90,21 @@ async function buildSitemap() {
 export const Route = createFileRoute("/sitemap.xml")({
   server: {
     handlers: {
-      GET: async () =>
-        new Response(await buildSitemap(), {
+      GET: async () => {
+        let body: string;
+        try {
+          body = await buildSitemap();
+        } catch {
+          // Last resort: still answer with valid XML listing the static pages.
+          body = staticSitemap();
+        }
+        return new Response(body, {
           headers: {
             "content-type": "application/xml; charset=utf-8",
             "cache-control": "public, max-age=0, s-maxage=3600, stale-while-revalidate=86400",
           },
-        }),
+        });
+      },
     },
   },
 });

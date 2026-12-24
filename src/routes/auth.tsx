@@ -2,6 +2,17 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { canonicalLinks } from "@/lib/seo";
 import { useEffect, useRef, useState } from "react";
 
+import {
+  AUTH_EMAIL_MAX_LENGTH,
+  AUTH_PASSWORD_MAX_LENGTH,
+  authFieldErrorId,
+  clearAuthErrorsOnEdit,
+  firstInvalidAuthField,
+  validateAuthForm,
+  type AuthField,
+  type AuthFieldErrors,
+} from "@/lib/auth-form";
+
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { Button } from "@/components/ui/button";
@@ -112,6 +123,11 @@ function AuthPage() {
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<AuthFieldErrors>({});
+  const [validationFailed, setValidationFailed] = useState(false);
+  const emailRef = useRef<HTMLInputElement>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
+  const confirmRef = useRef<HTMLInputElement>(null);
 
   const [googleBusy, setGoogleBusy] = useState(false);
   // Set once recovery is detected, so a later session check never redirects away from the new-password form.
@@ -171,15 +187,40 @@ function AuthPage() {
     return () => window.removeEventListener("pageshow", onShow);
   }, []);
 
+  // Switching between sign in, sign up and reset starts with a clean set of inline errors.
+  const switchMode = (next: Mode) => {
+    setMode(next);
+    setFieldErrors({});
+    setValidationFailed(false);
+    setError(null);
+    setMessage(null);
+  };
+
+  const editField = (field: AuthField, value: string) => {
+    if (field === "email") setEmail(value);
+    else if (field === "password") setPassword(value);
+    else setConfirm(value);
+    setFieldErrors((current) => clearAuthErrorsOnEdit(current, field));
+  };
+
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (busy) return;
-    setBusy(true);
     setError(null);
     setMessage(null);
+    const nextErrors = validateAuthForm(mode, { email, password, confirm });
+    const firstInvalid = firstInvalidAuthField(nextErrors, mode);
+    setFieldErrors(nextErrors);
+    if (firstInvalid) {
+      setValidationFailed(true);
+      const target = { email: emailRef, password: passwordRef, confirm: confirmRef }[firstInvalid];
+      window.setTimeout(() => target.current?.focus(), 0);
+      return;
+    }
+    setValidationFailed(false);
+    setBusy(true);
     try {
       if (mode === "signup") {
-        if (password.length < 8) { setError("Use at least 8 characters."); return; }
         // Confirmation links must land on an allow-listed /auth URL; the page then forwards to the target.
         const { data, error: signUpError } = await supabase.auth.signUp({
           email,
@@ -196,8 +237,6 @@ function AuthPage() {
         if (resetError) throw resetError;
         setMessage("If that email has an account, a reset link is on its way.");
       } else if (mode === "recover") {
-        if (password.length < 8) { setError("Use at least 8 characters."); return; }
-        if (password !== confirm) { setError("The two passwords do not match."); return; }
         const { error: updateError } = await supabase.auth.updateUser({ password });
         if (updateError) throw updateError;
         writeRecoveryFlag(false);
@@ -237,7 +276,7 @@ function AuthPage() {
       <SiteHeader />
       <main id="main-content" tabIndex={-1} className="focus:outline-none mx-auto max-w-md px-4 pb-20 pt-10">
         <h1 className="font-display text-[26px] font-medium">
-          {mode === "signup" ? "Create your MTDGC account" : mode === "reset" ? "Reset your password" : "Sign in to MTDGC"}
+          {mode === "signup" ? "Create your MTDGC account" : mode === "reset" ? "Reset your password" : mode === "recover" ? "Set a new password" : "Sign in to MTDGC"}
         </h1>
         <p className="mt-2 text-sm text-muted-foreground">
           An account is optional. You can order as a guest at any time.
@@ -245,51 +284,80 @@ function AuthPage() {
 
         <form onSubmit={submit} className="mt-6 space-y-3" noValidate>
           {mode !== "recover" && (
+            <div>
             <label htmlFor="auth-email" className="block">
               <span className="font-display text-xs text-muted-foreground">Email</span>
               <input
+                ref={emailRef}
                 id="auth-email"
+                name="email"
                 type="email"
                 autoComplete="email"
+                inputMode="email"
+                autoCapitalize="none"
+                spellCheck={false}
+                maxLength={AUTH_EMAIL_MAX_LENGTH}
                 required
                 value={email}
-                onChange={(event) => setEmail(event.target.value)}
-                className="mt-1 min-h-11 w-full rounded-md border border-border bg-card px-3 font-display text-sm focus:border-primary"
+                aria-invalid={fieldErrors.email ? true : undefined}
+                aria-describedby={fieldErrors.email ? authFieldErrorId("email") : undefined}
+                onChange={(event) => editField("email", event.target.value)}
+                className="mt-1 min-h-11 w-full rounded-md border border-border bg-card px-3 font-display text-sm focus:border-primary aria-[invalid=true]:border-destructive"
               />
             </label>
+            {fieldErrors.email && <p id={authFieldErrorId("email")} className="mt-1 text-sm text-destructive">{fieldErrors.email}</p>}
+            </div>
           )}
           {mode !== "reset" && (
+            <div>
             <label htmlFor="auth-password" className="block">
               <span className="font-display text-xs text-muted-foreground">{mode === "recover" ? "New password" : "Password"}</span>
               <input
+                ref={passwordRef}
                 id="auth-password"
+                name={mode === "recover" ? "new-password" : "password"}
                 type="password"
                 autoComplete={mode === "signin" ? "current-password" : "new-password"}
+                maxLength={AUTH_PASSWORD_MAX_LENGTH}
                 required
-                minLength={8}
                 value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                className="mt-1 min-h-11 w-full rounded-md border border-border bg-card px-3 font-display text-sm focus:border-primary"
+                aria-invalid={fieldErrors.password ? true : undefined}
+                aria-describedby={[mode === "signup" || mode === "recover" ? "auth-password-hint" : null, fieldErrors.password ? authFieldErrorId("password") : null].filter(Boolean).join(" ") || undefined}
+                onChange={(event) => editField("password", event.target.value)}
+                className="mt-1 min-h-11 w-full rounded-md border border-border bg-card px-3 font-display text-sm focus:border-primary aria-[invalid=true]:border-destructive"
               />
             </label>
+            {(mode === "signup" || mode === "recover") && <p id="auth-password-hint" className="mt-1 text-xs text-muted-foreground">Use at least 8 characters.</p>}
+            {fieldErrors.password && <p id={authFieldErrorId("password")} className="mt-1 text-sm text-destructive">{fieldErrors.password}</p>}
+            </div>
           )}
           {mode === "recover" && (
+            <div>
             <label htmlFor="auth-confirm" className="block">
               <span className="font-display text-xs text-muted-foreground">Confirm new password</span>
               <input
+                ref={confirmRef}
                 id="auth-confirm"
+                name="confirm-password"
                 type="password"
                 autoComplete="new-password"
+                maxLength={AUTH_PASSWORD_MAX_LENGTH}
                 required
-                minLength={8}
                 value={confirm}
-                onChange={(event) => setConfirm(event.target.value)}
-                className="mt-1 min-h-11 w-full rounded-md border border-border bg-card px-3 font-display text-sm focus:border-primary"
+                aria-invalid={fieldErrors.confirm ? true : undefined}
+                aria-describedby={fieldErrors.confirm ? authFieldErrorId("confirm") : undefined}
+                onChange={(event) => editField("confirm", event.target.value)}
+                className="mt-1 min-h-11 w-full rounded-md border border-border bg-card px-3 font-display text-sm focus:border-primary aria-[invalid=true]:border-destructive"
               />
             </label>
+            {fieldErrors.confirm && <p id={authFieldErrorId("confirm")} className="mt-1 text-sm text-destructive">{fieldErrors.confirm}</p>}
+            </div>
+          )}
+          {validationFailed && Object.keys(fieldErrors).length > 0 && (
+            <p role="alert" className="sr-only">Please check the highlighted fields.</p>
           )}
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-          {message && <p className="text-sm text-success">{message}</p>}
+          {message && <p role="status" className="text-sm text-success">{message}</p>}
           <Button type="submit" className="w-full" size="lg" disabled={busy}>
             {busy ? "Working" : mode === "signup" ? "Create account" : mode === "reset" ? "Send reset link" : mode === "recover" ? "Set a new password" : "Sign in"}
           </Button>
@@ -316,25 +384,25 @@ function AuthPage() {
             </Button>
             <p className="mt-3 text-center text-xs leading-relaxed text-muted-foreground">
               By continuing with Google, you agree to our{" "}
-              <Link to="/policies/terms" className="text-primary underline-offset-2 hover:underline">terms</Link> and{" "}
-              <Link to="/policies/privacy" className="text-primary underline-offset-2 hover:underline">privacy policy</Link>.
+              <Link to="/policies/terms" className="inline-flex min-h-11 items-center text-primary underline-offset-2 hover:underline">terms</Link> and{" "}
+              <Link to="/policies/privacy" className="inline-flex min-h-11 items-center text-primary underline-offset-2 hover:underline">privacy policy</Link>.
             </p>
           </div>
         )}
 
         <div className="mt-6 space-y-2 text-sm">
           {mode !== "signin" && (
-            <button type="button" className="inline-flex min-h-11 items-center font-display text-primary" onClick={() => setMode("signin")}>Back to sign in</button>
+            <button type="button" className="inline-flex min-h-11 items-center font-display text-primary" onClick={() => switchMode("signin")}>Back to sign in</button>
           )}
           {mode === "signin" && (
             <>
               <p>
                 New to MTDGC?{" "}
-                <button type="button" className="inline-flex min-h-11 items-center font-display text-primary" onClick={() => setMode("signup")}>Create an account</button>
+                <button type="button" className="inline-flex min-h-11 items-center font-display text-primary" onClick={() => switchMode("signup")}>Create an account</button>
               </p>
               <p>
                 Forgot your password?{" "}
-                <button type="button" className="inline-flex min-h-11 items-center font-display text-primary" onClick={() => setMode("reset")}>Reset it</button>
+                <button type="button" className="inline-flex min-h-11 items-center font-display text-primary" onClick={() => switchMode("reset")}>Reset it</button>
               </p>
             </>
           )}

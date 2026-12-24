@@ -922,7 +922,17 @@ function PaymentSettingsRetry({ retrying, retryStatus, onRetry, showNextScreenNo
     <div className="mt-3 space-y-2 rounded-xl border border-border bg-background/40 p-4 text-sm" data-payment-settings-retry>
       <p role="status" className="font-display font-medium">Payment details could not be loaded right now.</p>
       <p className="text-xs text-muted-foreground">{showNextScreenNote ? "Do not pay yet. Retry, or contact support with your order number and we will confirm how to pay." : "This is usually temporary. Retry, or continue and check again after placing your order."}</p>
-      <Button type="button" variant="outline" className="min-h-11" onClick={onRetry} disabled={retrying} aria-describedby="payment-retry-status">
+      {/* aria-disabled instead of native disabled: a disabled button loses keyboard focus to <body> while retrying. */}
+      <Button
+        type="button"
+        variant="outline"
+        className={retrying ? "min-h-11 cursor-not-allowed opacity-60" : "min-h-11"}
+        onClick={() => { if (retrying) return; onRetry(); }}
+        aria-disabled={retrying || undefined}
+        aria-busy={retrying || undefined}
+        aria-describedby="payment-retry-status"
+        data-payment-retry-button
+      >
         {retrying ? "Retrying" : "Retry"}
       </Button>
       <p id="payment-retry-status" role="status" aria-live="polite" className={retryStatus ? "text-sm text-foreground" : "sr-only"} data-payment-retry-status>

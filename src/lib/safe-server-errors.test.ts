@@ -118,7 +118,7 @@ describe("checkout payment settings unavailable retry", () => {
     assert.match(checkout, /\{currency !== "AUD" && payUnavailable && \(\s*<PaymentSettingsRetry/);
     assert.match(checkout, /\) : payUnavailable \? \(\s*<PaymentSettingsRetry/);
     assert.match(checkout, /Payment details could not be loaded right now\./);
-    assert.match(checkout, /<Button type="button" variant="outline" className="min-h-11" onClick=\{onRetry\} disabled=\{retrying\}[^>]*>/);
+    assert.match(checkout, /onClick=\{\(\) => \{ if \(retrying\) return; onRetry\(\); \}\}/);
     assert.match(checkout, /\{retrying \? "Retrying" : "Retry"\}/);
     assert.match(checkout, /\} catch \{\s*result = \{ configured: false, unavailable: true \};\s*\}/);
   });
@@ -208,4 +208,91 @@ describe("configuration errors never name environment variables", () => {
       assert.doesNotMatch(constants[0]![2]!, /SUPABASE|SERVICE_ROLE|PUBLISHABLE|environment|variable|\.env|key/i);
     });
   }
+});
+
+
+describe("browser Supabase client configuration errors", () => {
+  const browserClient = read("../integrations/supabase/client.ts");
+
+  test("client.ts throws only a generic configuration message that names no environment variables", () => {
+    const thrown = [...browserClient.matchAll(/throw new Error\(([^)]*)\)/g)].map((m) => m[1]!.trim());
+    assert.ok(thrown.length >= 1);
+    for (const arg of thrown) assert.doesNotMatch(arg, /SUPABASE|SERVICE_ROLE|PUBLISHABLE|missing|\$\{|\.env/i, arg);
+    assert.doesNotMatch(browserClient, /Missing Supabase environment variable/);
+    assert.match(browserClient, /throw new Error\(BROWSER_AUTH_CONFIG_UNAVAILABLE_MESSAGE\)/);
+    const constant = browserClient.match(/export const BROWSER_AUTH_CONFIG_UNAVAILABLE_MESSAGE = "([^"]+)";/);
+    assert.ok(constant);
+    assert.doesNotMatch(constant![1]!, /SUPABASE|SERVICE_ROLE|PUBLISHABLE|environment|variable|\.env|key/i);
+  });
+
+  test("client.ts logs a fixed message when configuration is missing", () => {
+    const logs = browserClient.match(/console\.\w+\([^;]*\);/g) ?? [];
+    assert.ok(logs.length >= 1);
+    for (const line of logs) assert.doesNotMatch(line, /SUPABASE_|SERVICE_ROLE|PUBLISHABLE|missing\.join|\$\{message\}/i, line);
+  });
+});
+
+describe("server routes outside *.functions.ts never leak configuration or database details", () => {
+  const srcRoot = new URL("../", import.meta.url);
+  const sources: { name: string; text: string }[] = [];
+  const walk = (url: URL, prefix: string) => {
+    for (const entry of readdirSync(url, { withFileTypes: true })) {
+      const child = new URL(entry.name + (entry.isDirectory() ? "/" : ""), url);
+      if (entry.isDirectory()) walk(child, prefix + entry.name + "/");
+      else if (/\.(ts|tsx)$/.test(entry.name) && !/\.test\.tsx?$/.test(entry.name) && !entry.name.endsWith(".functions.ts")) {
+        sources.push({ name: prefix + entry.name, text: readFileSync(child, "utf8") });
+      }
+    }
+  };
+  walk(srcRoot, "");
+  const sitemap = read("../routes/sitemap[.]xml.ts");
+
+  test("the scan covers the sitemap route, server entry and start middleware", () => {
+    const names = sources.map((f) => f.name);
+    for (const required of ["routes/sitemap[.]xml.ts", "server.ts", "start.ts", "integrations/supabase/client.ts"]) {
+      assert.ok(names.includes(required), required);
+    }
+    assert.ok(sources.length > 50);
+  });
+
+  test("no source outside *.functions.ts throws or returns text naming environment variables", () => {
+    const offenders: string[] = [];
+    for (const { name, text } of sources) {
+      if (/Missing Supabase environment variable/.test(text)) offenders.push(name + ": missing-env message");
+      for (const m of text.matchAll(/throw new Error\(([^;]*?)\);/g)) {
+        if (/SUPABASE_|SERVICE_ROLE|PUBLISHABLE_KEY|missing\.join/.test(m[1]!)) offenders.push(name + ": " + m[1]);
+      }
+    }
+    assert.deepEqual(offenders, []);
+  });
+
+  test("server entry points answer failures with the generic error page, never raw error text", () => {
+    for (const file of ["../server.ts", "../start.ts"]) {
+      const text = read(file);
+      assert.match(text, /renderErrorPage\(\)/);
+      assert.doesNotMatch(text, /new Response\([^)]*(?:error|caught)\.message/i, file);
+      assert.doesNotMatch(text, /SUPABASE_/, file);
+    }
+  });
+
+  test("sitemap.xml guards its database reads and falls back to valid static XML", () => {
+    assert.match(sitemap, /if \(url && key\) \{\s*try \{/);
+    assert.match(sitemap, /\} catch \{[\s\S]*?urls\.splice\(staticCount\);[\s\S]*?guidePaths = LANDING_PATHS;/);
+    assert.match(sitemap, /body = await buildSitemap\(\);\s*\} catch \{\s*(?:\/\/[^\n]*\n\s*)*body = staticSitemap\(\);/);
+    assert.doesNotMatch(sitemap, /SERVICE_ROLE/);
+    // Reading configuration is fine; putting its names into thrown errors, logs or responses is not.
+    assert.doesNotMatch(sitemap, /(?:throw|new Response|console\.\w+)[^\n]*SUPABASE_/);
+    assert.doesNotMatch(sitemap, /\.message|JSON\.stringify\((?:error|caught)/);
+    // Only published rows are read, through the publishable key.
+    assert.doesNotMatch(sitemap, /client\.server|supabaseAdmin/);
+  });
+
+  test("every server route handler that touches the database catches failures", () => {
+    const handlers = sources.filter((f) => f.name.startsWith("routes/") && /handlers:\s*\{/.test(f.text));
+    assert.ok(handlers.some((f) => f.name === "routes/sitemap[.]xml.ts"));
+    for (const { name, text } of handlers) {
+      if (!/\.from\(|supabase|createClient/.test(text)) continue;
+      assert.match(text, /try \{/, name + " reads the database without a try/catch");
+    }
+  });
 });

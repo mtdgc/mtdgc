@@ -27,6 +27,9 @@ function createSupabaseFetch(supabaseKey: string): typeof fetch {
 }
 
 
+/** Generic message for missing browser authentication configuration. Never names environment variables. */
+export const BROWSER_AUTH_CONFIG_UNAVAILABLE_MESSAGE = "Authentication and account services are not available right now.";
+
 function createSupabaseClient() {
   // Use import.meta.env for client-side (Vite build-time replacement)
   // Fall back to process.env for SSR (server-side rendering)
@@ -34,13 +37,10 @@ function createSupabaseClient() {
   const SUPABASE_PUBLISHABLE_KEY = import.meta.env['VITE_SUPABASE_PUBLISHABLE_KEY'] || process.env['SUPABASE_PUBLISHABLE_KEY'];
 
   if (!SUPABASE_URL || !SUPABASE_PUBLISHABLE_KEY) {
-    const missing = [
-      ...(!SUPABASE_URL ? ['SUPABASE_URL'] : []),
-      ...(!SUPABASE_PUBLISHABLE_KEY ? ['SUPABASE_PUBLISHABLE_KEY'] : []),
-    ];
-    const message = `Missing Supabase environment variable(s): ${missing.join(', ')}. Set them in the hosting environment (see .env.example).`;
-    console.error(`[Supabase] ${message}`);
-    throw new Error(message);
+    // Keep configuration names out of logs and out of the thrown error: this message can reach
+    // browser error reporting or an error page shown to shoppers.
+    console.error('[Supabase] Browser authentication configuration is incomplete.');
+    throw new Error(BROWSER_AUTH_CONFIG_UNAVAILABLE_MESSAGE);
   }
 
   return createClient<Database>(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
