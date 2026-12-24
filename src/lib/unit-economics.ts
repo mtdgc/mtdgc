@@ -1,4 +1,5 @@
 import { NPR_PER_AUD_GUIDE } from "@/lib/format";
+import { roundMoney2 } from "@/lib/money";
 import { findUnsafeCustomerRequirement, UNSAFE_CUSTOMER_REQUIREMENT_MESSAGE } from "@/lib/supplier-safety";
 
 export const SUPPLIER_STATUSES = ["active", "paused", "archived"] as const;
@@ -51,7 +52,7 @@ export interface VariantEconomicsResult {
 }
 
 function round2(value: number): number {
-  return Math.round((value + Number.EPSILON) * 100) / 100;
+  return roundMoney2(value);
 }
 
 export function calculateVariantEconomics(input: VariantEconomicsInput): VariantEconomicsResult {
@@ -122,6 +123,28 @@ export function calculateVariantEconomics(input: VariantEconomicsInput): Variant
       netMarginNpr: audNetMarginNpr,
       netMarginAud: audNetMarginAud,
       netMarginPct: audNetMarginPct,
+    };
+  }
+
+  const audValues = audSummary
+    ? [audSummary.sellPriceAud, audSummary.sellEquivalentNpr, audSummary.netMarginNpr, audSummary.netMarginAud, audSummary.netMarginPct ?? 0]
+    : [];
+  const overflowed = [sellPriceNpr, baseCostNpr, fxBufferedCostNpr, paymentFeeNpr, fixedFeeNpr, totalCostNpr, netMarginNpr, netMarginPct ?? 0, ...audValues]
+    .some((value) => !Number.isFinite(value));
+  if (overflowed) {
+    // Extreme inputs (for example an unbounded preview value) can overflow to Infinity or NaN.
+    // Report the cost as missing instead of showing Infinity, NaN, or a misleading margin status.
+    return {
+      status: "missing",
+      sellPriceNpr: Number.isFinite(sellPriceNpr) ? sellPriceNpr : 0,
+      baseCostNpr: null,
+      fxBufferedCostNpr: null,
+      paymentFeeNpr: null,
+      fixedFeeNpr: null,
+      totalCostNpr: null,
+      netMarginNpr: null,
+      netMarginPct: null,
+      audSummary: null,
     };
   }
 

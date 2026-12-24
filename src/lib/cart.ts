@@ -66,9 +66,22 @@ export function clearCartLines(): CartLine[] {
   return [];
 }
 
+/**
+ * Cart count and subtotal in integer minor units (paisa or cents), matching the server order total
+ * (sum of unit_price_minor * quantity). Lines whose price or quantity is not a positive safe integer
+ * are skipped so one damaged in-memory line can never turn the subtotal into NaN or a negative amount.
+ */
 export function calculateCartTotals(lines: CartLine[]): { count: number; subtotalMinor: number } {
-  const count = lines.reduce((sum, line) => sum + line.quantity, 0);
-  const subtotalMinor = lines.reduce((sum, line) => sum + line.priceMinor * line.quantity, 0);
+  let count = 0;
+  let subtotalMinor = 0;
+  for (const line of lines) {
+    if (!Number.isSafeInteger(line.priceMinor) || line.priceMinor <= 0) continue;
+    if (!Number.isSafeInteger(line.quantity) || line.quantity <= 0) continue;
+    const lineTotal = line.priceMinor * line.quantity;
+    if (!Number.isSafeInteger(subtotalMinor + lineTotal)) continue;
+    count += line.quantity;
+    subtotalMinor += lineTotal;
+  }
   return { count, subtotalMinor };
 }
 

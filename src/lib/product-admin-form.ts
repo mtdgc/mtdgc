@@ -3,6 +3,7 @@
  * input; the server functions remain the source of validation and access.
  */
 import { STATUS_LABEL } from "./format";
+import { decimalTextToMinorUnits } from "./money";
 import { findUnsafeCustomerRequirement, UNSAFE_CUSTOMER_REQUIREMENT_MESSAGE } from "./supplier-safety";
 
 export const PRODUCT_STATUSES = ["available", "low_stock", "coming_soon", "out_of_stock", "temporarily_unavailable", "archived"] as const;
@@ -84,7 +85,7 @@ export function parseVariantDraft(row: VariantDraft, productSlug: string): { ok:
   const sortText = row.sort_order.trim();
   const sort = sortText === "" ? 0 : Number(sortText);
   if (!Number.isInteger(sort) || sort < 0 || sort > 1000) return { ok: false, error: `Position for ${name} must be a whole number from 0 to 1000.` };
-  return { ok: true, value: { sku, name, price_minor: Math.round(price * 100), stock_quantity: stock, sort_order: sort } };
+  return { ok: true, value: { sku, name, price_minor: decimalTextToMinorUnits(priceText) ?? Math.round(price * 100), stock_quantity: stock, sort_order: sort } };
 }
 
 /** Every editable product field as text, the way the form and CSV hold them. */

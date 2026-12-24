@@ -1,4 +1,5 @@
 import { formatMoney, orderStatusLabel } from "@/lib/format";
+import { roundMoney2 } from "@/lib/money";
 import { getMarketJourneyMeta, inferOrderMarketJourney, type MarketJourney } from "@/lib/market-journeys";
 import { findUnsafeCustomerRequirement, UNSAFE_CUSTOMER_REQUIREMENT_MESSAGE } from "@/lib/supplier-safety";
 
@@ -539,7 +540,7 @@ export function validateDisputeInput(input: DisputeValidationInput): DisputeVali
     if (typeof input.refundAmount !== "number" || !Number.isFinite(input.refundAmount) || input.refundAmount < 0) {
       return { ok: false, error: "Refund amount must be zero or greater." };
     }
-    refundAmount = Math.round(input.refundAmount * 100) / 100;
+    refundAmount = roundMoney2(input.refundAmount);
   }
 
   let refundCurrency: DisputeCurrency | null = null;
