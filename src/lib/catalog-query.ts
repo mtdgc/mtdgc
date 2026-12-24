@@ -126,3 +126,11 @@ export function resolveCatalogCategory(category: string | undefined, knownSlugs:
   if ((CATALOG_NAV_CATEGORY_SLUGS as readonly string[]).includes(key)) return category;
   return "all";
 }
+
+/**
+ * Header search submit: collapse inner whitespace, trim, and cap like the catalog URL does.
+ * Blank or whitespace-only text returns undefined so the catalog opens without an empty ?q=.
+ */
+export function headerSearchQuery(value: string): string | undefined {
+  return catalogQueryParam(value.replace(/\s+/g, " "));
+}

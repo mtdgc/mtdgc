@@ -134,7 +134,7 @@ describe("catalog filter accessibility", () => {
   });
 
   test("clearing filters or search moves focus to the search box or heading", () => {
-    assert.match(catalog, /onClick=\{clearAllAndFocus\}>Clear filters</);
+    assert.match(catalog, /onClick=\{clearAllAndFocus\}>\{query \|\| filterCount \? "Reset filters" : "Browse all products"\}</);
     assert.match(catalog, /onClick=\{clearAllAndFocus\}>See what you can order now</);
     assert.match(catalog, /focusAfterClear\(\); \}\} className="h-11 max-w-full/);
     assert.match(catalog, /<h1 ref=\{headingRef\} tabIndex=\{-1\}/);

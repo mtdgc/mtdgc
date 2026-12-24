@@ -52,12 +52,12 @@ describe("AUD guide rounds up to the next A$0.50", () => {
   });
 
   test("formatAudGuide shows the rounded guide and keeps the existing null cases", () => {
-    assert.equal(formatAudGuide(15500), "≈ A$2.00 guide");
-    assert.equal(formatAudGuide(9000), "≈ A$1.00 guide");
-    assert.equal(formatAudGuide(13500), "≈ A$1.50 guide");
-    assert.equal(formatAudGuide(13600), "≈ A$2.00 guide");
-    assert.equal(formatAudGuide(12500), "≈ A$1.50 guide");
-    assert.equal(formatAudGuide(NPR_PER_AUD_GUIDE * 100), "≈ A$1.00 guide");
+    assert.equal(formatAudGuide(15500), "≈ A$2.00");
+    assert.equal(formatAudGuide(9000), "≈ A$1.00");
+    assert.equal(formatAudGuide(13500), "≈ A$1.50");
+    assert.equal(formatAudGuide(13600), "≈ A$2.00");
+    assert.equal(formatAudGuide(12500), "≈ A$1.50");
+    assert.equal(formatAudGuide(NPR_PER_AUD_GUIDE * 100), "≈ A$1.00");
     assert.equal(formatAudGuide(0), null);
     assert.equal(formatAudGuide(-1), null);
     assert.equal(formatAudGuide(-15500), null);

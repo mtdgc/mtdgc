@@ -47,7 +47,8 @@ export function nprMinorToAudGuide(nprMinor: number): number {
 export function formatAudGuide(nprMinor: number): string | null {
   if (!Number.isFinite(nprMinor) || nprMinor <= 0) return null;
   const aud = nprMinorToAudGuide(nprMinor);
-  return `≈ A$${aud.toFixed(2)} guide`;
+  // The amount stands alone: never write "guide" after the A$ amount.
+  return `≈ A$${aud.toFixed(2)}`;
 }
 
 /** Customer-facing delivery time. Stored placeholder copy is not shown. */

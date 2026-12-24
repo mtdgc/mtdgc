@@ -55,9 +55,36 @@ function product(partial: Pick<CatalogProduct, "slug" | "name" | "brand" | "summ
   };
 }
 
+type FixtureVariant = CatalogProduct["variants"][number];
+
+/** Extra verification options, so the product page can be checked with several variants. */
+function variant(slug: string, suffix: string, name: string, price: number, status: FixtureVariant["status"], sort: number, isDefault = false): FixtureVariant {
+  return {
+    id: `fixture-${slug}-${suffix}`,
+    sku: `${slug}-${suffix}`,
+    name,
+    price_minor: price,
+    currency: "NPR",
+    stock_quantity: null,
+    status,
+    is_default: isDefault,
+    sort_order: sort,
+  };
+}
+
 const products: CatalogProduct[] = [
   product({ slug: "free-fire-diamonds", name: "Free Fire Diamonds", brand: "Garena", summary: "Diamond packs for Garena Free Fire, credited to your player ID.", status: "available", category: categories.topups, price: 12500 }),
-  product({ slug: "pubg-mobile-uc", name: "PUBG Mobile UC", brand: "Krafton", summary: "UC packs for PUBG Mobile, credited to your player ID.", status: "available", category: categories.topups, price: 15500 }),
+  // The default option is out of stock and the cheapest listed option is unavailable, so the page must
+  // open on the first purchasable option instead.
+  {
+    ...product({ slug: "pubg-mobile-uc", name: "PUBG Mobile UC", brand: "Krafton", summary: "UC packs for PUBG Mobile, credited to your player ID.", status: "available", category: categories.topups, price: 15500 }),
+    variants: [
+      variant("pubg-mobile-uc", "60", "60 UC", 9000, "out_of_stock", 0, true),
+      variant("pubg-mobile-uc", "1", "Standard", 15500, "available", 1),
+      variant("pubg-mobile-uc", "660", "660 UC", 145000, "available", 2),
+      variant("pubg-mobile-uc", "1800", "1800 UC", 0, "coming_soon", 3),
+    ],
+  },
   product({ slug: "steam-wallet-code", name: "Steam Wallet Code", brand: "Valve", summary: "Steam wallet codes. The listing shows when a code can be ordered.", status: "coming_soon", category: categories.gifts, price: 0 }),
 ];
 

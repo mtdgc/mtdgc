@@ -109,7 +109,7 @@ describe("policy and customer copy stays true", () => {
 
 describe("AUD guide", () => {
   test("converts NPR minor units without replacing the NPR amount", () => {
-    assert.equal(formatAudGuide(NPR_PER_AUD_GUIDE * 100), "≈ A$1.00 guide");
+    assert.equal(formatAudGuide(NPR_PER_AUD_GUIDE * 100), "≈ A$1.00");
     assert.equal(formatAudGuide(0), null);
     assert.equal(formatAudGuide(-1), null);
   });

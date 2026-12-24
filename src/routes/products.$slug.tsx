@@ -471,8 +471,8 @@ function ProductContent({ data }: { data: { product: CatalogProduct; related: Ca
 
             {error && <p role="alert" className="mt-4 text-sm text-destructive">{error}</p>}
 
-            <div className="mt-5 hidden items-center gap-3 md:flex">
-              <WishlistButton productId={product.id} />
+            <div className="mt-5 flex items-center gap-3">
+              <WishlistButton productId={product.id} productName={product.name} />
             </div>
 
             <div className="mt-6 rounded-2xl border border-border bg-card p-4 md:hidden">{trust}</div>

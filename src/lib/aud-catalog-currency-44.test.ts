@@ -54,9 +54,9 @@ describe("AUD-priced catalog items", () => {
 
   test("the AUD guide is suppressed for AUD items and kept, rounded up to A$0.50, for NPR items", () => {
     assert.equal(guideFor(2000, "AUD"), null);
-    assert.equal(formatAudGuide(15500), "≈ A$2.00 guide");
-    assert.equal(formatAudGuide(120 * 90), "≈ A$1.50 guide");
-    assert.match(guideFor(15500, "NPR") ?? "", /A\$2\.00 guide$/);
+    assert.equal(formatAudGuide(15500), "≈ A$2.00");
+    assert.equal(formatAudGuide(120 * 90), "≈ A$1.50");
+    assert.match(guideFor(15500, "NPR") ?? "", /A\$2\.00$/);
   });
 
   test("JSON-LD and Open Graph price tags use AUD for AUD listings and NPR for NPR listings", () => {

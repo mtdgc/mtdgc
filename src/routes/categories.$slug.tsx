@@ -152,7 +152,7 @@ function CategoryPage() {
             <OrderableListing products={products} heading={`Products in ${category.name}`} scope={category.name} />
           </>
         ) : (
-          <EmptyState icon={PackageOpen} title="No listings in this category" text="Tell us what you are looking for." action={<Button asChild variant="outline"><Link to="/support">Contact support</Link></Button>} />
+          <EmptyState icon={PackageOpen} title="No listings in this category" text="Tell us what you are looking for, or browse the full catalog." action={<div className="flex flex-wrap justify-center gap-2"><Button asChild className="min-h-11"><Link to="/catalog">Browse the catalog</Link></Button><Button asChild variant="outline" className="min-h-11"><Link to="/support">Contact support</Link></Button></div>} />
         )}
 
         <section className="mt-12 rounded-lg bg-panel p-5">

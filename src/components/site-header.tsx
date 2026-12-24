@@ -8,6 +8,7 @@ import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { useCart } from "@/lib/cart";
 import { SUPPORT_MESSAGE, whatsappLink } from "@/lib/format";
 import { useLinkableGuides } from "@/lib/linkable-guides";
+import { headerSearchQuery } from "@/lib/catalog-query";
 import { isPayIdEnabled } from "@/lib/payments";
 import { headerNotices } from "@/lib/trust-copy";
 
@@ -77,6 +78,7 @@ function HeaderSearch({ id, className = "" }: { id: string; className?: string }
   const navigate = useNavigate();
   const current = useRouterState({ select: (s) => (s.location.pathname === "/catalog" ? String((s.location.search as { q?: string }).q ?? "") : "") });
   const [query, setQuery] = useState(current);
+  const inputRef = useRef<HTMLInputElement>(null);
   useEffect(() => setQuery(current), [current]);
   return (
     <form
@@ -84,20 +86,36 @@ function HeaderSearch({ id, className = "" }: { id: string; className?: string }
       className={`flex h-11 items-center gap-2 rounded-xl border border-border bg-secondary px-3 focus-within:border-primary/60 ${className}`}
       onSubmit={(event) => {
         event.preventDefault();
-        void navigate({ to: "/catalog", search: { q: query.trim() || undefined } });
+        const q = headerSearchQuery(query);
+        setQuery(q ?? "");
+        void navigate({ to: "/catalog", search: { q } });
       }}
     >
       <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
       <label htmlFor={id} className="sr-only">Search MTDGC</label>
       <input
+        ref={inputRef}
         id={id}
         type="search"
         enterKeyHint="search"
         value={query}
         onChange={(event) => setQuery(event.target.value)}
         placeholder="Search games and gift cards"
-        className="h-full min-w-0 flex-1 bg-transparent text-[15px] text-foreground outline-none placeholder:text-muted-foreground md:text-sm"
+        className="h-full min-w-0 flex-1 bg-transparent text-[15px] text-foreground outline-none placeholder:text-muted-foreground md:text-sm [&::-webkit-search-cancel-button]:hidden"
       />
+      {query && (
+        <button
+          type="button"
+          aria-label="Clear search text"
+          onClick={() => {
+            setQuery("");
+            inputRef.current?.focus();
+          }}
+          className="-mr-3 grid size-11 shrink-0 place-items-center rounded-lg text-muted-foreground hover:text-foreground"
+        >
+          <X className="size-4" aria-hidden="true" />
+        </button>
+      )}
     </form>
   );
 }

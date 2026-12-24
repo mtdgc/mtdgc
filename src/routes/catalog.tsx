@@ -346,8 +346,8 @@ function CatalogContent({ data }: { data: { products: CatalogProduct[]; categori
                 <div className="mt-3 flex flex-wrap justify-center gap-3 text-sm"><Button type="button" variant="ghost" size="sm" onClick={clearAllAndFocus}>See what you can order now</Button><Link to="/track-order" className="inline-flex min-h-11 items-center underline">Track an order</Link><Link to="/support" className="inline-flex min-h-11 items-center underline">Contact support</Link></div>
               </>} />
             ) : (
-              <EmptyState icon={SearchX} title="No products match that search" text="Try a different word, or clear the filters." action={<>
-                <div className="flex flex-wrap justify-center gap-2"><Button type="button" variant="ghost" size="sm" onClick={clearAllAndFocus}>Clear filters</Button><Link to="/track-order" className="inline-flex min-h-11 items-center px-2 text-sm underline">Track an order</Link><Link to="/support" className="inline-flex min-h-11 items-center px-2 text-sm underline">Contact support</Link></div>
+              <EmptyState icon={SearchX} title={query ? "No products match that search" : "No products match these filters"} text={query ? "Try a different word, or clear the search and filters." : "Try a different filter, or reset the filters to see what you can order now."} action={<>
+                <div className="flex flex-wrap justify-center gap-2"><Button type="button" variant="outline" size="sm" className="min-h-11" onClick={clearAllAndFocus}>{query || filterCount ? "Reset filters" : "Browse all products"}</Button><Link to="/track-order" className="inline-flex min-h-11 items-center px-2 text-sm underline">Track an order</Link><Link to="/support" className="inline-flex min-h-11 items-center px-2 text-sm underline">Contact support</Link></div>
                 <nav aria-label="Browse product categories" className="mt-3 flex flex-wrap justify-center gap-3 text-sm">
                   {categories.map((item) => <Link key={item.id} to="/categories/$slug" params={{ slug: item.slug }} className="inline-flex min-h-11 items-center text-primary underline">{item.name}</Link>)}
                 </nav>
