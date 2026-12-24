@@ -223,3 +223,27 @@ export function scrubEvent<T extends object>(event: T): T {
   delete out.user;
   return out as T;
 }
+
+type StreamedSpan = {
+  name?: string;
+  attributes?: Record<string, unknown>;
+  links?: Array<{ attributes?: Record<string, unknown>; [key: string]: unknown }>;
+  [key: string]: unknown;
+};
+
+/**
+ * Scrub one streamed span (Sentry v11 default traceLifecycle "stream"). The SDK ignores
+ * beforeSendTransaction in that mode, so performance spans are scrubbed here through beforeSendSpan:
+ * the span name and its attributes lose query strings, order references and personal details.
+ */
+export function scrubStreamedSpan<T extends object>(span: T): T {
+  const out: StreamedSpan = { ...(span as StreamedSpan) };
+  if (typeof out.name === "string") out.name = scrubUrlsInText(out.name);
+  if (out.attributes) out.attributes = scrubObject(out.attributes);
+  if (Array.isArray(out.links))
+    out.links = out.links.map((link) => ({
+      ...link,
+      ...(link.attributes ? { attributes: scrubObject(link.attributes) } : {}),
+    }));
+  return out as T;
+}

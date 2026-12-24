@@ -1,7 +1,8 @@
+import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { strict as assert } from "node:assert";
 
-import { REDACTED, scrubBreadcrumb, scrubEvent, scrubText, scrubUrl } from "./sentry-scrub";
+import { REDACTED, scrubBreadcrumb, scrubEvent, scrubStreamedSpan, scrubText, scrubUrl } from "./sentry-scrub";
 
 // Obviously fake values only. No DSN, key or real customer data appears in this file.
 const EMAIL = "fake.buyer@example.invalid";
@@ -198,5 +199,97 @@ describe("sentry scrubber", () => {
     assertClean(tx);
     assert.equal(tx.transaction, "/order/[id]");
     assert.equal(tx.spans[0]?.description, "GET https://mtdgc.com/order/[id]?[filtered]");
+  });
+});
+
+describe("streamed span scrubber (Sentry v11 beforeSendSpan)", () => {
+  test("span name loses order references and query strings", () => {
+    const span = scrubStreamedSpan({
+      name: "GET /order/" + ORDER + "?t=" + TOKEN,
+      trace_id: "0af7651916cd43dd8448eb211c80319c",
+      span_id: "b7ad6b7169203331",
+      status: "ok",
+      is_segment: true,
+    });
+    assert.equal(span.name, "GET /order/[id]?[filtered]");
+    assert.equal(span.trace_id, "0af7651916cd43dd8448eb211c80319c");
+    assert.equal(span.span_id, "b7ad6b7169203331");
+    assert.equal(span.status, "ok");
+    assertClean(span);
+  });
+
+  test("full URL names keep origin and path shape only", () => {
+    const span = scrubStreamedSpan({ name: "GET https://mtdgc.com/order/" + ORDER + "?contact=" + EMAIL });
+    assert.equal(span.name, "GET https://mtdgc.com/order/[id]?[filtered]");
+    assertClean(span);
+  });
+
+  test("attributes lose URLs with query strings, emails, player IDs, phones and tokens", () => {
+    const span = scrubStreamedSpan({
+      name: "pageload",
+      attributes: {
+        "sentry.op": "pageload",
+        "url.full": "https://mtdgc.com/order/" + ORDER + "?contact=" + encodeURIComponent(EMAIL),
+        "http.query": "?t=" + TOKEN,
+        "http.fragment": "#access=" + TOKEN,
+        email: EMAIL,
+        player_id: PLAYER_ID,
+        "user.email": EMAIL,
+        authorization: "Bearer " + TOKEN,
+        detail: "receipt " + FILE + " ref " + TXN,
+        count: 3,
+        ok: true,
+      },
+    });
+    assertClean(span);
+    assert.equal(span.attributes["sentry.op"], "pageload");
+    assert.equal(span.attributes["url.full"], "https://mtdgc.com/order/[id]?[filtered]");
+    assert.equal(span.attributes.count, 3);
+    assert.equal(span.attributes.ok, true);
+  });
+
+  test("typed attribute objects are scrubbed inside their value", () => {
+    const span = scrubStreamedSpan({
+      name: "navigation",
+      attributes: { "url.path": { value: "/order/" + ORDER + "?t=" + TOKEN, type: "string" } },
+    });
+    assert.deepEqual(span.attributes["url.path"], { value: "/order/[id]?[filtered]", type: "string" });
+    assertClean(span);
+  });
+
+  test("span links are scrubbed and the input span is not mutated", () => {
+    const input = {
+      name: "child",
+      links: [
+        { trace_id: "t1", span_id: "s1", attributes: { "url.full": "/order/" + ORDER + "?t=" + TOKEN, email: EMAIL } },
+        { trace_id: "t2", span_id: "s2" },
+      ],
+    };
+    const before = JSON.stringify(input);
+    const span = scrubStreamedSpan(input);
+    assert.equal(JSON.stringify(input), before);
+    assertClean(span);
+    assert.equal(span.links[0]?.attributes?.["url.full"], "/order/[id]?[filtered]");
+    assert.equal(span.links[1]?.span_id, "s2");
+  });
+
+  test("spans without name, attributes or links pass through unchanged", () => {
+    assert.deepEqual(scrubStreamedSpan({ trace_id: "x", span_id: "y" }), { trace_id: "x", span_id: "y" });
+  });
+});
+
+describe("Sentry browser wiring", () => {
+  const source = readFileSync(new URL("./error-reporting.ts", import.meta.url), "utf8");
+
+  test("uses beforeSendSpan for streamed spans and never passes beforeSendTransaction", () => {
+    assert.match(source, /beforeSendSpan:\s*\(span\)\s*=>\s*scrubStreamedSpan\(span\)/);
+    assert.doesNotMatch(source, /beforeSendTransaction\s*:/);
+    assert.match(source, /beforeSend:\s*\(event\)\s*=>\s*scrubEvent\(event\)/);
+    assert.match(source, /beforeBreadcrumb:\s*\(breadcrumb\)\s*=>\s*scrubBreadcrumb\(breadcrumb\)/);
+  });
+
+  test("the installed Sentry SDK defaults to the streamed trace lifecycle", async () => {
+    const core = readFileSync(new URL("../../node_modules/@sentry/core/build/cjs/client.js", import.meta.url), "utf8");
+    assert.ok(core.includes(`traceLifecycle: options.traceLifecycle === "static" ? "static" : "stream"`));
   });
 });

@@ -14,7 +14,7 @@ function loadSentry(): Promise<SentryModule | null> {
       import("@sentry/react"),
       import("./sentry-scrub"),
     ])
-      .then(([Sentry, { scrubBreadcrumb, scrubEvent }]) => {
+      .then(([Sentry, { scrubBreadcrumb, scrubEvent, scrubStreamedSpan }]) => {
         Sentry.init({
           dsn,
           environment: import.meta.env.MODE,
@@ -31,7 +31,8 @@ function loadSentry(): Promise<SentryModule | null> {
             stackFrameVariables: false,
           },
           beforeSend: (event) => scrubEvent(event),
-          beforeSendTransaction: (event) => scrubEvent(event),
+          // Sentry v11 streams spans by default and ignores beforeSendTransaction, so scrub each span.
+          beforeSendSpan: (span) => scrubStreamedSpan(span),
           beforeBreadcrumb: (breadcrumb) => scrubBreadcrumb(breadcrumb),
         });
         return Sentry;
