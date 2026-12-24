@@ -35,6 +35,7 @@ export const Route = createFileRoute("/how-it-works")({
       { property: "og:image:width", content: "1200" },
       { property: "og:image:height", content: "630" },
       { name: "twitter:image", content: `${SITE_URL}/og/mtdgc.png` },
+      { name: "twitter:image:alt", content: "MTDGC, the digital marketplace for Nepal and Australia" },
     ],
     links: canonicalLinks(`${SITE_URL}/how-it-works`),
     scripts: [

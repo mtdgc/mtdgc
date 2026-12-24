@@ -22,12 +22,12 @@ export function listingCanonical(kind: "products" | "categories", slug: string) 
 export function productPriceMetaSentence(currency?: string | null): string {
   return currency === "AUD"
     ? "Priced in AUD and paid by PayID. Delivered after payment is verified."
-    : "Priced in NPR with an Australian dollar guide. Delivered after payment is verified.";
+    : "Priced in NPR, with an approximate AUD conversion. Delivered after payment is verified.";
 }
 
 /**
  * `orderable: false` marks a coming-soon or unavailable listing; its metadata must not read as buyable.
- * `currency` is the listing's price currency (AUD listings are described in AUD, others in NPR with an AUD guide).
+ * `currency` is the listing's price currency (AUD listings are described in AUD, others in NPR with an approximate AUD conversion).
  */
 export function productListingSeo(product: ProductIdentity, orderable = true, currency: string | null | undefined = product.currency) {
   const name = listingName(product, "Product");

@@ -27,14 +27,14 @@ export const Route = createFileRoute("/products/")({
       {
         name: "description",
         content:
-          "Products at MTDGC, Matrix Digital Goods & Commerce: game top-ups and gift cards you can order now for Nepal and Australia, " + (isPayIdEnabled() ? "Nepal products priced in NPR and Australian products priced in AUD" : "priced in NPR with an Australian dollar guide") + ". Other listings are labelled coming soon.",
+          "Products at MTDGC, Matrix Digital Goods & Commerce: game top-ups and gift cards you can order now for Nepal and Australia, " + (isPayIdEnabled() ? "Nepal products priced in NPR and Australian products priced in AUD" : "priced in NPR with an approximate AUD conversion") + ". Other listings are labelled coming soon.",
       },
       { property: "og:title", content: `${isPayIdEnabled() ? "All digital products for Nepal and Australia, NPR and AUD" : "All digital products for Nepal and Australia, prices in NPR"} | MTDGC` },
       { property: "og:description", content:
-          "Products at MTDGC, Matrix Digital Goods & Commerce: game top-ups and gift cards you can order now for Nepal and Australia, " + (isPayIdEnabled() ? "Nepal products priced in NPR and Australian products priced in AUD" : "priced in NPR with an Australian dollar guide") + ". Other listings are labelled coming soon.",
+          "Products at MTDGC, Matrix Digital Goods & Commerce: game top-ups and gift cards you can order now for Nepal and Australia, " + (isPayIdEnabled() ? "Nepal products priced in NPR and Australian products priced in AUD" : "priced in NPR with an approximate AUD conversion") + ". Other listings are labelled coming soon.",
       },
       { name: "twitter:title", content: `${isPayIdEnabled() ? "All digital products for Nepal and Australia, NPR and AUD" : "All digital products for Nepal and Australia, prices in NPR"} | MTDGC` },
-      { name: "twitter:description", content: "Products at MTDGC, Matrix Digital Goods & Commerce: game top-ups and gift cards you can order now for Nepal and Australia, " + (isPayIdEnabled() ? "Nepal products priced in NPR and Australian products priced in AUD" : "priced in NPR with an Australian dollar guide") + ". Other listings are labelled coming soon." },
+      { name: "twitter:description", content: "Products at MTDGC, Matrix Digital Goods & Commerce: game top-ups and gift cards you can order now for Nepal and Australia, " + (isPayIdEnabled() ? "Nepal products priced in NPR and Australian products priced in AUD" : "priced in NPR with an approximate AUD conversion") + ". Other listings are labelled coming soon." },
       { property: "og:url", content: `${SITE_URL}/products` },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -45,6 +45,7 @@ export const Route = createFileRoute("/products/")({
       { property: "og:image:height", content: "630" },
       ...outageRobotsMeta(isCatalogUnavailable(loaderData)),
       { name: "twitter:image", content: `${SITE_URL}/og/mtdgc.png` },
+      { name: "twitter:image:alt", content: "MTDGC, the digital marketplace for Nepal and Australia" },
     ],
     links: canonicalLinks(`${SITE_URL}/products`),
     scripts: [

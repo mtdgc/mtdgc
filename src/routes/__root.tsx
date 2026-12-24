@@ -207,6 +207,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         : []),
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { name: "theme-color", content: "#070b09" },
+      { name: "apple-mobile-web-app-title", content: BRAND_NAME },
       { name: "author", content: `${BRAND_NAME}, ${BRAND_FULL_NAME}` },
       { name: "application-name", content: BRAND_NAME },
       { property: "og:site_name", content: BRAND_NAME },

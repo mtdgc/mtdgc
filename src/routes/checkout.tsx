@@ -73,7 +73,7 @@ export const Route = createFileRoute("/checkout")({
       { name: "twitter:description", content: checkoutMetaDescription(isPayIdEnabled())  },
       { property: "og:url", content: `${SITE_URL}/checkout` },
       { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary" },
+      { name: "twitter:card", content: "summary_large_image" },
       { name: "robots", content: "noindex, nofollow" },
     ],
     links: canonicalLinks(`${SITE_URL}/checkout`),

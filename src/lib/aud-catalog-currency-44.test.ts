@@ -75,16 +75,16 @@ describe("AUD-priced catalog items", () => {
 });
 
 describe("currency-aware meta descriptions", () => {
-  test("product descriptions name AUD for AUD listings and NPR with an AUD guide otherwise", () => {
+  test("product descriptions name AUD for AUD listings and NPR with an approximate AUD conversion otherwise", () => {
     assert.equal(productPriceMetaSentence("AUD"), "Priced in AUD and paid by PayID. Delivered after payment is verified.");
-    assert.equal(productPriceMetaSentence("NPR"), "Priced in NPR with an Australian dollar guide. Delivered after payment is verified.");
+    assert.equal(productPriceMetaSentence("NPR"), "Priced in NPR, with an approximate AUD conversion. Delivered after payment is verified.");
     const aud = productListingSeo({ slug: "steam-gift-card-au", name: "Steam Gift Card AU", currency: "AUD" });
     assert.match(aud.description, /Priced in AUD and paid by PayID\./);
     assert.doesNotMatch(aud.description, /NPR/);
     const explicit = productListingSeo({ slug: "x", name: "X" }, true, "AUD");
     assert.match(explicit.description, /Priced in AUD/);
     const npr = productListingSeo({ slug: "pubg-mobile-uc", name: "PUBG Mobile UC", currency: "NPR" });
-    assert.match(npr.description, /Priced in NPR with an Australian dollar guide\./);
+    assert.match(npr.description, /Priced in NPR, with an approximate AUD conversion\./);
     const closed = productListingSeo({ slug: "steam-wallet-code", name: "Steam Wallet Code", currency: "AUD" }, false);
     assert.doesNotMatch(closed.description, /Priced in/);
   });

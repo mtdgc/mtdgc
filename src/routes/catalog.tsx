@@ -53,6 +53,7 @@ export const Route = createFileRoute("/catalog")({
       { property: "og:image:height", content: "630" },
       ...outageRobotsMeta(isCatalogUnavailable(loaderData)),
       { name: "twitter:image", content: `${SITE_URL}/og/mtdgc.png` },
+      { name: "twitter:image:alt", content: "MTDGC, the digital marketplace for Nepal and Australia" },
     ],
     links: canonicalLinks(`${SITE_URL}/catalog`),
     scripts: [

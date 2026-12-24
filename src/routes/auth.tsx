@@ -54,7 +54,7 @@ export const Route = createFileRoute("/auth")({
       { name: "twitter:description", content: "Sign in to your MTDGC account to see your orders, wishlist and support requests."  },
       { property: "og:url", content: `${SITE_URL}/auth` },
       { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary" },
+      { name: "twitter:card", content: "summary_large_image" },
       { name: "robots", content: "noindex, nofollow" },
     ],
     links: canonicalLinks(`${SITE_URL}/auth`),

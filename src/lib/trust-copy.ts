@@ -99,5 +99,5 @@ export function listPriceSentence(payIdEnabled: boolean): string {
 export function listPriceMetaClause(payIdEnabled: boolean): string {
   return payIdEnabled
     ? "Nepal products are priced in NPR, and Australian products in AUD, paid by PayID."
-    : "Prices in NPR, with an Australian dollar guide.";
+    : "Prices in NPR, with an approximate AUD conversion.";
 }

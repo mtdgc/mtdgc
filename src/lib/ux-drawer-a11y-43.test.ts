@@ -118,7 +118,7 @@ describe("PayID and AUD copy", () => {
     assert.match(listPriceSentence(true), /AUD/);
     assert.equal(listPriceSentence(false), "Prices are in Nepalese rupees.");
     assert.match(listPriceMetaClause(true), /PayID/);
-    assert.equal(listPriceMetaClause(false), "Prices in NPR, with an Australian dollar guide.");
+    assert.equal(listPriceMetaClause(false), "Prices in NPR, with an approximate AUD conversion.");
   });
 
   test("the gift card price note does not claim the selling price is always in NPR", () => {

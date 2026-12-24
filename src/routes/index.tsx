@@ -68,6 +68,7 @@ export const Route = createFileRoute("/")({
       { property: "og:image:width", content: "1200" },
       { property: "og:image:height", content: "630" },
       { name: "twitter:image", content: `${SITE_URL}/og/mtdgc.png` },
+      { name: "twitter:image:alt", content: "MTDGC, the digital marketplace for Nepal and Australia" },
       { name: "twitter:title", content: `${BRAND_NAME} | ${BRAND_FULL_NAME}` },
       { name: "twitter:description", content: BRAND_DESCRIPTION },
       // A home page rendered without its catalog during an outage stays out of search results.
